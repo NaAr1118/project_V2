@@ -210,4 +210,24 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') onEndTurn();
 });
 
-start(select.value);
+// Claude 미리보기에서 새 버전이 올라와도 진행 중인 게임을 이어가기 위한 처리
+// (일반 브라우저에서는 window.claude 가 없으므로 그냥 새 게임을 시작)
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => {
+  const { data, ...rest } = state;
+  return { game: rest };
+});
+function boot(saved) {
+  const g = saved?.game;
+  if (g?.units && GAME_DATA.maps.some((m) => m.id === g.mapId)) {
+    select.value = g.mapId;
+    state = { ...g, data: GAME_DATA };
+    window.game = state;
+    render();
+    maybeRunAi();
+  } else {
+    start(select.value);
+  }
+}
+if (hot?.ready) hot.ready(boot);
+else boot(hot?.data);
