@@ -7,7 +7,7 @@ export const RULES = {
   },
   humanSide: 'player',
 
-  // 피해 = max(minDamage, 공격자 damage - 대상 defense - 대상 지형 방어)
+  // 피해 = max(minDamage, 공격자 damage - 대상 defense)
   minDamage: 1,
   // 공격한 칸에 아군이 있어도 피해를 줄지
   friendlyFire: false,

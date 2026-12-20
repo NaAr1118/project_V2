@@ -29,7 +29,7 @@ visit(resolve(root, 'src/main.js'));
 
 let html = readFileSync(resolve(root, 'index.html'), 'utf8');
 const css = readFileSync(resolve(root, 'css/style.css'), 'utf8');
-html = html.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>\n${css}</style>`);
+html = html.replace(/<link rel="stylesheet" href="css\/style.css"[^>]*>/, () => `<style>\n${css}</style>`);
 html = html.replace(
   /<script type="module" src="src\/main.js"><\/script>/,
   () => `<script type="module">\n${order.join('\n')}\n</script>`,

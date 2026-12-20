@@ -18,7 +18,6 @@ test('모든 맵이 오류 없이 로드된다', () => {
     const spots = new Set();
     for (const u of g.units) {
       assert.ok(u.x < g.width && u.y < g.height, `${m.id}: 캐릭터가 맵 밖`);
-      assert.notEqual(g.grid[u.y][u.x], 'water', `${m.id}: 캐릭터가 물 위`);
       spots.add(key(u.x, u.y));
     }
     assert.equal(spots.size, g.units.length, `${m.id}: 같은 칸에 캐릭터 두 명`);

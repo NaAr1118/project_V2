@@ -34,7 +34,7 @@ export function createGame(data, mapId) {
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, winner: null, log: [],
+    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], winner: null, log: [],
   };
   resetPlans(state);
   addLog(state, `${map.name} — 1턴 계획 단계`);
@@ -159,7 +159,7 @@ export function setTiming(state, unit, timing) {
 export function computeDamage(state, attacker, defender) {
   const a = stats(state, attacker);
   const d = stats(state, defender);
-  const raw = a.damage - (d.defense ?? 0) - terrainAt(state, defender.x, defender.y).defense;
+  const raw = a.damage - (d.defense ?? 0);
   return Math.max(state.data.rules.minDamage, raw);
 }
 
@@ -183,6 +183,7 @@ export function runNextTick(state) {
   }
   const timing = state.ticks.shift();
   state.currentTick = timing;
+  state.events = [];
   const actors = aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing);
   if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[시기 ${timing}]`);
 
@@ -236,12 +237,14 @@ function resolveAttacks(state, attackers) {
     const victim = unitAt(state, target.x, target.y);
     if (!victim || (victim.side === a.side && !state.data.rules.friendlyFire)) {
       addLog(state, `  ${unitLabel(state, a)}의 공격이 빗나감 (빈 칸)`);
+      state.events.push({ type: 'miss', attackerId: a.id, x: target.x, y: target.y });
       continue;
     }
     hits.push({ a, victim, damage: computeDamage(state, a, victim) });
   }
   for (const h of hits) {
     h.victim.hp = Math.max(0, h.victim.hp - h.damage);
+    state.events.push({ type: 'hit', attackerId: h.a.id, victimId: h.victim.id, damage: h.damage });
     addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, h.victim)}: ${h.damage} 피해${h.victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
   }
 }
@@ -260,15 +263,6 @@ export function checkWinner(state) {
 
 function endRound(state) {
   state.currentTick = null;
-  for (const u of aliveUnits(state)) {
-    const heal = terrainAt(state, u.x, u.y).heal;
-    const max = stats(state, u).hp;
-    if (heal && u.hp < max) {
-      const amount = Math.min(heal, max - u.hp);
-      u.hp += amount;
-      addLog(state, `  ${unitLabel(state, u)} ${amount} 회복`);
-    }
-  }
   state.turn += 1;
   const limit = state.data.rules.maxTurns;
   if (limit && state.turn > limit) {

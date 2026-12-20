@@ -1,15 +1,11 @@
-// 지형 정의
+// 타일 정의 — 지금은 효과 없는 타일 한 종류만 사용합니다.
 //
-// char     : 맵 문자열(data/maps.js)에서 이 지형을 나타내는 글자
-// moveCost : 들어갈 때 드는 이동력. null 이면 지나갈 수 없음
-// defense  : 이 칸에 서 있는 유닛이 받는 방어 보너스
-// heal     : 턴이 끝날 때 이 칸에 있으면 회복하는 체력
+// char     : 맵 문자열(data/maps.js)에서 이 타일을 나타내는 글자
+// moveCost : 들어갈 때 드는 이동력 (null 이면 지나갈 수 없음)
 // color    : 화면 표시 색
+//
+// 나중에 장애물 등을 추가하려면 같은 형식으로 항목을 하나 더 만들면 됩니다.
 
 export const TERRAIN = {
-  plain: { name: '평지', char: '.', moveCost: 1, defense: 0, heal: 0, color: '#9ccc65' },
-  forest: { name: '숲', char: 'f', moveCost: 2, defense: 1, heal: 0, color: '#4f8a3a' },
-  hill: { name: '언덕', char: 'h', moveCost: 2, defense: 2, heal: 0, color: '#b49a6a' },
-  water: { name: '물', char: '~', moveCost: null, defense: 0, heal: 0, color: '#4f8fd8' },
-  fort: { name: '요새', char: 'C', moveCost: 1, defense: 3, heal: 3, color: '#a8a8a8' },
+  ground: { name: '필드', char: '.', moveCost: 1, color: '#3b5a52' },
 };
