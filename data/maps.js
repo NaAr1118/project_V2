@@ -10,8 +10,8 @@
 export const MAPS = [
   {
     id: 'field',
-    name: '넓은 전장',
-    description: '5 대 5 전투',
+    name: '시계탑 광장',
+    description: '까마귀단 4명 대 경비대 5기',
     tiles: [
       '............',
       '............',
@@ -23,23 +23,22 @@ export const MAPS = [
       '............',
     ],
     units: [
-      { character: 'knight', side: 'player', x: 2, y: 3 },
-      { character: 'swordsman', side: 'player', x: 2, y: 4 },
-      { character: 'archer', side: 'player', x: 1, y: 3 },
-      { character: 'scout', side: 'player', x: 2, y: 2 },
-      { character: 'mage', side: 'player', x: 1, y: 5 },
+      { character: 'sweeper', side: 'player', x: 2, y: 3 },
+      { character: 'disruptor', side: 'player', x: 2, y: 5 },
+      { character: 'mender', side: 'player', x: 2, y: 4 },
+      { character: 'watcher', side: 'player', x: 1, y: 4 },
 
-      { character: 'knight', side: 'enemy', x: 9, y: 4 },
-      { character: 'swordsman', side: 'enemy', x: 9, y: 3 },
-      { character: 'archer', side: 'enemy', x: 10, y: 3 },
-      { character: 'scout', side: 'enemy', x: 9, y: 5 },
-      { character: 'mage', side: 'enemy', x: 10, y: 2 },
+      { character: 'golem', side: 'enemy', x: 9, y: 4 },
+      { character: 'guard', side: 'enemy', x: 9, y: 3 },
+      { character: 'guard', side: 'enemy', x: 9, y: 5 },
+      { character: 'sniper', side: 'enemy', x: 10, y: 4 },
+      { character: 'hound', side: 'enemy', x: 9, y: 2 },
     ],
   },
   {
     id: 'skirmish',
-    name: '작은 교전',
-    description: '규칙을 빠르게 시험하는 3 대 3',
+    name: '뒷골목 교전',
+    description: '까마귀단 4명 대 경비대 3기, 빠른 시험용',
     tiles: [
       '.......',
       '.......',
@@ -48,13 +47,14 @@ export const MAPS = [
       '.......',
     ],
     units: [
-      { character: 'swordsman', side: 'player', x: 0, y: 1 },
-      { character: 'archer', side: 'player', x: 0, y: 2 },
-      { character: 'scout', side: 'player', x: 0, y: 3 },
+      { character: 'sweeper', side: 'player', x: 0, y: 1 },
+      { character: 'disruptor', side: 'player', x: 0, y: 3 },
+      { character: 'mender', side: 'player', x: 1, y: 2 },
+      { character: 'watcher', side: 'player', x: 0, y: 2 },
 
-      { character: 'knight', side: 'enemy', x: 6, y: 1 },
-      { character: 'archer', side: 'enemy', x: 6, y: 2 },
-      { character: 'swordsman', side: 'enemy', x: 6, y: 3 },
+      { character: 'guard', side: 'enemy', x: 6, y: 1 },
+      { character: 'sniper', side: 'enemy', x: 6, y: 2 },
+      { character: 'hound', side: 'enemy', x: 6, y: 3 },
     ],
   },
 ];

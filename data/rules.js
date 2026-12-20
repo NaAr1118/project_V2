@@ -2,8 +2,8 @@
 
 export const RULES = {
   sides: {
-    player: { name: '청색 왕국', color: '#2f6fdb' },
-    enemy: { name: '적색 군단', color: '#d63a3a' },
+    player: { name: '놋쇠 까마귀단', color: '#2f6fdb' },
+    enemy: { name: '시계탑 경비대', color: '#d63a3a' },
   },
   humanSide: 'player',
 

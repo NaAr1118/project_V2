@@ -60,7 +60,7 @@ test('이동은 인접 1칸만 가능', () => {
 
 test('높은 시기가 먼저: 빠른 이동이 늦은 공격을 피한다', () => {
   const g = fresh();
-  const [a, , , , , b] = g.units; // a: 아군 검사, b: 적 검사
+  const a = g.units[0]; const b = g.units.find((u) => u.side === 'enemy');
   b.x = 2; b.y = 1; a.x = 1; a.y = 1;
   planAttack(g, b, a.x, a.y); setTiming(g, b, 1);
   planMove(g, a, 0, 1); setTiming(g, a, 3);
@@ -71,7 +71,7 @@ test('높은 시기가 먼저: 빠른 이동이 늦은 공격을 피한다', () 
 
 test('같은 시기의 공격은 동시에 처리된다 (서로 쓰러뜨릴 수 있음)', () => {
   const g = fresh();
-  const [a, , , , , b] = g.units;
+  const a = g.units[0]; const b = g.units.find((u) => u.side === 'enemy');
   a.x = 1; a.y = 1; b.x = 2; b.y = 1; a.hp = 1; b.hp = 1;
   planAttack(g, a, b.x, b.y); setTiming(g, a, 3);
   planAttack(g, b, a.x, a.y); setTiming(g, b, 3);
@@ -82,7 +82,7 @@ test('같은 시기의 공격은 동시에 처리된다 (서로 쓰러뜨릴 수
 
 test('같은 칸으로 동시에 이동하면 둘 다 멈춘다', () => {
   const g = fresh();
-  const [a, , , , , b] = g.units;
+  const a = g.units[0]; const b = g.units.find((u) => u.side === 'enemy');
   a.x = 2; a.y = 2; b.x = 4; b.y = 2;
   planMove(g, a, 3, 2); setTiming(g, a, 2);
   planMove(g, b, 3, 2); setTiming(g, b, 2);

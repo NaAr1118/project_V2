@@ -97,8 +97,12 @@ button.icon { padding: 6px 12px; font-size: 13px; }
   width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-family: var(--title); font-size: 30px; border: 3px solid #fff; margin-bottom: 8px;
 }
-.side-panel .name { font-family: var(--title); font-size: 24px; }
-.side-panel .side { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.side-panel .name { font-family: var(--title); font-size: 22px; line-height: 1.2; }
+.side-panel .side { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.side-panel .side .role { color: var(--gold); font-weight: 700; }
+.side-panel .desc { font-size: 13px; color: #cdd5e1; }
+.side-panel .desc small { color: var(--muted); }
+.tl .rh .rrole { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .hpbar { height: 9px; background: #0a0d12; border-radius: 5px; overflow: hidden; margin: 10px 0 8px; }
 .hpbar i { display: block; height: 100%; background: linear-gradient(90deg, #4cd07d, #9be36b); }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

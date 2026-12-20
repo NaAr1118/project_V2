@@ -349,7 +349,8 @@ function renderPanels() {
     <h3>캐릭터 정보</h3>
     <div class="portrait" style="background:${sideColor(u.side)}">${s.symbol}</div>
     <div class="name">${s.name}</div>
-    <div class="side">${sideName(state, u.side)} · ${s.description ?? ''}</div>
+    <div class="side"><b class="role">${s.role ?? ''}</b> · ${sideName(state, u.side)}</div>
+    <div class="desc">${s.description ?? ''}${s.weapon ? `<br><small>무기: ${s.weapon}</small>` : ''}</div>
     <div class="hpbar"><i style="width:${(100 * u.hp) / s.hp}%"></i></div>
     <div class="stats">
       <div>HP<b>${u.hp} / ${s.hp}</b></div><div>속도<b>${s.speed}</b></div>
@@ -402,7 +403,7 @@ function renderTimeline() {
   const speeds = Array.from({ length: top }, (_, i) => top - i); // 왼쪽이 높은 숫자 (먼저 실행)
   const grid = document.createElement('div');
   grid.className = 'tl';
-  grid.style.gridTemplateColumns = `120px repeat(${top}, 52px)`;
+  grid.style.gridTemplateColumns = `170px repeat(${top}, 52px)`;
   const add = (cls, html = '') => {
     const d = document.createElement('div');
     d.className = cls;
@@ -420,7 +421,7 @@ function renderTimeline() {
     const s = stats(state, u);
     const p = planOf(state, u);
     const rh = add('rh' + (u.id === focusId ? ' sel' : '') + (u.hp <= 0 ? ' dead' : '') + (planning() && p?.action === 'none' && u.hp > 0 ? ' todo' : ''),
-      `<b style="background:${sideColor(u.side)}">${s.symbol}</b>${s.name}`);
+      `<b style="background:${sideColor(u.side)}">${s.symbol}</b>${s.name}<small class="rrole">${s.role ?? ''}</small>`);
     rh.addEventListener('click', () => focusUnit(u));
     for (const sp of speeds) {
       const c = add('c ' + (sp <= s.speed && u.hp > 0 ? 'ok' : 'na') + cellCls(sp));
@@ -528,7 +529,7 @@ const FIELDS = [
 function openSettings() {
   const rows = Object.entries(GAME_DATA.characters).map(([id, c]) => {
     const val = (f) => (f === 'range0' ? c.range[0] : f === 'range1' ? c.range[1] : c[f] ?? 0);
-    return `<tr><th>${c.name}</th>${FIELDS.map(([f]) =>
+    return `<tr><th>${c.name}<br><small>${c.role ?? ''}</small></th>${FIELDS.map(([f]) =>
       `<td><input type="number" min="0" id="set-${id}-${f}" value="${val(f)}"></td>`).join('')}</tr>`;
   }).join('');
   $('settings-table').innerHTML = `<tr><th></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${rows}`;
