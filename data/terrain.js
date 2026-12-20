@@ -3,7 +3,7 @@
 // char     : 맵 문자열(data/maps.js)에서 이 지형을 나타내는 글자
 // moveCost : 들어갈 때 드는 이동력. null 이면 지나갈 수 없음
 // defense  : 이 칸에 서 있는 유닛이 받는 방어 보너스
-// heal     : 이 칸에서 자기 턴을 시작하면 회복하는 체력
+// heal     : 턴이 끝날 때 이 칸에 있으면 회복하는 체력
 // color    : 화면 표시 색
 
 export const TERRAIN = {
