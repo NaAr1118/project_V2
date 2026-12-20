@@ -1,0 +1,11 @@
+{
+  "name": "turn-based-strategy-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "브라우저에서 바로 플레이하는 턴제 전략 게임 프로토타입",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:single": "node tools/build-single.mjs"
+  }
+}
