@@ -26,7 +26,7 @@ test('모든 맵이 오류 없이 로드된다', () => {
 
 test('모든 캐릭터 데이터에 필수 값이 있다', () => {
   for (const [id, c] of Object.entries(GAME_DATA.characters)) {
-    for (const f of ['hp', 'speed', 'move', 'damage']) assert.ok(c[f] > 0, `${id}.${f}`);
+    for (const f of ['hp', 'speed', 'damage']) assert.ok(c[f] > 0, `${id}.${f}`);
     assert.ok(c.range[0] <= c.range[1], `${id}.range`);
   }
 });
@@ -48,11 +48,14 @@ test('행동 시기는 1 ~ 속도 사이로 제한된다', () => {
   assert.equal(planOf(g, u).timing, 1);
 });
 
-test('이동 계획은 이동력 안에서만 가능', () => {
+test('이동은 인접 1칸만 가능', () => {
   const g = fresh();
   const u = g.units[0];
-  for (const { cost } of reachableTiles(g, u).values()) assert.ok(cost <= stats(g, u).move);
-  assert.equal(planMove(g, u, 6, 4), false);
+  for (const k of reachableTiles(g, u).keys()) {
+    const [x, y] = k.split(',').map(Number);
+    assert.ok(hexDistance(u, { x, y }) <= GAME_DATA.rules.moveRange);
+  }
+  assert.equal(planMove(g, u, u.x + 2, u.y), false);
 });
 
 test('높은 시기가 먼저: 빠른 이동이 늦은 공격을 피한다', () => {
@@ -60,7 +63,7 @@ test('높은 시기가 먼저: 빠른 이동이 늦은 공격을 피한다', () 
   const [a, , , , , b] = g.units; // a: 아군 검사, b: 적 검사
   b.x = 2; b.y = 1; a.x = 1; a.y = 1;
   planAttack(g, b, a.x, a.y); setTiming(g, b, 1);
-  planMove(g, a, 0, 0); setTiming(g, a, 3);
+  planMove(g, a, 0, 1); setTiming(g, a, 3);
   const hp = a.hp;
   runAll(g);
   assert.equal(a.hp, hp, '먼저 피했으므로 피해 없음');

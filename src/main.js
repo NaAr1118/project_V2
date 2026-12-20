@@ -1,4 +1,9 @@
 // 화면 표시와 입력 처리. 규칙은 game.js, 데이터는 data/ 폴더에 있습니다.
+//
+// 명령 흐름 (계획 단계)
+//   캐릭터 클릭 → 확대 + 좌측 정보 / 우측 행동 패널
+//   → 행동 버튼 → 확대 해제, 범위 표시 (이전 행동은 취소됨)
+//   → 범위 안 클릭 = 행동 확정(대기 상태) / 범위 밖 클릭·우클릭·Esc = 취소
 
 import { GAME_DATA } from '../data/index.js';
 import {
@@ -10,6 +15,7 @@ import { hexCenter, hexCorners } from './hex.js';
 import { planSide } from './ai.js';
 
 const HEX = 34;
+const ZOOM = 1.5;
 const SVGNS = 'http://www.w3.org/2000/svg';
 const SETTINGS_KEY = 'tbs-character-overrides';
 const ORIGINAL_CHARACTERS = JSON.parse(JSON.stringify(GAME_DATA.characters));
@@ -17,13 +23,13 @@ const $ = (id) => document.getElementById(id);
 const human = () => GAME_DATA.rules.humanSide;
 const aiSide = () => Object.keys(GAME_DATA.rules.sides).find((s) => s !== human());
 const sideColor = (side) => GAME_DATA.rules.sides[side]?.color ?? '#888';
-const ACTION_NAME = { move: '이동', attack: '공격', none: '대기' };
+const ACTION_NAME = { move: '이동', attack: '공격', none: '없음' };
 
 let state = null;
-let selectedId = null; // 행동을 정하는 중인 내 캐릭터
-let viewId = null; // 카드에 보여줄 캐릭터
-let mode = 'move';
+let focusId = null; // 확대해서 보고 있는 캐릭터
+let targeting = null; // { unitId, action } — 범위를 표시하고 대상을 기다리는 중
 let timer = null;
+let tlOpen = false;
 
 // ---------- 설정 (캐릭터 값 덮어쓰기) ----------
 
@@ -46,8 +52,8 @@ function start(mapId) {
   clearTimeout(timer);
   state = createGame(GAME_DATA, mapId);
   window.game = state; // 브라우저 콘솔에서 상태 확인용
-  selectedId = null;
-  viewId = null;
+  focusId = null;
+  targeting = null;
   $('menu').hidden = true;
   $('result').hidden = true;
   buildBoard();
@@ -55,45 +61,69 @@ function start(mapId) {
   showBanner('1턴');
 }
 
-const selected = () => (selectedId == null ? null : unitById(state, selectedId));
 const planning = () => state.phase === 'plan' && !state.winner;
 
-function select(u) {
-  if (u?.id !== selectedId) mode = 'move';
-  selectedId = u && u.side === human() && u.hp > 0 && planning() ? u.id : null;
-  viewId = u ? u.id : null;
+// ---------- 선택 · 명령 ----------
+
+function focusUnit(u) {
+  targeting = null;
+  focusId = u && u.hp > 0 ? u.id : null;
+  render();
+}
+
+function closeFocus() {
+  focusId = null;
+  render();
+}
+
+/** 우측 패널의 행동 버튼: 이전 행동을 취소하고 범위 선택 상태로 */
+function chooseAction(action) {
+  const u = unitById(state, focusId);
+  if (!u || !planning()) return;
+  clearPlan(state, u);
+  focusId = null;
+  targeting = action === 'none' ? null : { unitId: u.id, action };
+  render();
+}
+
+function cancelTargeting() {
+  targeting = null;
+  render();
+}
+
+function targetTiles() {
+  if (!targeting) return new Set();
+  const u = unitById(state, targeting.unitId);
+  if (targeting.action === 'move') {
+    return new Set([...reachableTiles(state, u).keys()].filter((k) => k !== key(u.x, u.y)));
+  }
+  return new Set(attackableTiles(state, u).map((t) => key(t.x, t.y)));
 }
 
 function onHexClick(x, y) {
   const clicked = unitAt(state, x, y);
-  const sel = planning() ? selected() : null;
-
-  if (!sel || (clicked && clicked.side === human() && clicked !== sel)) {
-    select(clicked);
+  if (targeting) {
+    const u = unitById(state, targeting.unitId);
+    if (targetTiles().has(key(x, y))) {
+      if (targeting.action === 'move') planMove(state, u, x, y);
+      else planAttack(state, u, x, y);
+    }
+    targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
     return render();
   }
-  if (mode === 'move' && reachableTiles(state, sel).has(key(x, y))) {
-    planMove(state, sel, x, y);
-  } else if (mode === 'attack' && inAttackRange(state, sel, x, y)) {
-    planAttack(state, sel, x, y);
-  } else if (clicked && clicked.side !== human() && inAttackRange(state, sel, x, y)) {
-    planAttack(state, sel, x, y);
-  } else {
-    select(clicked);
+  if (focusId != null) {
+    if (clicked && clicked.id !== focusId) return focusUnit(clicked);
+    return closeFocus();
   }
-  render();
-}
-
-function setMode(m) {
-  mode = m;
-  render();
+  if (clicked) focusUnit(clicked);
 }
 
 function onStart() {
   if (!planning()) return;
+  focusId = null;
+  targeting = null;
   planSide(state, aiSide());
   startBattle(state);
-  selectedId = null;
   render();
   showBanner('전투 개시');
   const step = () => {
@@ -113,8 +143,9 @@ function onStart() {
 
 function showResult() {
   const w = state.winner;
+  setTimeline(false);
   $('result-title').textContent = w === 'draw' ? '무승부' : w === human() ? '승리' : '패배';
-  $('result-sub').textContent = w === 'draw' ? `${state.turn - 1}턴 동안 승부가 나지 않았습니다` : `${sideName(state, w)}이(가) ${state.turn}턴에 전장을 차지했습니다`;
+  $('result-sub').textContent = w === 'draw' ? '승부가 나지 않았습니다' : `${sideName(state, w)}이(가) ${state.turn}턴에 전장을 차지했습니다`;
   $('result').hidden = false;
 }
 
@@ -160,7 +191,9 @@ function buildBoard() {
       <circle class="acting" r="${r + 5}" style="display:none"/>
       <text y="-1">${stats(state, u).symbol}</text>
       <rect x="${-r}" y="${r + 3}" width="${r * 2}" height="5" rx="2.5" fill="#000c"/>
-      <rect class="hp" x="${-r}" y="${r + 3}" width="${r * 2}" height="5" rx="2.5" fill="#5bd986"/>`;
+      <rect class="hp" x="${-r}" y="${r + 3}" width="${r * 2}" height="5" rx="2.5" fill="#5bd986"/>
+      <g class="ready" style="display:none"><circle cx="${r * 0.8}" cy="${-r * 0.8}" r="8" fill="#f2c14e" stroke="#000" stroke-width="1.5"/>
+      <text x="${r * 0.8}" y="${-r * 0.8}" style="font-size:11px;fill:#000">✓</text></g>`;
     units.appendChild(g);
   }
   svg.replaceChildren(tiles, svgEl('g', { class: 'ovl' }), units, svgEl('g', { class: 'fx' }));
@@ -168,14 +201,43 @@ function buildBoard() {
 
 function render() {
   if (!state) return;
+  if (!planning()) { focusId = null; targeting = null; }
   renderOverlay();
   renderUnits();
+  renderZoom();
+  renderPanels();
   renderTimeline();
   renderHud();
-  renderCard();
   const log = $('log');
   log.innerHTML = state.log.map((l) => `<li>${l}</li>`).join('');
   log.parentElement.scrollTop = log.parentElement.scrollHeight;
+}
+
+/** 선택한 캐릭터를 화면 가운데에 두고 150% 확대 */
+function renderZoom() {
+  const svg = $('board');
+  const u = focusId == null ? null : unitById(state, focusId);
+  if (!u) {
+    svg.style.transform = '';
+    return;
+  }
+  // 변환 전 레이아웃 기준으로 계산 (viewBox → 요소 픽셀, preserveAspectRatio: meet + 가운데 정렬)
+  const field = $('field');
+  const fs = getComputedStyle(field);
+  const padL = parseFloat(fs.paddingLeft);
+  const padT = parseFloat(fs.paddingTop);
+  const vb = svg.viewBox.baseVal;
+  const cw = svg.clientWidth;
+  const ch = svg.clientHeight;
+  const k = Math.min(cw / vb.width, ch / vb.height);
+  const ox = (cw - vb.width * k) / 2 - vb.x * k;
+  const oy = (ch - vb.height * k) / 2 - vb.y * k;
+  const { cx, cy } = hexCenter(u.x, u.y, HEX);
+  const px = cx * k + ox;
+  const py = cy * k + oy;
+  const tx = field.clientWidth / 2 - padL - px * ZOOM;
+  const ty = field.clientHeight / 2 - padT - py * ZOOM;
+  svg.style.transform = `translate(${tx}px, ${ty}px) scale(${ZOOM})`;
 }
 
 function renderUnits() {
@@ -192,28 +254,24 @@ function renderUnits() {
     bar.setAttribute('fill', u.hp / max > 0.5 ? '#5bd986' : u.hp / max > 0.25 ? '#f2c14e' : '#ff5a4d');
     const p = planOf(state, u);
     g.querySelector('.acting').style.display = state.currentTick != null && p?.timing === state.currentTick && u.hp > 0 ? '' : 'none';
+    g.querySelector('.ready').style.display = planning() && u.side === human() && p?.action !== 'none' ? '' : 'none';
   }
 }
 
 function renderOverlay() {
-  const ovl = $('board').querySelector('.ovl');
-  const sel = planning() ? selected() : null;
+  const svg = $('board');
+  const ovl = svg.querySelector('.ovl');
+  svg.classList.toggle('targeting', !!targeting);
   const parts = [];
-  if (sel) {
-    if (mode === 'move') {
-      for (const k of reachableTiles(state, sel).keys()) {
-        const [x, y] = k.split(',').map(Number);
-        if (x === sel.x && y === sel.y) continue;
-        const { cx, cy } = hexCenter(x, y, HEX);
-        parts.push(`<polygon class="hl-move" points="${hexCorners(cx, cy, HEX - 4)}"/>`);
-      }
-    } else {
-      for (const t of attackableTiles(state, sel)) {
-        const { cx, cy } = hexCenter(t.x, t.y, HEX);
-        parts.push(`<polygon class="hl-attack" points="${hexCorners(cx, cy, HEX - 4)}"/>`);
-      }
-    }
-    const { cx, cy } = hexCenter(sel.x, sel.y, HEX);
+  const cls = targeting?.action === 'move' ? 'hl-move' : 'hl-attack';
+  for (const k of targetTiles()) {
+    const [x, y] = k.split(',').map(Number);
+    const { cx, cy } = hexCenter(x, y, HEX);
+    parts.push(`<polygon class="${cls}" points="${hexCorners(cx, cy, HEX - 4)}"/>`);
+  }
+  const hi = targeting ? unitById(state, targeting.unitId) : focusId != null ? unitById(state, focusId) : null;
+  if (hi) {
+    const { cx, cy } = hexCenter(hi.x, hi.y, HEX);
     parts.push(`<polygon class="hl-sel" points="${hexCorners(cx, cy, HEX - 2)}"/>`);
   }
 
@@ -257,73 +315,160 @@ function playEvents() {
   }
 }
 
-// ---------- 타임라인 (노브) ----------
+// ---------- 양옆 패널 ----------
+
+function renderPanels() {
+  const L = $('panel-left');
+  const R = $('panel-right');
+  const u = focusId == null ? null : unitById(state, focusId);
+  L.classList.toggle('open', !!u);
+  const canAct = !!u && u.side === human() && planning();
+  R.classList.toggle('open', canAct);
+  if (!u) return;
+
+  const s = stats(state, u);
+  const p = planOf(state, u);
+  let plan = '';
+  if (p && (u.side === human() || state.phase !== 'plan')) {
+    plan = p.action === 'none' ? '아직 행동을 정하지 않음' : `${ACTION_NAME[p.action]} · 시기 ${p.timing}`;
+    if (p.action === 'attack') {
+      const v = unitAt(state, p.target.x, p.target.y);
+      plan += v && v.side !== u.side ? `<br>지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : '<br>지금은 빈 칸';
+    }
+  } else {
+    plan = `행동 시기는 1~${s.speed} 중 하나 (전투 시작 후 공개)`;
+  }
+  L.innerHTML = `
+    <h3>캐릭터 정보</h3>
+    <div class="portrait" style="background:${sideColor(u.side)}">${s.symbol}</div>
+    <div class="name">${s.name}</div>
+    <div class="side">${sideName(state, u.side)} · ${s.description ?? ''}</div>
+    <div class="hpbar"><i style="width:${(100 * u.hp) / s.hp}%"></i></div>
+    <div class="stats">
+      <div>HP<b>${u.hp} / ${s.hp}</b></div><div>속도<b>${s.speed}</b></div>
+      <div>사거리<b>${s.range[0]}~${s.range[1]}</b></div><div>피해<b>${s.damage}</b></div>
+      <div>방어<b>${s.defense ?? 0}</b></div><div>이동<b>${GAME_DATA.rules.moveRange}칸</b></div>
+    </div>
+    <div class="plan-line">${plan}</div>`;
+
+  if (!canAct) return;
+  R.innerHTML = `
+    <h3>행동 선택</h3>
+    <button class="act-btn move${p.action === 'move' ? ' cur' : ''}" data-act="move"><b>이동</b><small>인접한 칸으로 ${GAME_DATA.rules.moveRange}칸</small></button>
+    <button class="act-btn attack${p.action === 'attack' ? ' cur' : ''}" data-act="attack"><b>공격</b><small>사거리 ${s.range[0]}~${s.range[1]} 안의 칸 · 피해 ${s.damage}</small></button>
+    <button class="act-btn${p.action === 'none' ? ' cur' : ''}" data-act="none"><b>대기</b><small>이번 턴은 아무것도 하지 않음</small></button>
+    <button class="close ghost" data-act="close">닫기 (Esc)</button>`;
+  R.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.act === 'close') closeFocus();
+    else chooseAction(b.dataset.act);
+  }));
+}
+
+// ---------- 행동 시기 패널 ----------
+
+function setTimeline(open) {
+  const panel = $('tl-panel');
+  if (open === tlOpen || panel.classList.contains('opening') || panel.classList.contains('closing')) return;
+  tlOpen = open;
+  panel.classList.remove('opening', 'closing');
+  if (open) {
+    panel.hidden = false;
+    $('tl-toggle').hidden = true;
+    panel.classList.add('opening'); // 애니메이션 중에는 조작 불가 (pointer-events: none)
+    panel.addEventListener('animationend', () => panel.classList.remove('opening'), { once: true });
+    renderTimeline();
+  } else {
+    panel.classList.add('closing');
+    panel.addEventListener('animationend', () => {
+      panel.classList.remove('closing');
+      panel.hidden = true;
+      $('tl-toggle').hidden = false;
+    }, { once: true });
+  }
+}
 
 function renderTimeline() {
-  const units = state.units.slice().sort((a, b) => (a.side === human() ? 0 : 1) - (b.side === human() ? 0 : 1));
+  if (!tlOpen) return;
+  const mine = state.units.filter((u) => u.side === human());
+  const foes = state.units.filter((u) => u.side !== human());
   const top = maxSpeed(state);
+  const speeds = Array.from({ length: top }, (_, i) => top - i); // 왼쪽이 높은 숫자 (먼저 실행)
   const grid = document.createElement('div');
   grid.className = 'tl';
-  grid.style.gridTemplateColumns = `24px repeat(${units.length}, 46px)`;
+  grid.style.gridTemplateColumns = `120px repeat(${top}, 52px)`;
+  const add = (cls, html = '') => {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.innerHTML = html;
+    grid.appendChild(d);
+    return d;
+  };
 
-  grid.appendChild(Object.assign(document.createElement('div'), { className: 'rl' }));
-  for (const u of units) {
+  add('ch', '');
+  for (const sp of speeds) add('ch' + (state.currentTick === sp ? ' now' : ''), sp);
+
+  const cellCls = (sp) => (state.currentTick === sp ? ' now' : '') + (state.currentTick != null && sp > state.currentTick ? ' done' : '');
+
+  for (const u of mine) {
     const s = stats(state, u);
     const p = planOf(state, u);
-    const hd = document.createElement('div');
-    hd.className = 'hd' + (u.id === viewId ? ' sel' : '') + (u.hp <= 0 ? ' dead' : '')
-      + (u.side === human() && planning() && p?.action === 'none' ? ' todo' : '');
-    hd.innerHTML = `<b style="background:${sideColor(u.side)}">${s.symbol}</b>${s.name}`;
-    hd.addEventListener('click', () => { select(u); render(); });
-    grid.appendChild(hd);
-  }
-
-  for (let sp = top; sp >= 1; sp--) {
-    const now = state.currentTick === sp;
-    grid.appendChild(Object.assign(document.createElement('div'), { className: 'rl' + (now ? ' now' : ''), textContent: sp }));
-    for (const u of units) {
-      const s = stats(state, u);
-      const c = document.createElement('div');
-      c.className = 'c ' + (sp <= s.speed && u.hp > 0 ? 'ok' : 'na') + (now ? ' now' : '')
-        + (state.currentTick != null && sp > state.currentTick ? ' done' : '');
+    const rh = add('rh' + (u.id === focusId ? ' sel' : '') + (u.hp <= 0 ? ' dead' : '') + (planning() && p?.action === 'none' && u.hp > 0 ? ' todo' : ''),
+      `<b style="background:${sideColor(u.side)}">${s.symbol}</b>${s.name}`);
+    rh.addEventListener('click', () => focusUnit(u));
+    for (const sp of speeds) {
+      const c = add('c ' + (sp <= s.speed && u.hp > 0 ? 'ok' : 'na') + cellCls(sp));
       c.dataset.unit = u.id;
       c.dataset.speed = sp;
-      const p = planOf(state, u);
       if (p && u.hp > 0 && p.timing === sp) c.appendChild(makeKnob(u, p));
-      if (u.side === human() && sp <= s.speed) {
-        c.addEventListener('click', () => {
-          if (setTiming(state, u, sp)) { select(u); render(); }
-        });
+      if (sp <= s.speed && u.hp > 0) {
+        c.addEventListener('click', () => { if (setTiming(state, u, sp)) render(); });
       }
-      grid.appendChild(c);
+    }
+  }
+
+  // 적은 한 행에 모아서 표시
+  add('rh enemy', `${sideName(state, aiSide())}`);
+  for (const sp of speeds) {
+    const c = add('c en' + cellCls(sp));
+    for (const u of foes) {
+      if (u.hp <= 0) continue;
+      const s = stats(state, u);
+      const hidden = state.phase === 'plan';
+      const at = hidden ? s.speed : planOf(state, u)?.timing;
+      if (at !== sp) continue;
+      const chip = document.createElement('span');
+      chip.className = 'chip' + (hidden ? ' hidden' : '');
+      chip.style.background = sideColor(u.side);
+      chip.textContent = s.symbol;
+      chip.title = hidden ? `${s.name}: 최대 시기 ${s.speed} (실제 시기는 전투 시작 후 공개)` : `${s.name}: 시기 ${sp}`;
+      c.appendChild(chip);
     }
   }
   $('timeline').replaceChildren(grid);
+  $('start-btn').disabled = !planning();
 }
 
 function makeKnob(u, p) {
   const k = document.createElement('div');
-  const hidden = u.side !== human() && state.phase === 'plan';
-  k.className = 'knob' + (hidden ? ' hidden' : '');
+  k.className = 'knob';
   k.style.background = sideColor(u.side);
-  k.textContent = hidden ? '?' : ACTION_NAME[p.action];
-  k.title = hidden ? '적의 행동 시기는 전투 시작 후 공개' : `시기 ${p.timing} — 끌어서 변경`;
-  if (u.side === human() && planning()) k.addEventListener('pointerdown', (e) => dragKnob(e, u, k));
+  k.textContent = p.action === 'none' ? '대기' : ACTION_NAME[p.action];
+  k.title = `시기 ${p.timing} — 좌우로 끌어서 변경`;
+  if (planning()) k.addEventListener('pointerdown', (e) => dragKnob(e, u, k));
   return k;
 }
 
-/** 노브를 끌어 같은 열(캐릭터) 안에서 행을 옮긴다. */
+/** 노브를 끌어 같은 행(캐릭터) 안에서 열을 옮긴다. */
 function dragKnob(e, u, knob) {
   e.preventDefault();
   e.stopPropagation();
-  select(u);
   knob.classList.add('drag');
   const cells = [...document.querySelectorAll(`.tl .c[data-unit="${u.id}"].ok`)];
   const move = (ev) => {
-    // 포인터 높이(y)와 가장 가까운 행을 찾음 — 옆 열로 벗어나도 괜찮음
+    // 포인터의 가로 위치(x)와 가장 가까운 칸 — 위아래로 벗어나도 괜찮음
     const target = cells.reduce((best, c) => {
       const r = c.getBoundingClientRect();
-      const d = Math.abs(ev.clientY - (r.top + r.height / 2));
+      const d = Math.abs(ev.clientX - (r.left + r.width / 2));
       return !best || d < best.d ? { c, d } : best;
     }, null)?.c;
     if (target && target !== knob.parentElement) {
@@ -343,7 +488,7 @@ function dragKnob(e, u, knob) {
   window.addEventListener('pointercancel', up);
 }
 
-// ---------- HUD · 카드 ----------
+// ---------- HUD ----------
 
 function renderHud() {
   $('turn-num').textContent = state.turn;
@@ -355,54 +500,21 @@ function renderHud() {
     const ready = mine.filter((u) => planOf(state, u).action !== 'none').length;
     ph.innerHTML = `작전 단계 <span class="tick">· ${ready}/${mine.length}</span>`;
   }
-  $('start-btn').disabled = !planning();
-}
-
-function renderCard() {
-  const card = $('card');
-  const u = viewId == null ? null : unitById(state, viewId);
-  if (!u) {
-    card.innerHTML = '<div class="empty">캐릭터를 선택하세요.<br><small>맵이나 아래 표의 얼굴을 클릭</small></div>';
-    return;
+  const g = $('guide');
+  if (targeting) {
+    const name = stats(state, unitById(state, targeting.unitId)).name;
+    g.textContent = targeting.action === 'move'
+      ? `${name}: 이동할 칸을 선택 · 범위 밖 클릭/우클릭으로 취소`
+      : `${name}: 공격할 칸을 선택 · 범위 밖 클릭/우클릭으로 취소`;
+  } else {
+    g.textContent = '';
   }
-  const s = stats(state, u);
-  const p = planOf(state, u);
-  const mine = u.side === human();
-  let plan = '';
-  if (p && u.hp > 0 && (mine || state.phase !== 'plan')) {
-    plan = `계획: <b>${ACTION_NAME[p.action]}</b> · 시기 ${p.timing}`;
-    if (p.action === 'attack') {
-      const v = unitAt(state, p.target.x, p.target.y);
-      plan += v && v.side !== u.side ? ` · 지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : ' · 지금은 빈 칸';
-    }
-  } else if (!mine && u.hp > 0) {
-    plan = `행동 시기는 1~${s.speed} 중 하나 (전투 시작 후 공개)`;
-  }
-  const canAct = mine && planning() && u.hp > 0;
-  card.innerHTML = `
-    <div class="who">
-      <div class="portrait" style="background:${sideColor(u.side)}">${s.symbol}</div>
-      <div><div class="name">${s.name}</div><div class="side">${sideName(state, u.side)} · ${s.description ?? ''}</div></div>
-    </div>
-    <div class="hpbar"><i style="width:${(100 * u.hp) / s.hp}%"></i></div>
-    <div class="chips">
-      <span>HP <b>${u.hp}/${s.hp}</b></span><span>속도 <b>${s.speed}</b></span><span>이동 <b>${s.move}</b></span>
-      <span>사거리 <b>${s.range[0]}~${s.range[1]}</b></span><span>피해 <b>${s.damage}</b></span><span>방어 <b>${s.defense ?? 0}</b></span>
-    </div>
-    ${canAct ? `<div class="acts">
-      <button data-act="move" class="${mode === 'move' ? 'on' : ''}">이동 <small>1</small></button>
-      <button data-act="attack" class="${mode === 'attack' ? 'on' : ''}">공격 <small>2</small></button>
-      <button data-act="none">대기</button></div>` : ''}
-    <div class="plan">${plan}</div>`;
-  card.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.act === 'none') { clearPlan(state, u); render(); } else setMode(b.dataset.act);
-  }));
 }
 
 // ---------- 캐릭터 설정 창 ----------
 
 const FIELDS = [
-  ['hp', 'HP'], ['speed', '속도'], ['move', '이동'], ['range0', '최소 사거리'], ['range1', '최대 사거리'],
+  ['hp', 'HP'], ['speed', '속도'], ['range0', '최소 사거리'], ['range1', '최대 사거리'],
   ['damage', '피해'], ['defense', '방어'],
 ];
 
@@ -423,7 +535,7 @@ function readSettings() {
     const v = (f) => Math.max(0, Number($(`set-${id}-${f}`).value) || 0);
     const r0 = Math.max(1, v('range0'));
     o[id] = {
-      hp: Math.max(1, v('hp')), speed: Math.max(1, v('speed')), move: v('move'),
+      hp: Math.max(1, v('hp')), speed: Math.max(1, v('speed')),
       range: [r0, Math.max(r0, v('range1'))], damage: v('damage'), defense: v('defense'),
     };
   }
@@ -471,17 +583,41 @@ $('again-btn').addEventListener('click', () => start(state.mapId));
 $('to-menu-btn').addEventListener('click', () => { $('result').hidden = true; openMenu(); });
 $('log-btn').addEventListener('click', () => { $('log-panel').hidden = !$('log-panel').hidden; });
 $('start-btn').addEventListener('click', onStart);
+$('tl-toggle').addEventListener('click', () => setTimeline(true));
+$('tl-close').addEventListener('click', () => setTimeline(false));
 $('board').addEventListener('click', (e) => {
   const poly = e.target.closest('polygon[data-x]');
-  if (poly && state) onHexClick(Number(poly.dataset.x), Number(poly.dataset.y));
+  if (!state) return;
+  if (poly) onHexClick(Number(poly.dataset.x), Number(poly.dataset.y));
+  else if (targeting) cancelTargeting();
+  else if (focusId != null) closeFocus();
 });
-$('board').addEventListener('contextmenu', (e) => { e.preventDefault(); select(null); render(); });
+$('field').addEventListener('click', (e) => {
+  // 맵 바깥 빈 곳 클릭
+  if (e.target === $('field') && state) {
+    if (targeting) cancelTargeting();
+    else if (focusId != null) closeFocus();
+  }
+});
+$('field').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!state) return;
+  if (targeting) cancelTargeting();
+  else closeFocus();
+});
+window.addEventListener('resize', () => { if (state && focusId != null) renderZoom(); });
+const overlayOpen = () => !$('menu').hidden || !$('settings').hidden || !$('result').hidden;
 document.addEventListener('keydown', (e) => {
-  if (!state || e.target.tagName === 'INPUT') return;
-  if (e.key === '1') setMode('move');
-  if (e.key === '2') setMode('attack');
-  if (e.key === 'Escape') { select(null); render(); }
-  if (e.key === 'Enter' && $('menu').hidden && $('settings').hidden) onStart();
+  if (!state || ['INPUT', 'TEXTAREA'].includes(e.target.tagName) || overlayOpen()) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    setTimeline(!tlOpen);
+  }
+  if (e.key === 'Escape') {
+    if (targeting) cancelTargeting();
+    else closeFocus();
+  }
+  if (e.key === 'Enter' && tlOpen) onStart();
 });
 
 applyOverrides(loadOverrides());
@@ -500,6 +636,8 @@ function boot(saved) {
     state = { ...g, data: GAME_DATA };
     window.game = state;
     $('menu').hidden = true;
+    focusId = null;
+    targeting = null;
     buildBoard();
     render();
   } else if (urlMap && GAME_DATA.maps.some((m) => m.id === urlMap)) {

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>턴제 전략 게임 프로토타입</title>
-  <meta name="claude:search" content="헥스 타일 전장에서 여러 캐릭터의 이동과 공격을 한꺼번에 계획한 뒤 전투 시작 버튼으로 실행하는 턴제 전략 게임 프로토타입. 캐릭터마다 속도가 있고, 하단 속도 표의 노브를 끌어 행동 시기를 정하며 같은 시기의 행동은 동시에 처리된다. 어두운 게임 화면에 단색 헥사 보드, 상단 HUD, 하단 캐릭터 카드." />
+  <meta name="claude:search" content="헥스 타일 전장에서 여러 캐릭터의 이동과 공격을 한꺼번에 계획한 뒤 전투 시작 버튼으로 실행하는 턴제 전략 게임 프로토타입. 캐릭터를 누르면 화면이 확대되고 양옆에 정보와 행동 패널이 나오며, 하단 행동 시기 패널의 노브를 좌우로 끌어 속도 순서를 정한다. 같은 시기의 행동은 동시에 처리된다." />
   <meta name="color-scheme" content="dark" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;600;800&display=swap" />
@@ -26,20 +26,29 @@
     <!-- 전장 -->
     <div id="field">
       <svg id="board"></svg>
+      <div id="guide"></div>
+      <aside id="panel-left" class="side-panel left"></aside>
+      <aside id="panel-right" class="side-panel right"></aside>
       <div id="log-panel" hidden><ol id="log"></ol></div>
       <div id="banner"></div>
     </div>
-
-    <!-- 하단 도크 -->
-    <div id="dock">
-      <div id="card"></div>
-      <div id="timeline-wrap">
-        <div class="dock-title">행동 시기 <small>노브를 위아래로 끌어 정하기 · 높은 숫자부터 실행 · 같은 숫자는 동시</small></div>
-        <div id="timeline"></div>
-      </div>
-      <button id="start-btn">전투<br>시작</button>
-    </div>
   </div>
+
+  <!-- 행동 시기 패널 (평소엔 작은 버튼) -->
+  <button id="tl-toggle">행동 시기 <kbd>Space</kbd></button>
+  <section id="tl-panel" hidden>
+    <div class="tl-head">
+      <div>
+        <div class="dock-title">행동 시기</div>
+        <small>노브를 좌우로 끌어 정하기 · 왼쪽(높은 숫자)부터 실행 · 같은 숫자는 동시</small>
+      </div>
+      <div class="tl-buttons">
+        <button id="start-btn">전투 시작 ▶</button>
+        <button id="tl-close" class="ghost" title="닫기 (Space)">▼</button>
+      </div>
+    </div>
+    <div id="timeline"></div>
+  </section>
 
   <!-- 타이틀 / 메뉴 -->
   <div id="menu" class="overlay">

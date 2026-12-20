@@ -76,7 +76,7 @@ export function moveCost(state, unit, x, y) {
  * Map<"x,y", { cost, prev }>
  */
 export function reachableTiles(state, unit) {
-  const budget = stats(state, unit).move;
+  const budget = state.data.rules.moveRange;
   const best = new Map([[key(unit.x, unit.y), { cost: 0, prev: null }]]);
   const queue = [{ x: unit.x, y: unit.y, cost: 0 }];
   while (queue.length) {
