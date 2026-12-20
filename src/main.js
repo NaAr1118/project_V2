@@ -30,6 +30,9 @@ let focusId = null; // 확대해서 보고 있는 캐릭터
 let targeting = null; // { unitId, action } — 범위를 표시하고 대상을 기다리는 중
 let timer = null;
 let tlOpen = false;
+// 화면 드래그 이동량: 평소 화면용(pan)과 확대 화면용(zoomPan, 캐릭터를 고를 때마다 0으로)
+const pan = { x: 0, y: 0 };
+const zoomPan = { x: 0, y: 0 };
 
 // ---------- 설정 (캐릭터 값 덮어쓰기) ----------
 
@@ -54,6 +57,7 @@ function start(mapId) {
   window.game = state; // 브라우저 콘솔에서 상태 확인용
   focusId = null;
   targeting = null;
+  pan.x = pan.y = 0;
   $('menu').hidden = true;
   $('result').hidden = true;
   buildBoard();
@@ -68,6 +72,8 @@ const planning = () => state.phase === 'plan' && !state.winner;
 function focusUnit(u) {
   targeting = null;
   focusId = u && u.hp > 0 ? u.id : null;
+  zoomPan.x = 0;
+  zoomPan.y = 0;
   render();
 }
 
@@ -219,7 +225,7 @@ function renderZoom() {
   const svg = $('board');
   const u = focusId == null ? null : unitById(state, focusId);
   if (!u) {
-    svg.style.transform = '';
+    svg.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
     return;
   }
   // 변환 전 레이아웃 기준으로 계산 (viewBox → 요소 픽셀, preserveAspectRatio: meet + 가운데 정렬)
@@ -238,7 +244,7 @@ function renderZoom() {
   const py = cy * k + oy;
   const tx = field.clientWidth / 2 - padL - px * ZOOM;
   const ty = field.clientHeight / 2 - padT - py * ZOOM;
-  svg.style.transform = `translate(${tx}px, ${ty}px) scale(${ZOOM})`;
+  svg.style.transform = `translate(${tx + zoomPan.x}px, ${ty + zoomPan.y}px) scale(${ZOOM})`;
 }
 
 function renderUnits() {
@@ -586,6 +592,49 @@ $('log-btn').addEventListener('click', () => { $('log-panel').hidden = !$('log-p
 $('start-btn').addEventListener('click', onStart);
 $('tl-toggle').addEventListener('click', () => setTimeline(true));
 $('tl-close').addEventListener('click', () => setTimeline(false));
+// ---------- 화면 드래그 이동 ----------
+// 전장을 누른 채 끌면 화면이 움직임. 끌기가 끝난 뒤의 클릭은 무시되므로
+// 패널이 닫히거나 캐릭터가 선택되지 않음.
+let drag = null;
+let swallowClick = false;
+$('field').addEventListener('pointerdown', (e) => {
+  if (!state || e.button !== 0 || e.target.closest('.side-panel, #log-panel')) return;
+  const target = focusId != null ? zoomPan : pan;
+  drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: target.x, oy: target.y, target, moved: false };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.sx;
+  const dy = e.clientY - drag.sy;
+  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  if (!drag.moved) {
+    drag.moved = true;
+    $('field').classList.add('panning');
+  }
+  const f = $('field');
+  const lim = (v, m) => Math.max(-m, Math.min(m, v));
+  drag.target.x = lim(drag.ox + dx, f.clientWidth * 0.8);
+  drag.target.y = lim(drag.oy + dy, f.clientHeight * 0.8);
+  renderZoom();
+});
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.moved) {
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 0); // 클릭이 안 따라오는 경우 대비
+  }
+  $('field').classList.remove('panning');
+  drag = null;
+};
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+document.addEventListener('click', (e) => {
+  if (!swallowClick) return;
+  swallowClick = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 // 행동 시기 패널이 열려 있을 때 패널 밖을 클릭하면 닫기만 하고, 그 클릭은 다른 곳에 전달하지 않음
 const closeTimelineOutside = (e) => {
   if (!tlOpen || e.target.closest('#tl-panel, #tl-toggle, .overlay')) return;
