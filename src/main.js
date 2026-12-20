@@ -122,6 +122,7 @@ function onStart() {
   if (!planning()) return;
   focusId = null;
   targeting = null;
+  setTimeline(false);
   planSide(state, aiSide());
   startBattle(state);
   render();
@@ -585,6 +586,15 @@ $('log-btn').addEventListener('click', () => { $('log-panel').hidden = !$('log-p
 $('start-btn').addEventListener('click', onStart);
 $('tl-toggle').addEventListener('click', () => setTimeline(true));
 $('tl-close').addEventListener('click', () => setTimeline(false));
+// 행동 시기 패널이 열려 있을 때 패널 밖을 클릭하면 닫기만 하고, 그 클릭은 다른 곳에 전달하지 않음
+const closeTimelineOutside = (e) => {
+  if (!tlOpen || e.target.closest('#tl-panel, #tl-toggle, .overlay')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setTimeline(false);
+};
+document.addEventListener('click', closeTimelineOutside, true);
+document.addEventListener('contextmenu', closeTimelineOutside, true);
 $('board').addEventListener('click', (e) => {
   const poly = e.target.closest('polygon[data-x]');
   if (!state) return;
