@@ -10,6 +10,14 @@
 // damage   : 공격 피해량
 // defense  : 받는 피해에서 빼는 값 (없으면 0)
 // weapon   : 공격 수단 (설명용)
+// device   : 역할군 고유 장치 (행동 [장치]로 사용)
+//   name     : 장치 이름
+//   kind     : blast(범위 피해) / delay(적 행동 시기 늦추기) / heal(아군 수리) / barrier(증기 장막)
+//   range    : 사용 거리 [최소, 최대]  (0 = 자기 자신의 칸)
+//   power    : 위력 — blast·heal 은 피해/회복량, delay 는 늦추는 시기 수
+//   splash   : (blast) 주변 칸에 주는 피해 비율
+//   duration : (barrier) 장막이 남아 있는 추가 턴 수
+//   cooldown : 사용 후 쉬어야 하는 턴 수 (0 = 매 턴 사용 가능)
 
 export const CHARACTERS = {
   // ---------- 플레이어: 놋쇠 까마귀단 ----------
@@ -19,6 +27,10 @@ export const CHARACTERS = {
     name: '브론웬 크레인', role: '청소부', symbol: '청',
     hp: 11, speed: 4, range: [1, 2], damage: 7, defense: 1,
     weapon: '증기압 산탄포',
+    device: {
+      name: '과열 사격', kind: 'blast', range: [1, 2], power: 6, splash: 0.5, cooldown: 1,
+      description: '보일러를 과열시켜 목표 칸에 큰 피해, 주변 6칸의 적에게 절반 피해.',
+    },
     description: '보일러 탱크를 등에 진 해결사. 가까운 적을 한 방에 날려 버린다.',
   },
   // 와해꾼 — 높은 기동력과 장치로 방해·교란
@@ -26,6 +38,10 @@ export const CHARACTERS = {
     name: '핀치', role: '와해꾼', symbol: '와',
     hp: 8, speed: 7, range: [1, 2], damage: 3, defense: 0,
     weapon: '태엽 폭죽과 갈고리 장치',
+    device: {
+      name: '교란탄', kind: 'delay', range: [1, 3], power: 2, cooldown: 1,
+      description: '목표 칸의 적이 아직 행동 전이면 행동 시기를 2 늦춘다. 1보다 아래로 밀리면 행동이 불발된다.',
+    },
     description: '누구보다 먼저 움직이는 골목의 꼬마 기술자. 적이 움직이기 전에 끼어든다.',
   },
   // 수선인 — 현장에서 기계 결함·손상을 수리
@@ -33,6 +49,10 @@ export const CHARACTERS = {
     name: '오토 브래스웰', role: '수선인', symbol: '수',
     hp: 14, speed: 3, range: [1, 1], damage: 3, defense: 3,
     weapon: '대형 렌치',
+    device: {
+      name: '현장 수리', kind: 'heal', range: [0, 1], power: 5, cooldown: 1,
+      description: '자신 또는 인접한 아군의 체력을 5 수리한다.',
+    },
     description: '강철 앞치마를 두른 노련한 정비공. 가장 단단해서 앞줄을 버틴다.',
   },
   // 주시자 — 복잡한 장치로 환경과 변수를 파악·통제
@@ -40,6 +60,10 @@ export const CHARACTERS = {
     name: '이졸데 렌즈', role: '주시자', symbol: '주',
     hp: 8, speed: 5, range: [2, 4], damage: 4, defense: 0,
     weapon: '망원 조준경이 달린 전기 투사기',
+    device: {
+      name: '증기 장막', kind: 'barrier', range: [1, 4], duration: 1, cooldown: 1,
+      description: '목표 칸에 증기 장막을 친다. 다음 턴이 끝날 때까지 아무도 그 칸으로 이동할 수 없다.',
+    },
     description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 멀리서 정확히 노린다.',
   },
 

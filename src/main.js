@@ -10,8 +10,9 @@ import {
   createGame, key, aliveUnits, unitAt, unitById, stats, sideName, maxSpeed,
   planOf, planMove, planAttack, clearPlan, setTiming, reachableTiles, attackableTiles,
   inAttackRange, computeDamage, startBattle, runNextTick,
+  deviceOf, deviceReady, deviceTiles, planDevice,
 } from './game.js';
-import { hexCenter, hexCorners } from './hex.js';
+import { hexCenter, hexCorners, hexNeighbors } from './hex.js';
 import { planSide } from './ai.js';
 
 const HEX = 34;
@@ -23,7 +24,8 @@ const $ = (id) => document.getElementById(id);
 const human = () => GAME_DATA.rules.humanSide;
 const aiSide = () => Object.keys(GAME_DATA.rules.sides).find((s) => s !== human());
 const sideColor = (side) => GAME_DATA.rules.sides[side]?.color ?? '#888';
-const ACTION_NAME = { move: '이동', attack: '공격', none: '없음' };
+const ACTION_NAME = { move: '이동', attack: '공격', device: '장치', none: '없음' };
+const DEVICE_COLOR = '#4fe0c8';
 
 let state = null;
 let focusId = null; // 확대해서 보고 있는 캐릭터
@@ -103,7 +105,8 @@ function targetTiles() {
   if (targeting.action === 'move') {
     return new Set([...reachableTiles(state, u).keys()].filter((k) => k !== key(u.x, u.y)));
   }
-  return new Set(attackableTiles(state, u).map((t) => key(t.x, t.y)));
+  const tiles = targeting.action === 'device' ? deviceTiles(state, u) : attackableTiles(state, u);
+  return new Set(tiles.map((t) => key(t.x, t.y)));
 }
 
 function onHexClick(x, y) {
@@ -112,6 +115,7 @@ function onHexClick(x, y) {
     const u = unitById(state, targeting.unitId);
     if (targetTiles().has(key(x, y))) {
       if (targeting.action === 'move') planMove(state, u, x, y);
+      else if (targeting.action === 'device') planDevice(state, u, x, y);
       else planAttack(state, u, x, y);
     }
     targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
@@ -270,7 +274,14 @@ function renderOverlay() {
   const ovl = svg.querySelector('.ovl');
   svg.classList.toggle('targeting', !!targeting);
   const parts = [];
-  const cls = targeting?.action === 'move' ? 'hl-move' : 'hl-attack';
+  const cls = { move: 'hl-move', attack: 'hl-attack', device: 'hl-device' }[targeting?.action];
+
+  // 증기 장막
+  for (const b of state.barriers ?? []) {
+    const { cx, cy } = hexCenter(b.x, b.y, HEX);
+    parts.push(`<polygon class="barrier" points="${hexCorners(cx, cy, HEX - 3)}"/>`);
+    parts.push(`<text class="barrier-t" x="${cx}" y="${cy + HEX * 0.62}">장막</text>`);
+  }
   for (const k of targetTiles()) {
     const [x, y] = k.split(',').map(Number);
     const { cx, cy } = hexCenter(x, y, HEX);
@@ -302,23 +313,64 @@ function renderOverlay() {
       parts.push(`<polygon points="${hexCorners(t.cx, t.cy, HEX - 6)}" fill="#ffae2b22" stroke="#ffae2b" stroke-width="3"/>`);
       parts.push(`<text x="${t.cx}" y="${t.cy - HEX * 0.45}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffd48a">${p.timing}</text>`);
     }
+    if (p.action === 'device') {
+      const t = hexCenter(p.target.x, p.target.y, HEX);
+      if (p.target.x !== u.x || p.target.y !== u.y) {
+        parts.push(`<line x1="${from.cx}" y1="${from.cy}" x2="${t.cx}" y2="${t.cy}" stroke="${DEVICE_COLOR}" stroke-width="3" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.9"/>`);
+      }
+      parts.push(`<polygon points="${hexCorners(t.cx, t.cy, HEX - 6)}" fill="${DEVICE_COLOR}22" stroke="${DEVICE_COLOR}" stroke-width="3"/>`);
+      if (deviceOf(state, u).kind === 'blast') {
+        for (const n of hexNeighbors(p.target.x, p.target.y)) {
+          if (n.x < 0 || n.y < 0 || n.x >= state.width || n.y >= state.height) continue;
+          const c = hexCenter(n.x, n.y, HEX);
+          parts.push(`<polygon points="${hexCorners(c.cx, c.cy, HEX - 8)}" fill="${DEVICE_COLOR}14" stroke="${DEVICE_COLOR}88" stroke-width="1.5" stroke-dasharray="3 3"/>`);
+        }
+      }
+      const self = p.target.x === u.x && p.target.y === u.y;
+      parts.push(`<text class="plan-label" x="${t.cx}" y="${t.cy + (self ? HEX * 1.05 : -HEX * 0.42)}" fill="${DEVICE_COLOR}">${deviceOf(state, u).name} · ${p.timing}</text>`);
+    }
   }
   ovl.innerHTML = parts.join('');
 }
 
-/** 이번 시기의 공격 결과를 화면 효과로 보여준다. */
+/** 이번 시기의 공격·장치 결과를 화면 효과로 보여준다. */
 function playEvents() {
   const fx = $('board').querySelector('.fx');
-  for (const e of state.events ?? []) {
-    const a = unitById(state, e.attackerId);
+  const pop = (x, y, cls, text) => {
+    const { cx, cy } = hexCenter(x, y, HEX);
+    const t = svgEl('text', { class: cls, x: cx, y: cy - HEX * 0.6 });
+    t.textContent = text;
+    fx.append(t);
+    setTimeout(() => t.remove(), 1100);
+  };
+  const strike = (a, x, y, color) => {
     const from = hexCenter(a.x, a.y, HEX);
-    const tgt = e.type === 'hit' ? unitById(state, e.victimId) : e;
-    const to = hexCenter(tgt.x, tgt.y, HEX);
-    const line = svgEl('line', { class: 'strike', x1: from.cx, y1: from.cy, x2: to.cx, y2: to.cy, stroke: e.type === 'hit' ? '#ffd24d' : '#8894a8', 'stroke-width': 3, 'stroke-linecap': 'round' });
-    const txt = svgEl('text', { class: e.type === 'hit' ? 'dmg' : 'miss', x: to.cx, y: to.cy - HEX * 0.6 });
-    txt.textContent = e.type === 'hit' ? `-${e.damage}` : '빗나감';
-    fx.append(line, txt);
-    setTimeout(() => { line.remove(); txt.remove(); }, 1000);
+    const to = hexCenter(x, y, HEX);
+    const line = svgEl('line', { class: 'strike', x1: from.cx, y1: from.cy, x2: to.cx, y2: to.cy, stroke: color, 'stroke-width': 3, 'stroke-linecap': 'round' });
+    fx.append(line);
+    setTimeout(() => line.remove(), 700);
+  };
+  for (const e of state.events ?? []) {
+    if (e.type === 'hit') {
+      const v = unitById(state, e.victimId);
+      strike(unitById(state, e.attackerId), v.x, v.y, '#ffd24d');
+      pop(v.x, v.y, 'dmg', `-${e.damage}`);
+    } else if (e.type === 'miss') {
+      strike(unitById(state, e.attackerId), e.x, e.y, '#8894a8');
+      pop(e.x, e.y, 'miss', '빗나감');
+    } else if (e.type === 'device') {
+      strike(unitById(state, e.attackerId), e.x, e.y, DEVICE_COLOR);
+      const { cx, cy } = hexCenter(e.x, e.y, HEX);
+      const ring = svgEl('polygon', { class: 'pulse', points: hexCorners(cx, cy, HEX - 2) });
+      fx.append(ring);
+      setTimeout(() => ring.remove(), 800);
+    } else if (e.type === 'heal') {
+      const u = unitById(state, e.unitId);
+      pop(u.x, u.y, 'healfx', `+${e.amount}`);
+    } else if (e.type === 'status') {
+      const u = unitById(state, e.unitId);
+      pop(u.x, u.y, 'statusfx', e.text);
+    }
   }
 }
 
@@ -338,6 +390,7 @@ function renderPanels() {
   let plan = '';
   if (p && (u.side === human() || state.phase !== 'plan')) {
     plan = p.action === 'none' ? '아직 행동을 정하지 않음' : `${ACTION_NAME[p.action]} · 시기 ${p.timing}`;
+    if (p.action === 'device') plan = `장치 [${deviceOf(state, u).name}] · 시기 ${p.timing}`;
     if (p.action === 'attack') {
       const v = unitAt(state, p.target.x, p.target.y);
       plan += v && v.side !== u.side ? `<br>지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : '<br>지금은 빈 칸';
@@ -357,13 +410,19 @@ function renderPanels() {
       <div>사거리<b>${s.range[0]}~${s.range[1]}</b></div><div>피해<b>${s.damage}</b></div>
       <div>방어<b>${s.defense ?? 0}</b></div><div>이동<b>${GAME_DATA.rules.moveRange}칸</b></div>
     </div>
+    ${s.device ? `<div class="dev-line"><b>장치 · ${s.device.name}</b>${s.device.description}
+      <small>${u.cooldown > 0 ? `재충전 중 (${u.cooldown}턴)` : '사용 가능'}</small></div>` : ''}
     <div class="plan-line">${plan}</div>`;
 
   if (!canAct) return;
+  const dev = deviceOf(state, u);
+  const ready = deviceReady(state, u);
   R.innerHTML = `
     <h3>행동 선택</h3>
     <button class="act-btn move${p.action === 'move' ? ' cur' : ''}" data-act="move"><b>이동</b><small>인접한 칸으로 ${GAME_DATA.rules.moveRange}칸</small></button>
     <button class="act-btn attack${p.action === 'attack' ? ' cur' : ''}" data-act="attack"><b>공격</b><small>사거리 ${s.range[0]}~${s.range[1]} 안의 칸 · 피해 ${s.damage}</small></button>
+    ${dev ? `<button class="act-btn device${p.action === 'device' ? ' cur' : ''}" data-act="device" ${ready ? '' : 'disabled'}>
+      <b>장치: ${dev.name}</b><small>${ready ? dev.description : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>` : ''}
     <button class="act-btn${p.action === 'none' ? ' cur' : ''}" data-act="none"><b>대기</b><small>이번 턴은 아무것도 하지 않음</small></button>
     <button class="close ghost" data-act="close">닫기 (Esc)</button>`;
   R.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
@@ -511,9 +570,8 @@ function renderHud() {
   const g = $('guide');
   if (targeting) {
     const name = stats(state, unitById(state, targeting.unitId)).name;
-    g.textContent = targeting.action === 'move'
-      ? `${name}: 이동할 칸을 선택 · 범위 밖 클릭/우클릭으로 취소`
-      : `${name}: 공격할 칸을 선택 · 범위 밖 클릭/우클릭으로 취소`;
+    const what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+    g.textContent = `${name}: ${what}을 선택 · 범위 밖 클릭/우클릭으로 취소`;
   } else {
     g.textContent = '';
   }
@@ -523,14 +581,14 @@ function renderHud() {
 
 const FIELDS = [
   ['hp', 'HP'], ['speed', '속도'], ['range0', '최소 사거리'], ['range1', '최대 사거리'],
-  ['damage', '피해'], ['defense', '방어'],
+  ['damage', '피해'], ['defense', '방어'], ['devPower', '장치 위력'], ['devCooldown', '장치 재충전'],
 ];
 
 function openSettings() {
   const rows = Object.entries(GAME_DATA.characters).map(([id, c]) => {
-    const val = (f) => (f === 'range0' ? c.range[0] : f === 'range1' ? c.range[1] : c[f] ?? 0);
+    const val = (f) => ({ range0: c.range[0], range1: c.range[1], devPower: c.device?.power, devCooldown: c.device?.cooldown }[f] ?? c[f] ?? 0);
     return `<tr><th>${c.name}<br><small>${c.role ?? ''}</small></th>${FIELDS.map(([f]) =>
-      `<td><input type="number" min="0" id="set-${id}-${f}" value="${val(f)}"></td>`).join('')}</tr>`;
+      (f.startsWith('dev') && !c.device ? '<td>-</td>' : `<td><input type="number" min="0" id="set-${id}-${f}" value="${val(f)}"></td>`)).join('')}</tr>`;
   }).join('');
   $('settings-table').innerHTML = `<tr><th></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${rows}`;
   $('settings-out').hidden = true;
@@ -546,6 +604,8 @@ function readSettings() {
       hp: Math.max(1, v('hp')), speed: Math.max(1, v('speed')),
       range: [r0, Math.max(r0, v('range1'))], damage: v('damage'), defense: v('defense'),
     };
+    const dev = ORIGINAL_CHARACTERS[id]?.device;
+    if (dev) o[id].device = { ...dev, power: v('devPower'), cooldown: v('devCooldown') };
   }
   return o;
 }

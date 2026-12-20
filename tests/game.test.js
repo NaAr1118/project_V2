@@ -102,3 +102,56 @@ test('AI끼리 붙여도 게임이 끝난다', () => {
     assert.ok(g.winner, `${m.id}: 승부가 나지 않음`);
   }
 });
+
+// ---------- 장치 ----------
+import { planDevice, deviceReady } from '../src/game.js';
+
+const byChar = (g, c) => g.units.find((u) => u.character === c);
+const enemies = (g) => g.units.filter((u) => u.side === 'enemy');
+
+test('과열 사격: 목표와 주변 적에게 피해', () => {
+  const g = fresh();
+  const s = byChar(g, 'sweeper');
+  const [e1, e2] = enemies(g);
+  s.x = 1; s.y = 2; e1.x = 3; e1.y = 2; e2.x = 4; e2.y = 2;
+  const h1 = e1.hp; const h2 = e2.hp;
+  assert.ok(planDevice(g, s, 3, 2));
+  runAll(g);
+  assert.ok(e1.hp < h1 && e2.hp < h2);
+  assert.equal(deviceReady(g, s), false, '재충전 중');
+});
+
+test('교란탄: 아직 행동 전인 적의 시기를 늦춘다', () => {
+  const g = fresh();
+  const d = byChar(g, 'disruptor');
+  const e = enemies(g)[0];
+  d.x = 2; d.y = 2; e.x = 4; e.y = 2;
+  planDevice(g, d, 4, 2); setTiming(g, d, 7);
+  planAttack(g, e, 3, 2); setTiming(g, e, 2); // 시기 2 → 0 이므로 불발
+  runAll(g);
+  assert.ok(g.log.some((l) => l.includes('불발')));
+});
+
+test('현장 수리: 아군 체력 회복 (최대치 넘지 않음)', () => {
+  const g = fresh();
+  const m = byChar(g, 'mender');
+  const ally = byChar(g, 'sweeper');
+  m.x = 2; m.y = 2; ally.x = 3; ally.y = 2; ally.hp = 2;
+  assert.ok(planDevice(g, m, 3, 2));
+  runAll(g);
+  assert.equal(ally.hp, 7);
+});
+
+test('증기 장막: 그 칸으로 이동할 수 없고 다음 턴 끝에 사라짐', () => {
+  const g = fresh();
+  const w = byChar(g, 'watcher');
+  const e = enemies(g)[0];
+  w.x = 0; w.y = 2; e.x = 4; e.y = 2;
+  planDevice(g, w, 3, 2); setTiming(g, w, 5);
+  planMove(g, e, 3, 2); setTiming(g, e, 1);
+  runAll(g);
+  assert.equal(e.x, 4, '장막에 막혀 이동 실패');
+  assert.equal(reachableTiles(g, e).has('3,2'), false);
+  runAll(g); // 2턴
+  assert.equal(g.barriers.length, 0);
+});
