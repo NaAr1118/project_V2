@@ -7,6 +7,27 @@ export const RULES = {
   },
   humanSide: 'player',
 
+  // 속도(= 고를 수 있는 가장 높은 행동 시기)의 상한. 행동 시기는 1 ~ min(속도, maxSpeed)
+  maxSpeed: 9,
+
+  // 충전 공격: [공격]은 계획한 시기가 낮을수록 강해짐
+  //   충전 단계 = 속도 - 고른 시기 (전투 시작 시점에 고정 — 교란탄으로 미뤄져도 늘지 않음)
+  //   추가 피해 = min(단계, maxStage) × perStage
+  charge: { perStage: 1, maxStage: 3 },
+
+  // 주시자의 예측(장치 kind: 'watch')
+  //   걸린 적이 치르는 대가: stop(그 행동 취소, 이동이면 제자리) · reflect(공격 피해가 공격자에게 되돌아감)
+  //                          expose(노출: 이번 턴 동안 받는 피해 + exposeBonus) · counter(주시자가 즉시 반격)
+  //   penalties: 예측 방식별 기본 대가. 캐릭터의 device.penalty 로 덮어쓸 수 있음
+  watch: {
+    exposeBonus: 2,
+    penalties: {
+      zone: { move: 'stop', attack: 'counter', device: 'expose' },
+      timing: { move: 'stop', attack: 'counter', device: 'expose' },
+      target: { attack: 'reflect', device: 'expose' },
+    },
+  },
+
   // 모든 캐릭터의 이동 범위 (타일 수). 1 = 인접한 칸으로만 이동
   moveRange: 1,
 

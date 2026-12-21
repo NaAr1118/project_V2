@@ -10,9 +10,9 @@ import {
   createGame, key, aliveUnits, unitAt, unitById, stats, sideName, maxSpeed,
   planOf, planMove, planAttack, clearPlan, setTiming, reachableTiles, attackableTiles,
   inAttackRange, computeDamage, startBattle, runNextTick,
-  deviceOf, deviceReady, deviceTiles, planDevice,
+  deviceOf, deviceReady, deviceTiles, planDevice, chargeOf, chargeBonus, speedOf, WATCH_ACTS, watchPenalty,
 } from './game.js';
-import { hexCenter, hexCorners, hexNeighbors } from './hex.js';
+import { hexCenter, hexCorners, hexNeighbors, hexDistance } from './hex.js';
 import { planSide } from './ai.js';
 
 const HEX = 34;
@@ -26,10 +26,15 @@ const aiSide = () => Object.keys(GAME_DATA.rules.sides).find((s) => s !== human(
 const sideColor = (side) => GAME_DATA.rules.sides[side]?.color ?? '#888';
 const ACTION_NAME = { move: '이동', attack: '공격', device: '장치', none: '없음' };
 const DEVICE_COLOR = '#4fe0c8';
+const WATCH_COLOR = '#c99cff';
+const WATCH_ACT_NAME = { move: '진입', attack: '공격', device: '장치' };
+const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
+const WATCH_MODE_NAME = { zone: '구역형', timing: '시기형', target: '표적형' };
+const isWatch = (dev) => dev?.kind === 'watch';
 
 let state = null;
 let focusId = null; // 확대해서 보고 있는 캐릭터
-let targeting = null; // { unitId, action } — 범위를 표시하고 대상을 기다리는 중
+let targeting = null; // { unitId, action, watchAct } — 범위를 표시하고 대상을 기다리는 중
 let timer = null;
 let tlOpen = false;
 // 화면 드래그 이동량: 평소 화면용(pan)과 확대 화면용(zoomPan, 캐릭터를 고를 때마다 0으로)
@@ -85,12 +90,18 @@ function closeFocus() {
 }
 
 /** 우측 패널의 행동 버튼: 이전 행동을 취소하고 범위 선택 상태로 */
-function chooseAction(action) {
+function chooseAction(action, watchAct) {
   const u = unitById(state, focusId);
   if (!u || !planning()) return;
   clearPlan(state, u);
   focusId = null;
-  targeting = action === 'none' ? null : { unitId: u.id, action };
+  targeting = action === 'none' ? null : { unitId: u.id, action, watchAct };
+  // 시기형 예측은 고를 칸이 없음 — 바로 확정 (예측 시기는 행동 시기 노브로)
+  const dev = deviceOf(state, u);
+  if (action === 'device' && isWatch(dev) && dev.mode === 'timing') {
+    planDevice(state, u, u.x, u.y);
+    targeting = null;
+  }
   render();
 }
 
@@ -115,7 +126,7 @@ function onHexClick(x, y) {
     const u = unitById(state, targeting.unitId);
     if (targetTiles().has(key(x, y))) {
       if (targeting.action === 'move') planMove(state, u, x, y);
-      else if (targeting.action === 'device') planDevice(state, u, x, y);
+      else if (targeting.action === 'device') planDevice(state, u, x, y, { watchAct: targeting.watchAct });
       else planAttack(state, u, x, y);
     }
     targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
@@ -311,7 +322,12 @@ function renderOverlay() {
       const t = hexCenter(p.target.x, p.target.y, HEX);
       parts.push(`<line x1="${from.cx}" y1="${from.cy}" x2="${t.cx}" y2="${t.cy}" stroke="#ffae2b" stroke-width="3" stroke-dasharray="7 5" opacity="0.9"/>`);
       parts.push(`<polygon points="${hexCorners(t.cx, t.cy, HEX - 6)}" fill="#ffae2b22" stroke="#ffae2b" stroke-width="3"/>`);
-      parts.push(`<text x="${t.cx}" y="${t.cy - HEX * 0.45}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffd48a">${p.timing}</text>`);
+      const ch = chargeOf(state, u);
+      parts.push(`<text x="${t.cx}" y="${t.cy - HEX * 0.45}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffd48a">${p.timing}${ch ? ` ⚡${ch}` : ''}</text>`);
+    }
+    if (p.action === 'device' && isWatch(deviceOf(state, u))) {
+      parts.push(...watchPlanParts(u, p));
+      continue;
     }
     if (p.action === 'device') {
       const t = hexCenter(p.target.x, p.target.y, HEX);
@@ -330,7 +346,41 @@ function renderOverlay() {
       parts.push(`<text class="plan-label" x="${t.cx}" y="${t.cy + (self ? HEX * 1.05 : -HEX * 0.42)}" fill="${DEVICE_COLOR}">${deviceOf(state, u).name} · ${p.timing}</text>`);
     }
   }
+  // 전투 중 켜져 있는 예측 (주시자의 시기가 지난 뒤에도 턴 끝까지 유지)
+  for (const w of state.watches ?? []) {
+    const u = unitById(state, w.watcherId);
+    if (u) parts.push(...watchPlanParts(u, { target: { x: w.x, y: w.y }, timing: w.timing, watchAct: w.act, allyId: w.allyId }, true));
+  }
   ovl.innerHTML = parts.join('');
+}
+
+/** 주시자의 예측 계획 표시: 구역형은 구역, 표적형은 지킬 아군, 시기형은 시기 */
+function watchPlanParts(u, p, armed = false) {
+  const dev = deviceOf(state, u);
+  const out = [];
+  const cls = `watch-zone${armed ? ' armed' : ''}`;
+  if (dev.mode === 'zone') {
+    for (let y = 0; y < state.height; y++) {
+      for (let x = 0; x < state.width; x++) {
+        if (hexDistance(p.target, { x, y }) > (dev.radius ?? 1)) continue;
+        const c = hexCenter(x, y, HEX);
+        out.push(`<polygon class="${cls}" points="${hexCorners(c.cx, c.cy, HEX - 5)}"/>`);
+      }
+    }
+    const t = hexCenter(p.target.x, p.target.y, HEX);
+    out.push(`<text class="plan-label" x="${t.cx}" y="${t.cy + 5}" fill="${WATCH_COLOR}">⌖ ${WATCH_ACT_NAME[p.watchAct]} · ${p.timing}~</text>`);
+  } else if (dev.mode === 'target') {
+    const ally = unitById(state, p.allyId);
+    if (ally && ally.hp > 0) {
+      const c = hexCenter(ally.x, ally.y, HEX);
+      out.push(`<polygon class="${cls}" points="${hexCorners(c.cx, c.cy, HEX - 3)}"/>`);
+      out.push(`<text class="plan-label" x="${c.cx}" y="${c.cy - HEX * 0.78}" fill="${WATCH_COLOR}">⌖ 엄호 · ${p.timing}~</text>`);
+    }
+  } else {
+    const c = hexCenter(u.x, u.y, HEX);
+    out.push(`<text class="plan-label" x="${c.cx}" y="${c.cy + HEX * 1.05}" fill="${WATCH_COLOR}">⌖ 시기 ${p.timing} 주시</text>`);
+  }
+  return out;
 }
 
 /** 이번 시기의 공격·장치 결과를 화면 효과로 보여준다. */
@@ -391,12 +441,15 @@ function renderPanels() {
   if (p && (u.side === human() || state.phase !== 'plan')) {
     plan = p.action === 'none' ? '아직 행동을 정하지 않음' : `${ACTION_NAME[p.action]} · 시기 ${p.timing}`;
     if (p.action === 'device') plan = `장치 [${deviceOf(state, u).name}] · 시기 ${p.timing}`;
+    if (p.action === 'device' && isWatch(deviceOf(state, u))) plan += `<br>${watchSummary(u, p)}`;
     if (p.action === 'attack') {
+      const ch = chargeOf(state, u);
+      if (ch) plan += ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})`;
       const v = unitAt(state, p.target.x, p.target.y);
       plan += v && v.side !== u.side ? `<br>지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : '<br>지금은 빈 칸';
     }
   } else {
-    plan = `행동 시기는 1~${s.speed} 중 하나 (전투 시작 후 공개)`;
+    plan = `행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`;
   }
   L.innerHTML = `
     <h3>캐릭터 정보</h3>
@@ -406,29 +459,58 @@ function renderPanels() {
     <div class="desc">${s.description ?? ''}${s.weapon ? `<br><small>무기: ${s.weapon}</small>` : ''}</div>
     <div class="hpbar"><i style="width:${(100 * u.hp) / s.hp}%"></i></div>
     <div class="stats">
-      <div>HP<b>${u.hp} / ${s.hp}</b></div><div>속도<b>${s.speed}</b></div>
+      <div>HP<b>${u.hp} / ${s.hp}</b></div><div>속도<b>${speedOf(state, u)}</b></div>
       <div>사거리<b>${s.range[0]}~${s.range[1]}</b></div><div>피해<b>${s.damage}</b></div>
       <div>방어<b>${s.defense ?? 0}</b></div><div>이동<b>${GAME_DATA.rules.moveRange}칸</b></div>
     </div>
-    ${s.device ? `<div class="dev-line"><b>장치 · ${s.device.name}</b>${s.device.description}
+    ${s.device ? `<div class="dev-line"><b>장치 · ${s.device.name}${isWatch(s.device) ? ` (${WATCH_MODE_NAME[s.device.mode]})` : ''}</b>${deviceDesc(s.device)}
       <small>${u.cooldown > 0 ? `재충전 중 (${u.cooldown}턴)` : '사용 가능'}</small></div>` : ''}
     <div class="plan-line">${plan}</div>`;
 
   if (!canAct) return;
   const dev = deviceOf(state, u);
   const ready = deviceReady(state, u);
+  const maxCh = Math.min(GAME_DATA.rules.charge?.maxStage ?? 0, speedOf(state, u) - 1);
+  const chargeTip = maxCh > 0 ? ` · 시기를 낮출수록 충전 (최대 +${chargeBonus(state, maxCh)})` : '';
+  let devBtns = '';
+  if (dev && isWatch(dev) && dev.mode === 'zone') {
+    devBtns = WATCH_ACTS.map((a) => `<button class="act-btn watch${p.action === 'device' && p.watchAct === a ? ' cur' : ''}" data-act="device" data-watch="${a}" ${ready ? '' : 'disabled'}>
+      <b>예측: 구역 ${WATCH_ACT_NAME[a]}</b><small>${ready ? `구역에서 ${WATCH_ACT_NAME[a]}한 적 → ${PENALTY_NAME[watchPenalty(state, dev, a)] ?? '효과 없음'}` : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>`).join('');
+  } else if (dev) {
+    devBtns = `<button class="act-btn ${isWatch(dev) ? 'watch' : 'device'}${p.action === 'device' ? ' cur' : ''}" data-act="device" ${ready ? '' : 'disabled'}>
+      <b>${isWatch(dev) ? '예측' : '장치'}: ${dev.name}</b><small>${ready ? deviceDesc(dev) : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>`;
+  }
   R.innerHTML = `
     <h3>행동 선택</h3>
     <button class="act-btn move${p.action === 'move' ? ' cur' : ''}" data-act="move"><b>이동</b><small>인접한 칸으로 ${GAME_DATA.rules.moveRange}칸</small></button>
-    <button class="act-btn attack${p.action === 'attack' ? ' cur' : ''}" data-act="attack"><b>공격</b><small>사거리 ${s.range[0]}~${s.range[1]} 안의 칸 · 피해 ${s.damage}</small></button>
-    ${dev ? `<button class="act-btn device${p.action === 'device' ? ' cur' : ''}" data-act="device" ${ready ? '' : 'disabled'}>
-      <b>장치: ${dev.name}</b><small>${ready ? dev.description : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>` : ''}
+    <button class="act-btn attack${p.action === 'attack' ? ' cur' : ''}" data-act="attack"><b>공격</b><small>사거리 ${s.range[0]}~${s.range[1]} 안의 칸 · 피해 ${s.damage}${chargeTip}</small></button>
+    ${devBtns}
     <button class="act-btn${p.action === 'none' ? ' cur' : ''}" data-act="none"><b>대기</b><small>이번 턴은 아무것도 하지 않음</small></button>
     <button class="close ghost" data-act="close">닫기 (Esc)</button>`;
   R.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.act === 'close') closeFocus();
-    else chooseAction(b.dataset.act);
+    else chooseAction(b.dataset.act, b.dataset.watch);
   }));
+}
+
+/** 장치 설명. 예측은 방식(mode)에 따라 설명을 만들어 씀 (설정에서 방식을 바꿀 수 있으므로) */
+function deviceDesc(dev) {
+  if (!isWatch(dev)) return dev.description ?? '';
+  const pens = WATCH_ACTS.map((a) => [a, watchPenalty(state ?? { data: GAME_DATA }, dev, a)]).filter(([, v]) => v)
+    .map(([a, v]) => `${WATCH_ACT_NAME[a]} → ${PENALTY_NAME[v]}`).join(', ');
+  const head = {
+    zone: `구역(목표 칸과 주변 ${dev.radius ?? 1}칸)과 행동 하나를 지목.`,
+    timing: '주시자 자신의 행동 시기를 예측 시기로 삼아, 그 시기에 행동한 적을 노림.',
+    target: '아군 하나를 지목해, 그 아군을 노린 적을 노림.',
+  }[dev.mode] ?? '';
+  return `${head} 주시자의 시기부터 이번 턴 끝까지, 걸린 적 전원이 대가를 치른다 (${pens}).`;
+}
+
+function watchSummary(u, p) {
+  const dev = deviceOf(state, u);
+  if (dev.mode === 'zone') return `${WATCH_MODE_NAME.zone}: 구역 ${WATCH_ACT_NAME[p.watchAct]} 주시`;
+  if (dev.mode === 'target') return `${WATCH_MODE_NAME.target}: ${stats(state, unitById(state, p.allyId)).name} 엄호`;
+  return `${WATCH_MODE_NAME.timing}: 시기 ${p.timing}에 행동하는 적 주시`;
 }
 
 // ---------- 행동 시기 패널 ----------
@@ -483,11 +565,11 @@ function renderTimeline() {
       `<b style="background:${sideColor(u.side)}">${s.symbol}</b>${s.name}<small class="rrole">${s.role ?? ''}</small>`);
     rh.addEventListener('click', () => focusUnit(u));
     for (const sp of speeds) {
-      const c = add('c ' + (sp <= s.speed && u.hp > 0 ? 'ok' : 'na') + cellCls(sp));
+      const c = add('c ' + (sp <= speedOf(state, u) && u.hp > 0 ? 'ok' : 'na') + cellCls(sp));
       c.dataset.unit = u.id;
       c.dataset.speed = sp;
       if (p && u.hp > 0 && p.timing === sp) c.appendChild(makeKnob(u, p));
-      if (sp <= s.speed && u.hp > 0) {
+      if (sp <= speedOf(state, u) && u.hp > 0) {
         c.addEventListener('click', () => { if (setTiming(state, u, sp)) render(); });
       }
     }
@@ -501,13 +583,13 @@ function renderTimeline() {
       if (u.hp <= 0) continue;
       const s = stats(state, u);
       const hidden = state.phase === 'plan';
-      const at = hidden ? s.speed : planOf(state, u)?.timing;
+      const at = hidden ? speedOf(state, u) : planOf(state, u)?.timing;
       if (at !== sp) continue;
       const chip = document.createElement('span');
       chip.className = 'chip' + (hidden ? ' hidden' : '');
       chip.style.background = sideColor(u.side);
       chip.textContent = s.symbol;
-      chip.title = hidden ? `${s.name}: 최대 시기 ${s.speed} (실제 시기는 전투 시작 후 공개)` : `${s.name}: 시기 ${sp}`;
+      chip.title = hidden ? `${s.name}: 최대 시기 ${speedOf(state, u)} (실제 시기는 전투 시작 후 공개)` : `${s.name}: 시기 ${sp}`;
       c.appendChild(chip);
     }
   }
@@ -519,8 +601,10 @@ function makeKnob(u, p) {
   const k = document.createElement('div');
   k.className = 'knob';
   k.style.background = sideColor(u.side);
-  k.textContent = p.action === 'none' ? '대기' : ACTION_NAME[p.action];
-  k.title = `시기 ${p.timing} — 좌우로 끌어서 변경`;
+  const ch = chargeOf(state, u);
+  const dev = deviceOf(state, u);
+  k.textContent = p.action === 'none' ? '대기' : p.action === 'device' && isWatch(dev) ? '예측' : ACTION_NAME[p.action] + (ch ? `⚡${ch}` : '');
+  k.title = `시기 ${p.timing}${ch ? ` · 충전 ${ch}단계` : ''} — 좌우로 끌어서 변경`;
   if (planning()) k.addEventListener('pointerdown', (e) => dragKnob(e, u, k));
   return k;
 }
@@ -541,7 +625,9 @@ function dragKnob(e, u, knob) {
     if (target && target !== knob.parentElement) {
       target.appendChild(knob);
       setTiming(state, u, Number(target.dataset.speed));
+      knob.textContent = makeKnob(u, planOf(state, u)).textContent;
       renderOverlay();
+      renderPanels();
     }
   };
   const up = () => {
@@ -570,7 +656,9 @@ function renderHud() {
   const g = $('guide');
   if (targeting) {
     const name = stats(state, unitById(state, targeting.unitId)).name;
-    const what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+    const dev = deviceOf(state, unitById(state, targeting.unitId));
+    let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+    if (targeting.action === 'device' && isWatch(dev)) what = dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
     g.textContent = `${name}: ${what}을 선택 · 범위 밖 클릭/우클릭으로 취소`;
   } else {
     g.textContent = '';
@@ -581,14 +669,23 @@ function renderHud() {
 
 const FIELDS = [
   ['hp', 'HP'], ['speed', '속도'], ['range0', '최소 사거리'], ['range1', '최대 사거리'],
-  ['damage', '피해'], ['defense', '방어'], ['devPower', '장치 위력'], ['devCooldown', '장치 재충전'],
+  ['damage', '피해'], ['defense', '방어'], ['devPower', '장치 위력'], ['devCooldown', '장치 재충전'], ['devMode', '예측 방식'],
 ];
 
 function openSettings() {
   const rows = Object.entries(GAME_DATA.characters).map(([id, c]) => {
     const val = (f) => ({ range0: c.range[0], range1: c.range[1], devPower: c.device?.power, devCooldown: c.device?.cooldown }[f] ?? c[f] ?? 0);
-    return `<tr><th>${c.name}<br><small>${c.role ?? ''}</small></th>${FIELDS.map(([f]) =>
-      (f.startsWith('dev') && !c.device ? '<td>-</td>' : `<td><input type="number" min="0" id="set-${id}-${f}" value="${val(f)}"></td>`)).join('')}</tr>`;
+    const cell = (f) => {
+      if (f.startsWith('dev') && !c.device) return '<td>-</td>';
+      if (f === 'devMode') {
+        if (!isWatch(c.device)) return '<td>-</td>';
+        return `<td><select id="set-${id}-devMode">${Object.entries(WATCH_MODE_NAME).map(([m, n]) =>
+          `<option value="${m}"${c.device.mode === m ? ' selected' : ''}>${n}</option>`).join('')}</select></td>`;
+      }
+      const max = f === 'speed' ? ` max="${GAME_DATA.rules.maxSpeed}"` : '';
+      return `<td><input type="number" min="0"${max} id="set-${id}-${f}" value="${val(f)}"></td>`;
+    };
+    return `<tr><th>${c.name}<br><small>${c.role ?? ''}</small></th>${FIELDS.map(([f]) => cell(f)).join('')}</tr>`;
   }).join('');
   $('settings-table').innerHTML = `<tr><th></th>${FIELDS.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${rows}`;
   $('settings-out').hidden = true;
@@ -601,11 +698,12 @@ function readSettings() {
     const v = (f) => Math.max(0, Number($(`set-${id}-${f}`).value) || 0);
     const r0 = Math.max(1, v('range0'));
     o[id] = {
-      hp: Math.max(1, v('hp')), speed: Math.max(1, v('speed')),
+      hp: Math.max(1, v('hp')), speed: Math.max(1, Math.min(GAME_DATA.rules.maxSpeed, v('speed'))),
       range: [r0, Math.max(r0, v('range1'))], damage: v('damage'), defense: v('defense'),
     };
     const dev = ORIGINAL_CHARACTERS[id]?.device;
     if (dev) o[id].device = { ...dev, power: v('devPower'), cooldown: v('devCooldown') };
+    if (isWatch(dev)) o[id].device.mode = $(`set-${id}-devMode`).value;
   }
   return o;
 }

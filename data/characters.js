@@ -1,11 +1,12 @@
 // 캐릭터 정의 — 숫자를 바꾸면 바로 반영됩니다. (게임 화면의 "캐릭터 설정"에서도 바꿔 볼 수 있음)
 //
 // 세계관: 증기와 톱니바퀴로 돌아가는 스팀펑크 도시.
-// 매 턴 캐릭터는 [이동] 또는 [공격] 중 하나를 고릅니다.
+// 매 턴 캐릭터는 [이동]·[공격]·[장치] 중 하나를 고릅니다.
 //
 // name     : 이름          role : 역할군        symbol : 맵에 표시될 글자
 // hp       : 최대 체력
-// speed    : 속도. 클수록 먼저 행동. 행동 시기는 1 ~ speed 사이에서 고를 수 있음
+// speed    : 속도 (1~9). 클수록 먼저 행동. 행동 시기는 1 ~ speed 사이에서 고를 수 있음
+//            [공격]은 속도보다 낮은 시기를 고를수록 충전되어 강해짐 (data/rules.js 의 charge)
 // range    : 공격 사거리 [최소, 최대] (헥스 칸 수, 1 = 바로 옆 칸)
 // damage   : 공격 피해량
 // defense  : 받는 피해에서 빼는 값 (없으면 0)
@@ -13,11 +14,17 @@
 // device   : 역할군 고유 장치 (행동 [장치]로 사용)
 //   name     : 장치 이름
 //   kind     : blast(범위 피해) / delay(적 행동 시기 늦추기) / heal(아군 수리) / barrier(증기 장막)
+//              watch(주시자의 예측 — 조건에 걸린 적 전원이 대가를 치름)
 //   range    : 사용 거리 [최소, 최대]  (0 = 자기 자신의 칸)
 //   power    : 위력 — blast·heal 은 피해/회복량, delay 는 늦추는 시기 수
 //   splash   : (blast) 주변 칸에 주는 피해 비율
 //   duration : (barrier) 장막이 남아 있는 추가 턴 수
 //   cooldown : 사용 후 쉬어야 하는 턴 수 (0 = 매 턴 사용 가능)
+//   mode     : (watch) zone(구역형: 지정 구역에서 지정 행동을 한 적)
+//                      timing(시기형: 주시자와 같은 시기에 행동한 적 — 주시자의 행동 시기가 곧 예측 시기)
+//                      target(표적형: 지정한 아군을 노린 적)
+//   radius   : (watch zone) 구역 반지름 (1 = 목표 칸과 주변 6칸)
+//   penalty  : (watch) 행동별 대가를 바꿀 때만. 기본값은 data/rules.js 의 watch.penalties
 
 export const CHARACTERS = {
   // ---------- 플레이어: 놋쇠 까마귀단 ----------
@@ -39,8 +46,8 @@ export const CHARACTERS = {
     hp: 8, speed: 7, range: [1, 2], damage: 3, defense: 0,
     weapon: '태엽 폭죽과 갈고리 장치',
     device: {
-      name: '교란탄', kind: 'delay', range: [1, 3], power: 2, cooldown: 1,
-      description: '목표 칸의 적이 아직 행동 전이면 행동 시기를 2 늦춘다. 1보다 아래로 밀리면 행동이 불발된다.',
+      name: '교란탄', kind: 'delay', range: [1, 3], power: 4, cooldown: 1,
+      description: '목표 칸의 적이 아직 행동 전이면 행동 시기를 4 늦춘다. 1보다 아래로 밀리면 행동이 취소된다.',
     },
     description: '누구보다 먼저 움직이는 골목의 꼬마 기술자. 적이 움직이기 전에 끼어든다.',
   },
@@ -61,10 +68,10 @@ export const CHARACTERS = {
     hp: 8, speed: 5, range: [2, 4], damage: 4, defense: 0,
     weapon: '망원 조준경이 달린 전기 투사기',
     device: {
-      name: '증기 장막', kind: 'barrier', range: [1, 4], duration: 1, cooldown: 1,
-      description: '목표 칸에 증기 장막을 친다. 다음 턴이 끝날 때까지 아무도 그 칸으로 이동할 수 없다.',
+      name: '예측 렌즈', kind: 'watch', mode: 'zone', range: [0, 4], radius: 1, cooldown: 0,
+      description: '구역(목표 칸과 주변 6칸)과 행동 하나를 지목한다. 주시자의 시기부터 이번 턴이 끝날 때까지 그 구역에서 그 행동을 한 적은 대가를 치른다 (진입 → 이동 정지, 공격 → 반격, 장치 → 노출).',
     },
-    description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 멀리서 정확히 노린다.',
+    description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 적의 다음 수를 미리 읽고 덫을 놓는다.',
   },
 
   // ---------- 적: 시계탑 경비대 (태엽 자동인형) ----------
