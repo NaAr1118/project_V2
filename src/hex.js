@@ -18,6 +18,14 @@ export function hexNeighbors(x, y) {
   return (y & 1 ? ODD_ROW : EVEN_ROW).map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
 }
 
+/** a 에서 인접한 칸 b 로 가는 방향으로 b 다음 칸 */
+export function hexBeyond(a, b) {
+  const p = toCube(a.x, a.y);
+  const o = toCube(b.x, b.y);
+  const y = 2 * o.r - p.r;
+  return { x: 2 * o.q - p.q + (y - (y & 1)) / 2, y };
+}
+
 /** 화면 좌표 (헥스 중심). size = 꼭짓점까지 반지름 */
 export function hexCenter(x, y, size) {
   const w = Math.sqrt(3) * size;
