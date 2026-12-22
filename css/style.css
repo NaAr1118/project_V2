@@ -142,6 +142,24 @@ button.icon { padding: 6px 12px; font-size: 13px; }
 }
 #guide:empty { display: none; }
 
+/* 감지: 행동 변경 안내 */
+#intervene {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 6; width: min(660px, calc(100% - 24px));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px;
+  background: #15101df2; border: 1px solid #c99cff; border-radius: 12px; padding: 10px 16px 12px; cursor: default;
+}
+#intervene[hidden] { display: none; }
+#intervene strong { font-family: var(--title); font-weight: 400; font-size: 18px; color: #c99cff; }
+#intervene ul { margin: 4px 0; padding-left: 18px; }
+#intervene button { grid-column: 2; grid-row: 1 / span 3; }
+#intervene > :not(button) { grid-column: 1; }
+#intervene p { margin: 0; font-size: 13px; color: #cdd5e1; }
+#board .u .mark circle { fill: #c99cff; stroke: #000; stroke-width: 1.5; }
+#board .u .mark text { font-size: 12px; fill: #1c0f2e; }
+#board .u.can-replan > circle:first-of-type { stroke: var(--gold); stroke-width: 6; }
+.mark-line { margin-top: 10px; font-size: 12.5px; color: #e2ccff; background: #1c1328; border: 1px solid #7a52b8; border-radius: 8px; padding: 8px; }
+.hold-note { margin: 0 0 10px; font-size: 12.5px; color: #e2ccff; }
+
 /* 행동 시기 패널 */
 #tl-toggle {
   position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5;
@@ -221,6 +239,9 @@ button.ghost { background: transparent; }
 #settings-table { border-collapse: collapse; font-size: 13px; }
 #settings-table th, #settings-table td { padding: 4px; text-align: center; }
 #settings-table input { width: 58px; padding: 5px; text-align: center; font: inherit; color: var(--text); background: #0a0d12; border: 1px solid var(--edge); border-radius: 6px; }
+.test-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0; padding: 10px 12px; background: #0a0d12; border: 1px solid #7a52b8; border-radius: 10px; }
+.test-opts select { font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; }
+.test-opts .hint { flex-basis: 100%; margin: 0; }
 #settings-out { width: 100%; height: 160px; margin-top: 10px; font: 12px ui-monospace, monospace; color: var(--text); background: #0a0d12; border: 1px solid var(--edge); border-radius: 8px; }
 
 @media (max-width: 860px) {

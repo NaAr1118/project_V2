@@ -27,6 +27,12 @@
     <div id="field">
       <svg id="board"></svg>
       <div id="guide"></div>
+      <div id="intervene" hidden>
+        <strong>감지됨: 적의 행동이 공개됐어요</strong>
+        <ul id="intervene-list"></ul>
+        <p>금색 테두리의 아군 한 명을 눌러 행동을 바꿀 수 있어요. 시기는 그대로예요.</p>
+        <button id="intervene-skip">바꾸지 않고 진행</button>
+      </div>
       <aside id="panel-left" class="side-panel left"></aside>
       <aside id="panel-right" class="side-panel right"></aside>
       <div id="log-panel" hidden><ol id="log"></ol></div>
@@ -76,6 +82,12 @@
       <h2>캐릭터 설정</h2>
       <p class="hint">값을 바꾸고 "적용"을 누르면 새 게임이 시작됩니다. 이 브라우저에만 저장돼요.
         마음에 드는 값은 "설정 내보내기"로 복사해 Claude에게 붙여 넣으면 게임 파일에 반영해 드려요.</p>
+      <div class="test-opts">
+        <label for="set-watch-mode">주시자 효과</label>
+        <select id="set-watch-mode"></select>
+        <label class="check"><input type="checkbox" id="set-ai-specials" /> 적이 장치·충전 사용</label>
+        <p id="set-watch-hint" class="hint"></p>
+      </div>
       <div class="scroll"><table id="settings-table"></table></div>
       <div class="row">
         <button id="settings-apply" class="big">적용</button>

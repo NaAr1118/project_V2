@@ -28,6 +28,9 @@ export const RULES = {
     },
   },
 
+  // 적 AI가 장치와 충전 공격을 쓸지 (false = 이동과 기본 공격만)
+  aiSpecials: true,
+
   // 모든 캐릭터의 이동 범위 (타일 수). 1 = 인접한 칸으로만 이동
   moveRange: 1,
 
