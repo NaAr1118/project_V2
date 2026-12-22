@@ -3,7 +3,7 @@
 // - 사거리 안에 적이 있으면 그 칸을 공격 (체력이 낮은 적 우선). aiSpecials 면 두 턴에 한 번은 충전
 // - 없으면 가장 가까운 적 쪽으로 이동
 // - 행동 시기는 충전할 때를 빼면 자기 속도 (가장 빠르게)
-// - 감시 표식이 붙으면 충전하지 않고 서두르며, 이동할 때는 구역 밖을 고른다
+// - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import {
   aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, inAttackRange,

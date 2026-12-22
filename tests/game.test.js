@@ -333,7 +333,7 @@ test('노출: 이번 턴 받는 피해 증가, 턴이 끝나면 풀림', () => {
 });
 
 // ---------- 주시자의 감시 구역 ----------
-import { zoneOf, isMarked, pendingIntervention, replan, skipReplan } from '../src/game.js';
+import { zoneOf, isMarked, confirmPlans } from '../src/game.js';
 
 /** 감시 시험용 배치: 주시자와 적 하나만 의미 있게 두고 나머지 적은 멀리. 적 체력은 넉넉하게 */
 function surveil(mode, foe = 'guard') {
@@ -421,66 +421,58 @@ function marked(foe = 'guard') {
   assert.ok(isMarked(r.g, r.e));
   return r;
 }
-const untilPause = (g) => { startBattle(g); while (g.phase === 'execute' && !pendingIntervention(g)) runNextTick(g); };
 
-test('감지: 구역을 정한 턴에는 발동하지 않고 표식만 붙음', () => {
-  const { g } = marked();
-  assert.equal(g.turn, 2);
-  assert.equal(g.phase, 'plan');
+test('감지: 구역을 정한 턴에는 표식만 붙고, 표식이 없으면 바로 전투 시작', () => {
+  const { g, w, e } = surveil('detect');
+  planDevice(g, w, 5, 2);
+  assert.equal(confirmPlans(g), 'battle');
+  while (g.phase === 'execute') runNextTick(g);
+  assert.ok(isMarked(g, e));
+  assert.deepEqual(g.revealed, []);
 });
 
-test('감지: 다음 턴 주시자의 시기에 멈추고, 아군 한 명의 행동을 바꿀 수 있음 (시기 유지)', () => {
+test('감지: 확정하면 표식 적만 공개되고 선택 단계로 돌아가 행동과 시기를 다시 고름', () => {
   const { g, e } = marked();
   const s = byChar(g, 'sweeper');
-  const m = byChar(g, 'mender');
+  const golem = byChar(g, 'golem');
   s.x = 3; s.y = 2;
-  planMove(g, s, 3, 1); setTiming(g, s, 2);
+  planMove(g, s, 3, 1); setTiming(g, s, 4);
   planMove(g, e, 6, 2); setTiming(g, e, 1);
-  untilPause(g);
-  const iv = pendingIntervention(g);
-  assert.deepEqual(iv.revealed, [e.id]);
-  assert.equal(g.currentTick, 5);
-  assert.equal(runNextTick(g), null, '고르기 전에는 진행되지 않음');
-  assert.equal(replan(g, byChar(g, 'disruptor'), 'none'), false, '이미 행동한 아군은 불가');
-  assert.equal(replan(g, s, 'attack', 9, 7), false, '사거리 밖은 불가');
-  assert.ok(pendingIntervention(g), '실패하면 기회 유지');
-  assert.ok(replan(g, s, 'attack', 5, 2));
-  assert.equal(planOf(g, s).timing, 2);
-  assert.equal(chargeOf(g, s), 0, '공격이 아니던 행동은 충전 없음');
-  assert.equal(setTiming(g, s, 4), false);
-  assert.equal(replan(g, m, 'none'), false, '한 명만');
+  assert.equal(confirmPlans(g), 'detected');
+  assert.equal(g.phase, 'plan');
+  assert.deepEqual(g.revealed, [e.id]);
+  assert.equal(planOf(g, s).action, 'move', '이전 선택은 남아 있음');
+  assert.ok(planAttack(g, s, 5, 2));
+  assert.ok(setTiming(g, s, 2));
+  assert.equal(planMove(g, e, 5, 1), false, '감지된 적은 잠김');
+  assert.equal(setTiming(g, golem, 1), false, '감지되지 않은 적도 잠김');
+  assert.equal(confirmPlans(g), 'battle', '재선택은 한 번');
+  const dmg = computeDamage(g, s, e, 2);
   while (g.phase === 'execute') runNextTick(g);
-  assert.equal(50 - e.hp, computeDamage(g, s, e, 0));
+  assert.equal(50 - e.hp, dmg);
+  assert.deepEqual(g.revealed, []);
+  assert.equal(g.reselect, null);
 });
 
-test('감지: 먼저 행동하거나 구역을 벗어난 적에게는 발동하지 않음', () => {
+test('감지: 턴이 끝나기 전에 구역을 벗어나면 표식이 붙지 않음', () => {
   const { g, e } = marked('hound');
-  planMove(g, e, 6, 2); setTiming(g, e, 6); // 구역 안에 남지만 이미 행동함
-  untilPause(g);
-  assert.equal(g.phase, 'plan');
-  assert.ok(isMarked(g, e), '턴 끝에 구역 안이라 다시 표식');
-  planMove(g, e, 7, 2); setTiming(g, e, 6);
-  untilPause(g);
-  assert.equal(g.phase, 'plan');
-  assert.equal(isMarked(g, e), false);
-});
-
-test('감지: 주시자가 다른 행동을 하면 발동하지 않음', () => {
-  const { g, w } = marked();
-  planMove(g, w, 1, 2);
-  untilPause(g);
-  assert.equal(g.phase, 'plan');
-});
-
-test('감지: 감시를 옮겨도 이전 구역의 표식은 발동하고, 그대로 진행할 수 있음', () => {
-  const { g, w } = marked();
-  planDevice(g, w, 3, 5);
-  untilPause(g);
-  assert.ok(pendingIntervention(g));
-  assert.equal(zoneOf(g, w).y, 5);
-  assert.ok(skipReplan(g));
+  e.x = 6;
+  planMove(g, e, 7, 2);
+  confirmPlans(g); confirmPlans(g);
   while (g.phase === 'execute') runNextTick(g);
-  assert.equal(g.turn, 3);
+  assert.equal(isMarked(g, e), false);
+  assert.equal(confirmPlans(g), 'battle');
+});
+
+test('감지: 양쪽이 서로 감지하면 둘 다 다시 고르되 공개된 캐릭터는 잠김', () => {
+  const { g, w, e } = marked();
+  const golem = byChar(g, 'golem');
+  g.zones.push({ ...g.zones[0], side: 'enemy', watcherId: golem.id, marked: [w.id] });
+  confirmPlans(g);
+  assert.equal(setTiming(g, w, 1), false);
+  assert.equal(setTiming(g, e, 1), false);
+  assert.ok(setTiming(g, golem, 1));
+  assert.ok(setTiming(g, byChar(g, 'sweeper'), 1));
 });
 
 // ---------- 적 AI의 장치와 충전 ----------

@@ -27,11 +27,13 @@
     <div id="field">
       <svg id="board"></svg>
       <div id="guide"></div>
-      <div id="intervene" hidden>
-        <strong>감지됨: 적의 행동이 공개됐어요</strong>
-        <ul id="intervene-list"></ul>
-        <p>금색 테두리의 아군 한 명을 눌러 행동을 바꿀 수 있어요. 시기는 그대로예요.</p>
-        <button id="intervene-skip">바꾸지 않고 진행</button>
+      <div id="reselect" hidden>
+        <div>
+          <strong>위험 감지: 적의 행동이 공개됐어요</strong>
+          <ul id="reselect-list"></ul>
+          <p>아군의 행동과 시기를 다시 고를 수 있어요. 적의 선택은 바뀌지 않아요.</p>
+        </div>
+        <button id="reselect-go">다시 확정 ▶</button>
       </div>
       <aside id="panel-left" class="side-panel left"></aside>
       <aside id="panel-right" class="side-panel right"></aside>

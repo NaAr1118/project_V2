@@ -8,7 +8,7 @@
 //
 // 계획은 양쪽이 동시에 숨긴 채 확정 (상대 계획을 보고 고르는 구조·예비 행동 없음).
 // 행동 시기를 실행 중에 바꾸거나 취소할 수 있는 것은 와해꾼의 교란탄(delay)뿐.
-// 예외(시험 중): 주시자의 감시 구역 '감지' 효과가 발동하면 아군 한 명의 행동을 바꿀 수 있음 (시기는 그대로).
+// 예외(시험 중): 주시자의 '감지' — 양쪽이 확정한 뒤 감지된 적의 행동만 공개하고, 감지한 쪽이 다시 고름 (confirmPlans).
 
 import { hexDistance, hexNeighbors } from './hex.js';
 
@@ -38,7 +38,7 @@ export function createGame(data, mapId) {
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], interventions: [], revealed: [], winner: null, log: [],
+    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], reselect: null, revealed: [], winner: null, log: [],
   };
   resetPlans(state);
   addLog(state, `${map.name} — 1턴 계획 단계`);
@@ -127,7 +127,8 @@ export function inAttackRange(state, unit, x, y) {
 }
 
 const canPlan = (state, unit) =>
-  (state.phase === 'plan' || state.interventions[0]?.unitId === unit.id) && unit.hp > 0 && !!state.plans[unit.id];
+  state.phase === 'plan' && unit.hp > 0 && !!state.plans[unit.id]
+  && (!state.reselect || (state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id)));
 
 export function planMove(state, unit, x, y) {
   if (!canPlan(state, unit)) return false;
@@ -212,7 +213,7 @@ export function clearPlan(state, unit) {
 
 /** 행동 시기를 정한다 (1 ~ 캐릭터 속도 사이로 자동 제한). */
 export function setTiming(state, unit, timing) {
-  if (state.phase !== 'plan' || !canPlan(state, unit)) return false;
+  if (!canPlan(state, unit)) return false;
   planOf(state, unit).timing = Math.max(1, Math.min(speedOf(state, unit), Math.round(timing)));
   return true;
 }
@@ -254,6 +255,8 @@ export function startBattle(state) {
     if (p) p.charge = chargeOf(state, u);
   }
   state.watches = [];
+  state.reselect = null;
+  for (const z of state.zones) z.marked = []; // 표식은 확정할 때 이미 쓰임
   state.phase = 'execute';
   addLog(state, `⚔ ${state.turn}턴 전투 시작`);
   return true;
@@ -262,7 +265,6 @@ export function startBattle(state) {
 /** 실행 단계에서 다음 행동 시기 하나를 처리한다. 처리할 게 없으면 null. */
 export function runNextTick(state) {
   if (state.phase !== 'execute') return null;
-  if (state.interventions.length) return null; // 감지로 행동을 바꾸는 동안에는 멈춤
   if (!state.ticks.length) {
     endRound(state);
     return null;
@@ -271,17 +273,16 @@ export function runNextTick(state) {
   state.currentTick = timing;
   state.events = [];
   const actors = aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing);
-  if (actors.some((u) => planOf(state, u).action !== 'none' || zoneOf(state, u)?.marked.length)) addLog(state, `[시기 ${timing}]`);
+  if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[시기 ${timing}]`);
 
   const isWatch = (u) => planOf(state, u).action === 'device' && deviceOf(state, u)?.kind === 'watch';
-  const detections = updateZones(state, actors, timing);
+  updateZones(state, actors, timing);
   armWatches(state, actors.filter(isWatch), timing);
   const extraHits = [];
   resolveMoves(state, actors.filter((u) => planOf(state, u).action === 'move'), extraHits);
   resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !isWatch(u)), timing, extraHits);
   dropOrphanZones(state);
   checkWinner(state);
-  if (!state.winner) applyDetections(state, detections, timing);
 
   if (state.winner) state.phase = 'over';
   else if (!state.ticks.length) endRound(state);
@@ -526,8 +527,8 @@ function triggerWatches(state, u, act, dest, hits) {
 //   - 주시자가 쓰러지면 사라짐
 // 효과
 //   basic  — 구역 안의 적은 기본 행동만: 충전 보너스와 장치의 부가 효과가 빠짐
-//   detect — 턴이 끝날 때 구역 안에 있던 적에게 표식(zone.marked). 다음 턴 주시자의 시기에
-//            그 적이 아직 행동 전이고 구역 안에 있으면 행동이 공개되고, 아군 한 명의 행동을 바꿀 수 있음
+//   detect — 턴이 끝날 때 구역 안에 있던 적에게 표식(zone.marked). 다음 턴에 양쪽이 행동을 확정하면
+//            표식 붙은 적의 행동이 공개되고, 감지한 쪽은 행동 선택 단계로 돌아가 다시 고름 (confirmPlans)
 
 export const SURVEIL_MODES = ['basic', 'detect'];
 export const isSurveil = (dev) => dev?.kind === 'watch' && SURVEIL_MODES.includes(dev.mode);
@@ -543,9 +544,8 @@ function logBasicOnly(state, u, what) {
   state.events.push({ type: 'status', unitId: u.id, text: `감시: ${what}` });
 }
 
-/** 이번 시기에 행동하는 주시자들의 구역을 켜고, 옮기고, 끈다. 반환값: 표식이 발동한 후보 목록 */
+/** 이번 시기에 행동하는 주시자들의 구역을 켜고, 옮기고, 끈다. */
 function updateZones(state, actors, timing) {
-  const detections = [];
   const before = [...state.zones];
   const suppressed = new Set(actors.filter((u) => isBasicOnly(state, u)));
   for (const u of actors) {
@@ -553,15 +553,6 @@ function updateZones(state, actors, timing) {
     const dev = deviceOf(state, u);
     const old = before.find((z) => z.watcherId === u.id);
     const recast = p.action === 'device' && isSurveil(dev);
-    if (old?.effect === 'detect' && (recast || p.action === 'none')) {
-      // 표식은 구역을 옮기기 전, 표식을 남긴 그 구역을 기준으로 확인
-      const ids = old.marked.filter((id) => {
-        const e = unitById(state, id);
-        return e.hp > 0 && inWatchZone(old, e.x, e.y) && planOf(state, e)?.timing < timing;
-      });
-      if (ids.length) detections.push({ side: u.side, watcherId: u.id, ids });
-    }
-    if (old) old.marked = [];
     if (recast && suppressed.has(u)) {
       logBasicOnly(state, u, '장치 효과 없음');
     } else if (recast) {
@@ -577,7 +568,6 @@ function updateZones(state, actors, timing) {
       addLog(state, `  ${unitLabel(state, u)}: 다른 행동을 해서 감시 종료`);
     }
   }
-  return detections;
 }
 
 function dropOrphanZones(state) {
@@ -588,50 +578,25 @@ function dropOrphanZones(state) {
   });
 }
 
-/** 발동한 표식: 적의 행동을 공개하고, 아직 행동 전인 아군이 있으면 행동 변경 기회(intervention)를 연다. */
-function applyDetections(state, detections, timing) {
-  for (const { side, watcherId, ids } of detections) {
-    const revealed = ids.filter((id) => unitById(state, id).hp > 0);
-    if (!revealed.length) continue;
-    state.revealed.push(...revealed);
-    for (const id of revealed) {
-      addLog(state, `  ◉ ${unitLabel(state, unitById(state, id))} 감지됨: 행동 공개`);
-      state.events.push({ type: 'status', unitId: id, text: '감지됨' });
-    }
-    const allies = aliveUnits(state)
-      .filter((u) => u.side === side && u.id !== watcherId && planOf(state, u)?.timing < timing)
-      .map((u) => u.id);
-    if (allies.length) state.interventions.push({ side, watcherId, revealed, allies, unitId: null });
-  }
-}
-
-/** 지금 기다리는 행동 변경 기회 (없으면 null) */
-export const pendingIntervention = (state) => state.interventions[0] ?? null;
-
 /**
- * 감지로 아군 한 명의 행동을 바꾼다. 성공하면 기회가 닫히고 전투를 이어갈 수 있다.
- * 행동 시기는 그대로. 충전 단계도 전투 시작 때 값 그대로라, 공격이 아니던 행동을 공격으로 바꾸면 충전 0.
+ * 양쪽이 행동 선택을 확정했을 때 부른다.
+ *   감시 표식이 붙은 적이 있으면 그 적의 확정된 행동을 공개하고 'detected' 를 돌려준다. 이때 감지한 쪽만
+ *   행동과 시기를 다시 고를 수 있고(state.reselect), 상대의 선택과 공개된 캐릭터의 행동은 잠긴다.
+ *   다시 확정하거나 감지된 적이 없으면 전투를 시작하고 'battle' 을 돌려준다. 재선택은 턴마다 한 번.
  */
-export function replan(state, unit, action, x, y, opts = {}) {
-  const iv = pendingIntervention(state);
-  if (!iv || !iv.allies.includes(unit.id)) return false;
-  iv.unitId = unit.id;
-  const ok = action === 'move' ? planMove(state, unit, x, y)
-    : action === 'attack' ? planAttack(state, unit, x, y)
-      : action === 'device' ? planDevice(state, unit, x, y, opts)
-        : action === 'none' && clearPlan(state, unit);
-  if (!ok) {
-    iv.unitId = null;
-    return false;
+export function confirmPlans(state) {
+  if (state.phase !== 'plan' || state.winner) return null;
+  if (!state.reselect) {
+    const hits = state.zones.filter((z) => z.effect === 'detect' && z.marked.some((id) => unitById(state, id).hp > 0));
+    if (hits.length) {
+      state.reselect = { sides: [...new Set(hits.map((z) => z.side))] };
+      state.revealed = [...new Set(hits.flatMap((z) => z.marked))];
+      for (const id of state.revealed) addLog(state, `◉ ${unitLabel(state, unitById(state, id))} 감지됨: 행동 공개`);
+      return 'detected';
+    }
   }
-  addLog(state, `  ◉ ${unitLabel(state, unit)}: 행동 변경`);
-  state.interventions.shift();
-  return true;
-}
-
-/** 행동을 바꾸지 않고 전투를 이어간다. */
-export function skipReplan(state) {
-  return !!state.interventions.shift();
+  startBattle(state);
+  return 'battle';
 }
 
 function markZones(state) {
