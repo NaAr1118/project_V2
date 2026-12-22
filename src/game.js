@@ -38,7 +38,7 @@ export function createGame(data, mapId) {
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], reselect: null, revealed: [], winner: null, log: [],
+    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], detected: false, reselect: null, bonus: null, revealed: [], winner: null, log: [],
   };
   resetPlans(state);
   addLog(state, `${map.name} — 1턴 계획 단계`);
@@ -126,33 +126,48 @@ export function inAttackRange(state, unit, x, y) {
   return d >= minR && d <= maxR;
 }
 
-const canPlan = (state, unit) =>
-  state.phase === 'plan' && unit.hp > 0 && !!state.plans[unit.id]
-  && (!state.reselect || (state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id)));
+/** 지금 명령을 받는 계획: 추가 행동을 고르는 중이면 추가 행동, 아니면 원래 행동 */
+export const editPlanOf = (state, unit) => state.bonus?.plans[unit.id] ?? planOf(state, unit);
+
+/** 지금 행동을 고를 수 있는지. 감지로 공개된 뒤에는 재선택하는 쪽 또는 추가 행동을 받은 캐릭터만 */
+export function canPlan(state, unit) {
+  if (state.phase !== 'plan' || unit.hp <= 0 || !state.plans[unit.id]) return false;
+  if (!state.detected) return true;
+  if (state.bonus) return !!state.bonus.plans[unit.id];
+  return !!state.reselect && state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id);
+}
+
+/** 추가 행동이 이동으로 제한되는 중인지 */
+const bonusMoveOnly = (state) => !!state.bonus?.moveOnly;
 
 export function planMove(state, unit, x, y) {
   if (!canPlan(state, unit)) return false;
   const tiles = reachableTiles(state, unit);
   if (!tiles.has(key(x, y))) return false;
-  const plan = planOf(state, unit);
+  const plan = editPlanOf(state, unit);
   if (x === unit.x && y === unit.y) {
     plan.action = 'none';
     plan.path = [];
     plan.target = null;
     return true;
   }
+  Object.assign(plan, { action: 'move', path: pathFrom(tiles, unit, x, y), target: null });
+  return true;
+}
+
+/** reachableTiles 결과에서 (x, y) 까지의 경로 */
+function pathFrom(tiles, unit, x, y) {
   const path = [];
   for (let k = key(x, y); k && k !== key(unit.x, unit.y); k = tiles.get(k).prev) {
     const [px, py] = k.split(',').map(Number);
     path.unshift({ x: px, y: py });
   }
-  Object.assign(plan, { action: 'move', path, target: null });
-  return true;
+  return path;
 }
 
 export function planAttack(state, unit, x, y) {
-  if (!canPlan(state, unit) || !inAttackRange(state, unit, x, y)) return false;
-  Object.assign(planOf(state, unit), { action: 'attack', path: [], target: { x, y } });
+  if (!canPlan(state, unit) || bonusMoveOnly(state) || !inAttackRange(state, unit, x, y)) return false;
+  Object.assign(editPlanOf(state, unit), { action: 'attack', path: [], target: { x, y } });
   return true;
 }
 
@@ -190,7 +205,7 @@ export const WATCH_ACTS = ['move', 'attack', 'device'];
  * 장치 사용 계획. 구역형 예측은 opts.watchAct('move' | 'attack' | 'device')로 지켜볼 행동을 정한다.
  */
 export function planDevice(state, unit, x, y, opts = {}) {
-  if (!canPlan(state, unit) || !deviceReady(state, unit)) return false;
+  if (!canPlan(state, unit) || bonusMoveOnly(state) || !deviceReady(state, unit)) return false;
   if (!deviceTiles(state, unit).some((t) => t.x === x && t.y === y)) return false;
   const dev = deviceOf(state, unit);
   const plan = { action: 'device', path: [], target: { x, y } };
@@ -200,12 +215,16 @@ export function planDevice(state, unit, x, y, opts = {}) {
     plan.watchAct = act;
   }
   if (dev.kind === 'watch' && dev.mode === 'target') plan.allyId = unitAt(state, x, y).id;
-  Object.assign(planOf(state, unit), plan);
+  Object.assign(editPlanOf(state, unit), plan);
   return true;
 }
 
 export function clearPlan(state, unit) {
   if (!canPlan(state, unit)) return false;
+  if (state.bonus) {
+    state.bonus.plans[unit.id] = bonusPlan();
+    return true;
+  }
   const timing = planOf(state, unit).timing;
   state.plans[unit.id] = { ...defaultPlan(state, unit), timing };
   return true;
@@ -213,7 +232,7 @@ export function clearPlan(state, unit) {
 
 /** 행동 시기를 정한다 (1 ~ 캐릭터 속도 사이로 자동 제한). */
 export function setTiming(state, unit, timing) {
-  if (!canPlan(state, unit)) return false;
+  if (!canPlan(state, unit) || state.bonus) return false;
   planOf(state, unit).timing = Math.max(1, Math.min(speedOf(state, unit), Math.round(timing)));
   return true;
 }
@@ -255,7 +274,9 @@ export function startBattle(state) {
     if (p) p.charge = chargeOf(state, u);
   }
   state.watches = [];
+  state.detected = false;
   state.reselect = null;
+  state.bonus = null;
   for (const z of state.zones) z.marked = []; // 표식은 확정할 때 이미 쓰임
   state.phase = 'execute';
   addLog(state, `⚔ ${state.turn}턴 전투 시작`);
@@ -275,6 +296,15 @@ export function runNextTick(state) {
   const actors = aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing);
   if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[시기 ${timing}]`);
 
+  resolveTogether(state, actors, timing);
+
+  if (state.winner) state.phase = 'over';
+  else if (!state.ticks.length) endRound(state);
+  return timing;
+}
+
+/** 같은 때 행동하는 캐릭터들을 함께 처리 (한 시기, 또는 감지로 얻은 추가 행동) */
+function resolveTogether(state, actors, timing) {
   const isWatch = (u) => planOf(state, u).action === 'device' && deviceOf(state, u)?.kind === 'watch';
   updateZones(state, actors, timing);
   armWatches(state, actors.filter(isWatch), timing);
@@ -283,10 +313,6 @@ export function runNextTick(state) {
   resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !isWatch(u)), timing, extraHits);
   dropOrphanZones(state);
   checkWinner(state);
-
-  if (state.winner) state.phase = 'over';
-  else if (!state.ticks.length) endRound(state);
-  return timing;
 }
 
 /** 같은 시기의 이동을 한 칸씩 동시에 진행. 같은 칸을 노리면 둘 다 멈춘다. */
@@ -529,8 +555,11 @@ function triggerWatches(state, u, act, dest, hits) {
 //   basic  — 구역 안의 적은 기본 행동만: 충전 보너스와 장치의 부가 효과가 빠짐
 //   detect — 턴이 끝날 때 구역 안에 있던 적에게 표식(zone.marked). 다음 턴에 양쪽이 행동을 확정하면
 //            표식 붙은 적의 행동이 공개되고, 감지한 쪽은 행동 선택 단계로 돌아가 다시 고름 (confirmPlans)
+//   detectMove·detectAct — 공개까지는 detect 와 같고, 보상이 다름: 공개된 행동에 노려진 아군만 전투 시작 전에
+//            추가 행동 1회 (detectMove 는 이동만). 원래 행동은 남지만, 할 수 없게 되면 취소됨
 
-export const SURVEIL_MODES = ['basic', 'detect'];
+export const SURVEIL_MODES = ['basic', 'detect', 'detectMove', 'detectAct'];
+export const isDetect = (mode) => mode.startsWith('detect');
 export const isSurveil = (dev) => dev?.kind === 'watch' && SURVEIL_MODES.includes(dev.mode);
 export const zoneOf = (state, unit) => state.zones.find((z) => z.watcherId === unit.id) ?? null;
 export const isMarked = (state, unit) => state.zones.some((z) => z.marked.includes(unit.id));
@@ -579,29 +608,102 @@ function dropOrphanZones(state) {
 }
 
 /**
- * 양쪽이 행동 선택을 확정했을 때 부른다.
- *   감시 표식이 붙은 적이 있으면 그 적의 확정된 행동을 공개하고 'detected' 를 돌려준다. 이때 감지한 쪽만
- *   행동과 시기를 다시 고를 수 있고(state.reselect), 상대의 선택과 공개된 캐릭터의 행동은 잠긴다.
- *   다시 확정하거나 감지된 적이 없으면 전투를 시작하고 'battle' 을 돌려준다. 재선택은 턴마다 한 번.
+ * 양쪽이 행동 선택을 확정했을 때 부른다. 감시 표식이 붙은 적이 있으면 그 적의 확정된 행동을 공개한다 (턴마다 한 번).
+ * 반환값
+ *   'detected' — 공개됨. 효과에 따라 state.reselect(감지한 쪽 전원 재선택) 또는 state.bonus(노려진 아군의
+ *                추가 행동)가 열림. 둘 다 없으면 노려진 아군이 없는 것. 고른 뒤 다시 부른다
+ *   'bonus'    — 고른 추가 행동을 처리함. 승부가 나지 않았으면 다시 불러 전투를 시작한다
+ *   'battle'   — 전투 시작
  */
 export function confirmPlans(state) {
   if (state.phase !== 'plan' || state.winner) return null;
-  if (!state.reselect) {
-    const hits = state.zones.filter((z) => z.effect === 'detect' && z.marked.some((id) => unitById(state, id).hp > 0));
-    if (hits.length) {
-      state.reselect = { sides: [...new Set(hits.map((z) => z.side))] };
-      state.revealed = [...new Set(hits.flatMap((z) => z.marked))];
-      for (const id of state.revealed) addLog(state, `◉ ${unitLabel(state, unitById(state, id))} 감지됨: 행동 공개`);
-      return 'detected';
-    }
+  if (!state.detected && detect(state)) return 'detected';
+  if (state.bonus && Object.values(state.bonus.plans).some((p) => p.action !== 'none')) {
+    resolveBonus(state);
+    return 'bonus';
   }
   startBattle(state);
   return 'battle';
 }
 
+function detect(state) {
+  const hits = state.zones.filter((z) => isDetect(z.effect) && z.marked.some((id) => unitById(state, id).hp > 0));
+  if (!hits.length) return false;
+  state.detected = true;
+  state.revealed = [...new Set(hits.flatMap((z) => z.marked))];
+  for (const id of state.revealed) addLog(state, `◉ ${unitLabel(state, unitById(state, id))} 감지됨: 행동 공개`);
+  const full = hits.filter((z) => z.effect === 'detect');
+  if (full.length) {
+    state.reselect = { sides: [...new Set(full.map((z) => z.side))] };
+    return true;
+  }
+  const plans = {};
+  for (const z of hits) {
+    const threats = z.marked.map((id) => unitById(state, id));
+    for (const u of aliveUnits(state)) {
+      if (u.side === z.side && threats.some((e) => threatens(state, e, u))) plans[u.id] = bonusPlan();
+    }
+  }
+  if (Object.keys(plans).length) state.bonus = { moveOnly: hits.every((z) => z.effect === 'detectMove'), plans };
+  return true;
+}
+
+/** 적의 계획이 지금 서 있는 칸 기준으로 아군을 노리는지 (공격 칸, 범위·지연 장치의 효과 범위) */
+function threatens(state, enemy, ally) {
+  const p = planOf(state, enemy);
+  if (p.action === 'device' && !['blast', 'delay'].includes(deviceOf(state, enemy).kind)) return false;
+  return ['attack', 'device'].includes(p.action) && targetsUnit(state, enemy, ally);
+}
+
+const BONUS_TIMING = 99; // 어떤 행동 시기보다도 먼저
+const bonusPlan = () => ({ action: 'none', path: [], target: null, timing: BONUS_TIMING, charge: 0, bonus: true });
+
+/** 추가 행동을 모두 함께 처리한 뒤, 할 수 없게 된 원래 행동을 취소한다. */
+function resolveBonus(state) {
+  const main = state.plans;
+  const actors = aliveUnits(state).filter((u) => (state.bonus.plans[u.id]?.action ?? 'none') !== 'none');
+  // 충전은 확정한 시점 기준 (추가 행동으로 시기가 늦춰져도 늘지 않도록 먼저 고정)
+  for (const u of aliveUnits(state)) main[u.id].charge = chargeOf(state, u);
+  state.plans = { ...main, ...Object.fromEntries(actors.map((u) => [u.id, state.bonus.plans[u.id]])) };
+  state.bonus = null;
+  state.events = [];
+  addLog(state, '[추가 행동]');
+  resolveTogether(state, actors, BONUS_TIMING);
+  state.plans = main;
+  for (const u of actors) {
+    if (u.hp <= 0) continue;
+    const p = main[u.id];
+    const usedDevice = p.action === 'device' && u.cooldown > 1;
+    if (usedDevice || !canStillAct(state, u, u)) {
+      p.action = 'none';
+      addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : '위치가 바뀌어'} 원래 행동 취소`);
+      state.events.push({ type: 'status', unitId: u.id, text: '원래 행동 취소' });
+    } else if (p.action === 'move') {
+      const dest = p.path.at(-1);
+      p.path = pathFrom(reachableTiles(state, u), u, dest.x, dest.y);
+    }
+  }
+  if (state.winner) state.phase = 'over';
+}
+
+/** 캐릭터가 pos 에 있을 때 원래 행동의 목표 칸이 여전히 범위 안인지 */
+export function canStillAct(state, unit, pos) {
+  const p = planOf(state, unit);
+  if (p.action === 'none') return true;
+  const at = { ...unit, x: pos.x, y: pos.y };
+  if (p.action === 'move') {
+    const dest = p.path.at(-1);
+    return (dest.x !== at.x || dest.y !== at.y) && reachableTiles(state, at).has(key(dest.x, dest.y));
+  }
+  if (p.action === 'attack') return inAttackRange(state, at, p.target.x, p.target.y);
+  const [minR, maxR] = deviceOf(state, unit).range;
+  const d = hexDistance(at, p.target);
+  return d >= minR && d <= maxR;
+}
+
 function markZones(state) {
   for (const z of state.zones) {
-    z.marked = z.effect !== 'detect' ? [] : aliveUnits(state)
+    z.marked = !isDetect(z.effect) ? [] : aliveUnits(state)
       .filter((u) => u.side !== z.side && inWatchZone(z, u.x, u.y)).map((u) => u.id);
     for (const id of z.marked) addLog(state, `  ◉ ${unitLabel(state, unitById(state, id))}에게 감시 표식`);
   }

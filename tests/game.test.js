@@ -414,8 +414,8 @@ test('주시자가 쓰러지면 감시 구역도 사라짐', () => {
 });
 
 /** 감지 표식이 붙은 다음 턴 계획 단계까지 진행 */
-function marked(foe = 'guard') {
-  const r = surveil('detect', foe);
+function marked(foe = 'guard', mode = 'detect') {
+  const r = surveil(mode, foe);
   planDevice(r.g, r.w, 5, 2);
   runAll(r.g);
   assert.ok(isMarked(r.g, r.e));
@@ -473,6 +473,132 @@ test('감지: 양쪽이 서로 감지하면 둘 다 다시 고르되 공개된 �
   assert.equal(setTiming(g, e, 1), false);
   assert.ok(setTiming(g, golem, 1));
   assert.ok(setTiming(g, byChar(g, 'sweeper'), 1));
+});
+
+/** 감지된 경비병이 수선인을 공격하는 턴의 계획 단계 */
+function threatened(mode) {
+  const r = marked('guard', mode);
+  const m = byChar(r.g, 'mender');
+  m.x = 4; m.y = 2; m.hp = 50;
+  planAttack(r.g, r.e, 4, 2); setTiming(r.g, r.e, 3);
+  return { ...r, m };
+}
+const finish = (g) => { while (g.phase === 'execute') runNextTick(g); };
+
+test('추가 이동: 노려진 아군만, 이동만 가능. 피하면 원래 공격은 범위를 벗어나 취소', () => {
+  const { g, e, m } = threatened('detectMove');
+  planAttack(g, m, 5, 2); setTiming(g, m, 1);
+  assert.equal(confirmPlans(g), 'detected');
+  assert.deepEqual(Object.keys(g.bonus.plans), [String(m.id)]);
+  assert.equal(planMove(g, byChar(g, 'sweeper'), 2, 2), false, '노려지지 않은 아군은 불가');
+  assert.equal(planAttack(g, m, 5, 2), false, '이동만');
+  assert.equal(planDevice(g, m, 4, 2), false, '이동만');
+  assert.equal(setTiming(g, m, 2), false, '원래 시기는 잠김');
+  assert.ok(planMove(g, m, 3, 2));
+  assert.equal(planOf(g, m).action, 'attack', '원래 행동은 남아 있음');
+  assert.equal(confirmPlans(g), 'bonus');
+  assert.deepEqual([m.x, planOf(g, m).action], [3, 'none']);
+  assert.equal(confirmPlans(g), 'battle');
+  finish(g);
+  assert.equal(m.hp, 50, '느려도 피함');
+  assert.equal(e.hp, 50);
+});
+
+test('추가 이동: 범위 안에 남으면 원래 공격과 충전이 그대로', () => {
+  const { g, e, m } = threatened('detectMove');
+  planAttack(g, m, 5, 2); setTiming(g, m, 1);
+  confirmPlans(g);
+  const near = hexNeighbors(5, 2).find((n) => hexDistance(n, m) === 1);
+  assert.ok(planMove(g, m, near.x, near.y));
+  confirmPlans(g); confirmPlans(g);
+  const dmg = computeDamage(g, m, e, 2);
+  finish(g);
+  assert.equal(50 - e.hp, dmg);
+});
+
+test('추가 이동: 원래 이동은 새 위치에서 닿을 때만 이어감', () => {
+  const { g, m } = threatened('detectMove');
+  const bonus = hexNeighbors(4, 2).find((n) => hexDistance(n, { x: 3, y: 2 }) === 1);
+  planMove(g, m, 3, 2);
+  confirmPlans(g);
+  planMove(g, m, bonus.x, bonus.y);
+  confirmPlans(g); confirmPlans(g); finish(g);
+  assert.deepEqual([m.x, m.y], [3, 2]);
+});
+
+test('추가 행동을 고르지 않으면 원래 행동만으로 바로 전투', () => {
+  const { g, m } = threatened('detectMove');
+  confirmPlans(g);
+  assert.equal(confirmPlans(g), 'battle');
+  finish(g);
+  assert.ok(m.hp < 50);
+});
+
+test('추가 이동: 감지된 적이 아무도 노리지 않으면 공개만', () => {
+  const { g, e } = threatened('detectMove');
+  planMove(g, e, 6, 2);
+  assert.equal(confirmPlans(g), 'detected');
+  assert.equal(g.bonus, null);
+  assert.deepEqual(g.revealed, [e.id]);
+  assert.equal(planMove(g, byChar(g, 'mender'), 3, 2), false);
+  assert.equal(confirmPlans(g), 'battle');
+});
+
+test('추가 행동: 전투 전에 공격하고 원래 공격도 함. 추가 공격은 충전 없음', () => {
+  const { g, e, m } = threatened('detectAct');
+  planAttack(g, m, 5, 2); setTiming(g, m, 1);
+  confirmPlans(g);
+  assert.ok(planAttack(g, m, 5, 2));
+  assert.equal(confirmPlans(g), 'bonus');
+  assert.equal(50 - e.hp, computeDamage(g, m, e, 0));
+  const both = computeDamage(g, m, e, 0) + computeDamage(g, m, e, 2);
+  confirmPlans(g); finish(g);
+  assert.equal(50 - e.hp, both);
+});
+
+test('추가 행동: 재충전이 있는 장치를 먼저 쓰면 원래 장치 행동은 취소', () => {
+  const { g, m } = threatened('detectAct');
+  m.hp = 3;
+  planDevice(g, m, 4, 2);
+  confirmPlans(g);
+  assert.ok(planDevice(g, m, 4, 2));
+  confirmPlans(g);
+  assert.equal(m.hp, 8);
+  assert.equal(planOf(g, m).action, 'none');
+});
+
+test('추가 행동: 교란탄으로 미뤄도 적의 충전은 늘지 않음', () => {
+  const { g, e, m } = threatened('detectAct');
+  m.character = 'disruptor';
+  g.data.characters.disruptor.device.power = 2;
+  confirmPlans(g);
+  assert.ok(planDevice(g, m, 5, 2));
+  confirmPlans(g); confirmPlans(g);
+  assert.equal(planOf(g, e).timing, 1);
+  assert.equal(chargeOf(g, e), 0);
+  assert.ok(g.ticks.includes(1));
+});
+
+test('추가 행동으로 마지막 적을 쓰러뜨리면 바로 승리', () => {
+  const { g, e, m } = threatened('detectAct');
+  for (const u of enemies(g)) if (u !== e) u.hp = 0;
+  e.hp = 1;
+  confirmPlans(g);
+  planAttack(g, m, 5, 2);
+  confirmPlans(g);
+  assert.equal(g.winner, 'player');
+  assert.equal(g.phase, 'over');
+});
+
+test('노려짐: 범위 장치의 주변 칸에 있는 아군도 포함', () => {
+  const { g } = marked('golem', 'detectMove');
+  const golem = byChar(g, 'golem');
+  const a = byChar(g, 'mender');
+  const b = byChar(g, 'sweeper');
+  a.x = 4; a.y = 2; b.x = 3; b.y = 2;
+  assert.ok(planDevice(g, golem, 4, 2));
+  confirmPlans(g);
+  assert.deepEqual(Object.keys(g.bonus.plans).map(Number).sort(), [a.id, b.id].sort());
 });
 
 // ---------- 적 AI의 장치와 충전 ----------
