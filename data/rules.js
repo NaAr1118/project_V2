@@ -14,7 +14,12 @@ export const RULES = {
   //   classic : 기존 구조 — 모든 행동이 한 턴 안에 끝남. 시기를 늦추면 강해지는 턴 내 충전(charge) 있음
   //   push    : classic + 와해꾼의 밀치기
   //   windup  : 턴 충전 — 큰 기술(device.windup)은 준비 1턴 + 발사 1턴, 밀치기 있음, 턴 내 충전 없음
-  turnMode: 'classic',
+  turnMode: 'push',
+
+  // 행동의 지정 방식 (플레이 테스트로 비교 중, 메뉴·설정에서 전환)
+  //   typed : 세 유형 — 행동마다 aim 값을 따름 (data/characters.js). 밀려난 적이 다른 오브젝트에 부딪히면 그 적의 예정 행동 취소
+  //   tile  : 이전 규칙 — 모든 행동이 칸을 지정하고, 실행할 때 사거리를 다시 확인하지 않음
+  aimMode: 'typed',
 
   // 충전 공격(턴 내 충전, turnMode 가 windup 이면 쓰지 않음): [공격]은 계획한 시기가 낮을수록 강해짐
   //   충전 단계 = 속도 - 고른 시기 (전투 시작 시점에 고정 — 교란탄으로 미뤄져도 늘지 않음)

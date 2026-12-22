@@ -10,10 +10,10 @@ import { GAME_DATA } from '../data/index.js';
 import {
   createGame, key, aliveUnits, unitAt, unitById, stats, sideName, maxSpeed,
   planOf, planMove, planAttack, clearPlan, setTiming, reachableTiles, attackableTiles,
-  inAttackRange, computeDamage, runNextTick,
+  computeDamage, runNextTick,
   deviceOf, deviceReady, deviceTiles, planDevice, chargeOf, chargeBonus, speedOf, WATCH_ACTS, watchPenalty,
   isSurveil, zoneOf, isMarked, confirmPlans, canPlan, editPlanOf, canStillAct,
-  heavyOf, pushOf, planDeviceOf, pushDest,
+  heavyOf, pushOf, planDeviceOf, pushDest, skillOf, attackAim, skillAim, planAim, planLine, aimCell, canCharge,
 } from './game.js';
 import { hexCenter, hexCorners, hexNeighbors, hexDistance } from './hex.js';
 import { planSide } from './ai.js';
@@ -25,6 +25,7 @@ const SETTINGS_KEY = 'tbs-character-overrides';
 const ORIGINAL_CHARACTERS = JSON.parse(JSON.stringify(GAME_DATA.characters));
 const ORIGINAL_AI_SPECIALS = GAME_DATA.rules.aiSpecials;
 const ORIGINAL_TURN_MODE = GAME_DATA.rules.turnMode;
+const ORIGINAL_AIM_MODE = GAME_DATA.rules.aimMode;
 const $ = (id) => document.getElementById(id);
 const human = () => GAME_DATA.rules.humanSide;
 const aiSide = () => Object.keys(GAME_DATA.rules.sides).find((s) => s !== human());
@@ -38,6 +39,18 @@ const TURN_MODES = {
   push: ['기존 구조 + 밀치기', '기존 구조에 와해꾼의 밀치기만 더했어요.'],
   windup: ['턴 충전', '큰 기술은 준비 1턴과 발사 1턴으로 나뉘고 목표 칸은 준비 때 고정돼요. 와해꾼이 적을 밀 수 있고, 시기를 늦춰도 공격이 강해지지 않아요.'],
 };
+const AIM_MODES = {
+  typed: ['세 유형 (범위·대상·방향)', '범위는 칸을, 대상은 캐릭터를, 방향은 6방향 중 하나를 골라요. 실행할 때 범위와 대상은 사거리를 벗어나면 취소되고, 방향은 사용자를 따라가요.'],
+  tile: ['이전 방식 (칸만 지정)', '모든 행동이 칸을 골라요. 밀려나도 정한 칸에 그대로 나가요.'],
+};
+const AIM_NAME = { area: '범위 지정', unit: '대상 지정', line: '방향 지정' };
+const AIM_TIP = {
+  area: '칸을 지정. 실행할 때 그 칸이 사거리 밖이면 취소',
+  unit: '캐릭터를 지정. 움직여도 따라가고, 실행할 때 사거리 밖이면 취소',
+  line: '6방향 중 하나. 내가 움직이면 함께 움직이고 취소되지 않음. 처음 만나는 상대편에게 막힘',
+};
+const aimTag = (aim) => (AIM_NAME[aim] ? `<span class="aim-tag ${aim}">${AIM_NAME[aim]}</span>` : '');
+const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
 const WATCH_ACT_NAME = { move: '진입', attack: '공격', device: '장치' };
 const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
 const WATCH_MODE_NAME = { basic: '감시 · 기본 행동만', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
@@ -75,6 +88,7 @@ function applyOverrides(o) {
   }
   GAME_DATA.rules.aiSpecials = o.aiSpecials ?? ORIGINAL_AI_SPECIALS;
   GAME_DATA.rules.turnMode = TURN_MODES[o.turnMode] ? o.turnMode : ORIGINAL_TURN_MODE;
+  GAME_DATA.rules.aimMode = AIM_MODES[o.aimMode] ? o.aimMode : ORIGINAL_AIM_MODE;
 }
 
 // ---------- 게임 진행 ----------
@@ -164,6 +178,22 @@ function targetTiles() {
   }
   const tiles = targeting.action === 'device' ? deviceTiles(state, u, targeting.skill) : attackableTiles(state, u);
   return new Set(tiles.map((t) => key(t.x, t.y)));
+}
+
+/** 대상 지정을 고를 때 옅게 보여줄 사거리 칸 */
+function rangeTiles(u) {
+  const attack = targeting.action === 'attack';
+  const dev = targeting.action === 'device' && skillOf(state, u, targeting.skill);
+  if ((attack ? attackAim(state, u) : dev && skillAim(state, dev)) !== 'unit') return [];
+  const [lo, hi] = attack ? stats(state, u).range : dev.range;
+  const out = [];
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
+      const d = hexDistance(u, { x, y });
+      if (d >= lo && d <= hi) out.push({ x, y });
+    }
+  }
+  return out;
 }
 
 function onHexClick(x, y) {
@@ -403,6 +433,12 @@ function renderOverlay() {
     if (preparing) parts.push(...windupParts(p.target, '⚡ 준비 · 턴 끝'));
     else if (u.windup && !(p?.action === 'device' && p.skill === 'fire' && planVisible(u))) parts.push(...windupParts(u.windup, '⚡ 목표 칸'));
   }
+  if (targeting) {
+    for (const c of rangeTiles(unitById(state, targeting.unitId))) {
+      const { cx, cy } = hexCenter(c.x, c.y, HEX);
+      parts.push(`<polygon class="hl-range" points="${hexCorners(cx, cy, HEX - 4)}"/>`);
+    }
+  }
   for (const k of targetTiles()) {
     const [x, y] = k.split(',').map(Number);
     const { cx, cy } = hexCenter(x, y, HEX);
@@ -432,12 +468,27 @@ function renderOverlay() {
       parts.push(`<circle cx="${end.cx}" cy="${end.cy}" r="${HEX * 0.45}" fill="${color}33" stroke="${color}" stroke-width="2.5" stroke-dasharray="5 4"/>`);
       parts.push(`<text x="${end.cx}" y="${end.cy + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${when}</text>`);
     }
+    const acts = ['attack', 'device'].includes(p.action);
+    const prep = p.skill === 'windup'; // 준비는 실행할 때 거리를 따지지 않음
+    const aim = acts ? planAim(state, u, p) : null;
+    // 지금 위치 기준의 목표 칸. 사거리를 벗어나 있으면 계획한 곳에 '취소 예정'으로 표시
+    const now = acts && !prep ? aimCell(state, u, p) : null;
+    const lost = acts && !prep && !now;
+    const followed = lost && aim === 'unit' ? unitById(state, p.targetId) : null;
+    const cell = now ?? followed ?? p.target;
+    if (aim === 'line') {
+      for (const n of planLine(state, u, p)) {
+        const c = hexCenter(n.x, n.y, HEX);
+        parts.push(`<polygon class="line-path" points="${hexCorners(c.cx, c.cy, HEX - 8)}" stroke="${p.action === 'attack' ? '#ffae2b' : DEVICE_COLOR}"/>`);
+      }
+    }
+    const lostText = lost ? ' · 사거리 밖' : '';
     if (p.action === 'attack') {
-      const t = hexCenter(p.target.x, p.target.y, HEX);
+      const t = hexCenter(cell.x, cell.y, HEX);
       parts.push(`<line x1="${from.cx}" y1="${from.cy}" x2="${t.cx}" y2="${t.cy}" stroke="#ffae2b" stroke-width="3" stroke-dasharray="7 5" opacity="0.9"/>`);
       parts.push(`<polygon points="${hexCorners(t.cx, t.cy, HEX - 6)}" fill="#ffae2b22" stroke="#ffae2b" stroke-width="3"/>`);
       const ch = p.bonus ? 0 : chargeOf(state, u);
-      parts.push(`<text x="${t.cx}" y="${t.cy - HEX * 0.45}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffd48a">${when}${ch ? ` ⚡${ch}` : ''}</text>`);
+      parts.push(`<text x="${t.cx}" y="${t.cy - HEX * 0.45}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffd48a">${when}${ch ? ` ⚡${ch}` : ''}${lostText}</text>`);
     }
     if (p.action === 'device' && isWatch(deviceOf(state, u))) {
       parts.push(...watchPlanParts(u, p));
@@ -448,12 +499,12 @@ function renderOverlay() {
       const dev = planDeviceOf(state, u, p);
       const col = p.skill === 'fire' ? WINDUP_COLOR : DEVICE_COLOR;
       const label = { fire: '⚡ 발사', push: '밀치기' }[p.skill] ?? dev.name;
-      const t = hexCenter(p.target.x, p.target.y, HEX);
-      if (p.target.x !== u.x || p.target.y !== u.y) {
+      const t = hexCenter(cell.x, cell.y, HEX);
+      if (cell.x !== u.x || cell.y !== u.y) {
         parts.push(`<line x1="${from.cx}" y1="${from.cy}" x2="${t.cx}" y2="${t.cy}" stroke="${col}" stroke-width="3" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.9"/>`);
       }
       parts.push(`<polygon points="${hexCorners(t.cx, t.cy, HEX - 6)}" fill="${col}22" stroke="${col}" stroke-width="3"/>`);
-      const to = dev.kind === 'push' && pushDest(state, u, p.target);
+      const to = dev.kind === 'push' && (cell.x !== u.x || cell.y !== u.y) && pushDest(state, u, cell);
       if (to) {
         const c = hexCenter(to.x, to.y, HEX);
         parts.push(`<line x1="${t.cx}" y1="${t.cy}" x2="${c.cx}" y2="${c.cy}" stroke="${DEVICE_COLOR}" stroke-width="5" stroke-linecap="round"/>`);
@@ -466,8 +517,8 @@ function renderOverlay() {
           parts.push(`<polygon points="${hexCorners(c.cx, c.cy, HEX - 8)}" fill="${col}14" stroke="${col}88" stroke-width="1.5" stroke-dasharray="3 3"/>`);
         }
       }
-      const self = p.target.x === u.x && p.target.y === u.y;
-      parts.push(`<text class="plan-label" x="${t.cx}" y="${t.cy + (self ? HEX * 1.05 : -HEX * 0.42)}" fill="${col}">${label} · ${when}</text>`);
+      const self = cell.x === u.x && cell.y === u.y;
+      parts.push(`<text class="plan-label" x="${t.cx}" y="${t.cy + (self ? HEX * 1.05 : -HEX * 0.42)}" fill="${col}">${label} · ${when}${lostText}</text>`);
     }
   }
   // 전투 중 켜져 있는 예측 (주시자의 시기가 지난 뒤에도 턴 끝까지 유지)
@@ -592,8 +643,9 @@ function renderPanels() {
     if (p.action === 'attack') {
       const ch = chargeOf(state, u);
       if (ch) plan += ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})`;
-      const v = unitAt(state, p.target.x, p.target.y);
-      plan += v && v.side !== u.side ? `<br>지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : '<br>지금은 빈 칸';
+      const at = aimCell(state, u, p);
+      const v = at && unitAt(state, at.x, at.y);
+      plan += !at ? '<br>지금은 대상이 사거리 밖' : attackAim(state, u) === 'line' && !(v && v.side !== u.side) ? '<br>지금은 그 방향에 적이 없음' : v && v.side !== u.side ? `<br>지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해` : '<br>지금은 빈 칸';
     }
   } else {
     plan = `행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`;
@@ -608,16 +660,16 @@ function renderPanels() {
     <div class="portrait" style="background:${sideColor(u.side)}">${s.symbol}</div>
     <div class="name">${s.name}</div>
     <div class="side"><b class="role">${s.role ?? ''}</b> · ${sideName(state, u.side)}</div>
-    <div class="desc">${s.description ?? ''}${s.weapon ? `<br><small>무기: ${s.weapon}</small>` : ''}</div>
+    <div class="desc">${s.description ?? ''}${s.weapon ? `<br><small>무기: ${s.weapon}</small>${aimTag(attackAim(state, u))}` : ''}</div>
     <div class="hpbar"><i style="width:${(100 * u.hp) / s.hp}%"></i></div>
     <div class="stats">
       <div>HP<b>${u.hp} / ${s.hp}</b></div><div>속도<b>${speedOf(state, u)}</b></div>
-      <div>사거리<b>${s.range[0]}~${s.range[1]}</b></div><div>피해<b>${s.damage}</b></div>
+      <div>사거리<b>${attackAim(state, u) === 'line' ? s.range[1] : `${s.range[0]}~${s.range[1]}`}</b></div><div>피해<b>${s.damage}</b></div>
       <div>방어<b>${s.defense ?? 0}</b></div><div>이동<b>${GAME_DATA.rules.moveRange}칸</b></div>
     </div>
-    ${heavyOf(state, u) ? `<div class="dev-line"><b>큰 기술 · ${heavyOf(state, u).name}</b>준비 1턴 뒤 발사. ${heavyOf(state, u).description}</div>` : s.device ? `<div class="dev-line"><b>장치 · ${s.device.name}${isWatch(s.device) ? ` (${WATCH_MODE_NAME[s.device.mode]})` : ''}</b>${deviceDesc(s.device)}
+    ${heavyOf(state, u) ? `<div class="dev-line"><b>큰 기술 · ${heavyOf(state, u).name}</b>${aimTag(skillAim(state, heavyOf(state, u)))}<br>준비 1턴 뒤 발사. ${heavyOf(state, u).description}</div>` : s.device ? `<div class="dev-line"><b>장치 · ${s.device.name}${isWatch(s.device) ? ` (${WATCH_MODE_NAME[s.device.mode]})` : ''}</b>${aimTag(skillAim(state, s.device))} ${deviceDesc(s.device)}
       <small>${u.cooldown > 0 ? `재충전 중 (${u.cooldown}턴)` : '사용 가능'}</small></div>` : ''}
-    ${pushOf(state, u) ? `<div class="dev-line"><b>밀치기 · ${pushOf(state, u).name}</b>${pushOf(state, u).description}</div>` : ''}
+    ${pushOf(state, u) ? `<div class="dev-line"><b>밀치기 · ${pushOf(state, u).name}</b>${aimTag(skillAim(state, pushOf(state, u)))} ${pushText(u)}</div>` : ''}
     ${u.windup ? `<div class="windup-line">⚡ 충전 중: ${u.side === human() ? '발사할 수 있어요. 이동이나 공격을 하면 풀려요.' : windupVisible(u) ? '이번 턴부터 발사할 수 있고, 목표 칸이 드러났어요.' : '이번 턴부터 발사할 수 있어요. 목표 칸은 알 수 없어요.'}</div>` : ''}
     ${isMarked(state, u) ? '<div class="mark-line">◉ 감시 표식: 이번 턴 행동을 확정하면 이 캐릭터의 행동이 공개됨</div>' : ''}
     <div class="plan-line">${plan}</div>`;
@@ -627,9 +679,10 @@ function renderPanels() {
   const extra = choosingBonus();
   const dev = deviceOf(state, u);
   const ready = deviceReady(state, u);
-  const maxCh = state.turnMode === 'windup' ? 0 : Math.min(GAME_DATA.rules.charge?.maxStage ?? 0, speedOf(state, u) - 1);
+  const maxCh = !canCharge(state, u) ? 0 : Math.min(GAME_DATA.rules.charge?.maxStage ?? 0, speedOf(state, u) - 1);
   const chargeTip = extra ? ' · 충전 없음' : maxCh > 0 ? ` · 시기를 낮출수록 충전 (최대 +${chargeBonus(state, maxCh)})` : '';
   const holding = zoneOf(state, u);
+  const noTarget = dev && skillAim(state, dev) === 'unit' && !deviceTiles(state, u, null).length;
   let devBtns = '';
   if (isSurveil(dev)) {
     devBtns = `<button class="act-btn watch${ep.action === 'device' ? ' cur' : ''}" data-act="device" ${ready ? '' : 'disabled'}>
@@ -640,15 +693,17 @@ function renderPanels() {
   } else if (heavyOf(state, u)) {
     const h = heavyOf(state, u);
     const cur = (sk) => (ep.action === 'device' && ep.skill === sk ? ' cur' : '');
-    if (u.windup) devBtns += `<button class="act-btn windup${cur('fire')}" data-act="device" data-skill="fire"><b>발사: ${h.name}</b><small>고정한 칸으로 발사. 시기는 행동 시기 패널에서 정함</small></button>`;
-    if (!extra) devBtns += `<button class="act-btn windup${cur('windup')}" data-act="device" data-skill="windup"><b>${u.windup ? '다시 준비' : '준비'}: ${h.name}</b><small>${u.windup ? '지금 충전을 버리고 새 칸에 조준 (1턴)' : `이번 턴은 충전, 다음 턴부터 발사. 목표 칸은 바꿀 수 없음. ${h.description}`}</small></button>`;
+    if (u.windup) devBtns += `<button class="act-btn windup${cur('fire')}" data-act="device" data-skill="fire" ${deviceReady(state, u, 'fire') ? '' : 'disabled'}><b>발사: ${h.name}${aimTag(skillAim(state, h))}</b><small>${deviceReady(state, u, 'fire') ? '고정한 칸으로 발사. 시기는 행동 시기 패널에서 정함' : '고정한 칸이 사거리 밖이라 발사할 수 없음'}</small></button>`;
+    if (!extra) devBtns += `<button class="act-btn windup${cur('windup')}" data-act="device" data-skill="windup"><b>${u.windup ? '다시 준비' : '준비'}: ${h.name}${u.windup ? '' : aimTag(skillAim(state, h))}</b><small>${u.windup ? '지금 충전을 버리고 새 칸에 조준 (1턴)' : `이번 턴은 충전, 다음 턴부터 발사. 목표 칸은 바꿀 수 없음. ${h.description}`}</small></button>`;
   } else if (dev) {
-    devBtns = `<button class="act-btn ${isWatch(dev) ? 'watch' : 'device'}${ep.action === 'device' && !ep.skill ? ' cur' : ''}" data-act="device" ${ready ? '' : 'disabled'}>
-      <b>${isWatch(dev) ? '예측' : '장치'}: ${dev.name}</b><small>${ready ? deviceDesc(dev) : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>`;
+    devBtns = `<button class="act-btn ${isWatch(dev) ? 'watch' : 'device'}${ep.action === 'device' && !ep.skill ? ' cur' : ''}" data-act="device" ${ready && !noTarget ? '' : 'disabled'}>
+      <b>${isWatch(dev) ? '예측' : '장치'}: ${dev.name}${aimTag(skillAim(state, dev))}</b><small>${ready && !noTarget ? deviceDesc(dev) : ready ? `사거리 안에 ${dev.kind === 'heal' ? '아군' : '적'}이 없음` : `재충전 중 · ${u.cooldown}턴 뒤 사용 가능`}</small></button>`;
   }
   const push = pushOf(state, u);
-  if (push) devBtns += `<button class="act-btn device${ep.action === 'device' && ep.skill === 'push' ? ' cur' : ''}" data-act="device" data-skill="push"><b>밀치기: ${push.name}</b><small>${push.description}</small></button>`;
-  const attackBtn = `<button class="act-btn attack${ep.action === 'attack' ? ' cur' : ''}" data-act="attack"><b>공격</b><small>사거리 ${s.range[0]}~${s.range[1]} 안의 칸 · 피해 ${s.damage}${chargeTip}</small></button>`;
+  if (push) devBtns += `<button class="act-btn device${ep.action === 'device' && ep.skill === 'push' ? ' cur' : ''}" data-act="device" data-skill="push"><b>밀치기: ${push.name}${aimTag(skillAim(state, push))}</b><small>${pushText(u)}</small></button>`;
+  const atkAim = attackAim(state, u);
+  const canReach = attackableTiles(state, u).length > 0;
+  const attackBtn = `<button class="act-btn attack${ep.action === 'attack' ? ' cur' : ''}" data-act="attack" ${canReach ? '' : 'disabled'}><b>공격${aimTag(atkAim)}</b><small>${canReach ? `${aimTip(atkAim)}${atkAim === 'line' ? `길이 ${s.range[1]}칸` : `사거리 ${s.range[0]}~${s.range[1]}`} · 피해 ${s.damage}${chargeTip}` : '사거리 안에 적이 없음'}</small></button>`;
   R.innerHTML = `
     <h3>${extra ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택'}</h3>
     ${u.windup ? '<p class="hold-note">이동이나 공격을 하면 그 시기에 충전이 풀려요.</p>' : ''}
@@ -662,6 +717,11 @@ function renderPanels() {
     else chooseAction(b.dataset.act, b.dataset.watch, b.dataset.skill);
   }));
 }
+
+/** 밀치기 설명. 세 유형에서는 충돌 규칙이 더해짐 */
+const pushText = (u) => (state.aimMode === 'typed'
+  ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 충돌해서 그 적의 예정 행동이 취소된다. 피해는 없다.'
+  : pushOf(state, u).description);
 
 /** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
 function deviceLabel(u, p) {
@@ -840,7 +900,7 @@ function dragKnob(e, u, knob) {
 
 function renderHud() {
   $('turn-num').textContent = state.turn;
-  $('mode-tag').textContent = TURN_MODES[state.turnMode]?.[0] ?? '';
+  $('mode-tag').textContent = `${TURN_MODES[state.turnMode]?.[0] ?? ''}${state.aimMode === 'typed' ? ' · 세 유형' : ''}`;
   const ph = $('phase');
   if (state.winner) ph.textContent = '전투 종료';
   else if (state.phase === 'execute') ph.innerHTML = `전투 진행 중 <span class="tick">· 시기 ${state.currentTick ?? '…'}</span>`;
@@ -854,10 +914,14 @@ function renderHud() {
     const name = stats(state, unitById(state, targeting.unitId)).name;
     const dev = deviceOf(state, unitById(state, targeting.unitId));
     let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+    const tu = unitById(state, targeting.unitId);
+    const aim = targeting.action === 'attack' ? attackAim(state, tu) : targeting.action === 'device' ? skillAim(state, skillOf(state, tu, targeting.skill)) : null;
+    if (aim === 'unit') what = dev?.kind === 'heal' && targeting.action === 'device' ? '수리할 아군' : targeting.action === 'attack' ? '공격할 적' : '장치를 쓸 적';
+    if (aim === 'line') what = targeting.action === 'attack' ? '공격할 방향' : '장치를 쓸 방향';
     if (targeting.skill === 'windup') what = '고정할 목표 칸';
-    if (targeting.skill === 'push') what = '밀어낼 적이 있는 칸';
+    if (targeting.skill === 'push') what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
     if (targeting.action === 'device' && isWatch(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
-    g.textContent = `${name}: ${what}을 선택 · 범위 밖 클릭/우클릭으로 취소`;
+    g.textContent = `${name}: ${what} 선택 · 범위 밖 클릭/우클릭으로 취소`;
   } else {
     g.textContent = '';
   }
@@ -874,7 +938,8 @@ function renderReselect() {
   $('reselect-list').innerHTML = !open ? '' : state.revealed.map((id) => {
     const e = unitById(state, id);
     const p = planOf(state, e);
-    const v = p.target && unitAt(state, p.target.x, p.target.y);
+    const c = p.target && (p.skill === 'windup' ? p.target : aimCell(state, e, p));
+    const v = c && unitAt(state, c.x, c.y);
     const what = p.action === 'device' ? deviceLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : ACTION_NAME[p.action]}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
     return `<li><b>${stats(state, e).name}</b> ${what}${v ? ` → ${stats(state, v).name}` : ''}</li>`;
   }).join('');
@@ -913,7 +978,7 @@ function openSettings() {
 }
 
 function readSettings() {
-  const o = { version: 2, turnMode: $('set-turn-mode').value, aiSpecials: $('set-ai-specials').checked };
+  const o = { version: 2, turnMode: $('set-turn-mode').value, aimMode: $('set-aim-mode').value, aiSpecials: $('set-ai-specials').checked };
   for (const id of Object.keys(GAME_DATA.characters)) {
     const v = (f) => Math.max(0, Number($(`set-${id}-${f}`).value) || 0);
     const r0 = Math.max(1, v('range0'));
@@ -932,18 +997,25 @@ function readSettings() {
 // ---------- 전투 구조 선택 (메뉴와 설정) ----------
 
 function renderTurnModes() {
-  const cur = GAME_DATA.rules.turnMode;
-  const opts = Object.entries(TURN_MODES).map(([m, [n]]) => `<option value="${m}"${m === cur ? ' selected' : ''}>${n}</option>`).join('');
-  for (const id of ['set-turn-mode', 'menu-turn-mode']) {
-    $(id).innerHTML = opts;
-    $(`${id}-hint`).textContent = TURN_MODES[cur][1];
+  for (const [name, modes, cur] of [['turn-mode', TURN_MODES, GAME_DATA.rules.turnMode], ['aim-mode', AIM_MODES, GAME_DATA.rules.aimMode]]) {
+    const opts = Object.entries(modes).map(([m, [n]]) => `<option value="${m}"${m === cur ? ' selected' : ''}>${n}</option>`).join('');
+    for (const id of [`set-${name}`, `menu-${name}`]) {
+      $(id).innerHTML = opts;
+      $(`${id}-hint`).textContent = modes[cur][1];
+    }
   }
 }
 $('set-turn-mode').addEventListener('change', (e) => { $('set-turn-mode-hint').textContent = TURN_MODES[e.target.value][1]; });
+$('set-aim-mode').addEventListener('change', (e) => { $('set-aim-mode-hint').textContent = AIM_MODES[e.target.value][1]; });
 // 메뉴에서 바꾸면 다음에 시작하는 게임부터 적용 (진행 중인 게임은 시작할 때의 구조를 유지)
 $('menu-turn-mode').addEventListener('change', (e) => {
   saveOverrides({ ...loadOverrides(), turnMode: e.target.value });
   GAME_DATA.rules.turnMode = e.target.value;
+  renderTurnModes();
+});
+$('menu-aim-mode').addEventListener('change', (e) => {
+  saveOverrides({ ...loadOverrides(), aimMode: e.target.value });
+  GAME_DATA.rules.aimMode = e.target.value;
   renderTurnModes();
 });
 
@@ -1093,7 +1165,7 @@ function boot(saved) {
   const urlMap = new URLSearchParams(location.search).get('map');
   const g = saved?.game;
   if (g?.units && g.phase === 'plan' && GAME_DATA.maps.some((m) => m.id === g.mapId)) {
-    state = { turnMode: 'classic', zones: [], detected: false, reselect: null, bonus: null, revealed: [], ...g, data: GAME_DATA };
+    state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, revealed: [], ...g, data: GAME_DATA };
     window.game = state;
     $('menu').hidden = true;
     focusId = null;

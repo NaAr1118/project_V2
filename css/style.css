@@ -272,3 +272,12 @@ button.ghost { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 행동의 지정 유형 */
+#board .hl-range { fill: rgba(255, 255, 255, 0.06); stroke: #ffffff55; stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
+#board .line-path { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
+.aim-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: 1px; color: #10141b; background: #cdd5e1; }
+.dev-line .aim-tag { margin-left: 0; }
+.aim-tag.area { background: #ffb35c; }
+.aim-tag.unit { background: #ff9ec4; }
+.aim-tag.line { background: #8fd0ff; }

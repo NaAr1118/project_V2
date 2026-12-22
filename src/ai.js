@@ -8,7 +8,7 @@
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import {
-  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, inAttackRange,
+  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, attackReaches, canCharge,
   deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf,
 } from './game.js';
 import { hexDistance } from './hex.js';
@@ -27,10 +27,10 @@ export function planSide(state, side) {
     const slowTurn = (state.turn + u.id) % 2 === 1;
     if (specials && planAiDevice(state, u, foes)) continue;
     if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) continue;
-    const inRange = foes.filter((f) => inAttackRange(state, u, f.x, f.y)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
-    if (inRange.length) {
-      planAttack(state, u, inRange[0].x, inRange[0].y);
-      if (specials && slowTurn && !marked && state.turnMode !== 'windup') setTiming(state, u, speedOf(state, u) - AI_CHARGE);
+    const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
+    if (reach.length) {
+      planAttack(state, u, reach[0].x, reach[0].y);
+      if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
       continue;
     }
     const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
@@ -42,7 +42,7 @@ export function planSide(state, side) {
       const [x, y] = k.split(',').map(Number);
       const d = hexDistance({ x, y }, target);
       const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
-      const score = Math.abs(d - maxR) + (watched ? 10 : 0);
+      const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0);
       if (!best || score < best.score) best = { score, x, y, k };
     }
     if (best) {
@@ -78,7 +78,7 @@ function planAiDevice(state, u, foes) {
     const caught = (t) => foes.filter((f) => hexDistance(t, f) <= 1).length;
     if (u.windup) return caught(u.windup) > 0 && planDevice(state, u, u.windup.x, u.windup.y);
     const best = tiles.filter((t) => foes.some((f) => f.x === t.x && f.y === t.y)).sort((a, b) => caught(b) - caught(a))[0];
-    return !!best && caught(best) >= (heavyOf(state, u) && !foes.some((f) => inAttackRange(state, u, f.x, f.y)) ? 1 : 2) && planDevice(state, u, best.x, best.y);
+    return !!best && caught(best) >= (heavyOf(state, u) && !foes.some((f) => attackReaches(state, u, f)) ? 1 : 2) && planDevice(state, u, best.x, best.y);
   }
   return false;
 }

@@ -18,6 +18,9 @@ export function hexNeighbors(x, y) {
   return (y & 1 ? ODD_ROW : EVEN_ROW).map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
 }
 
+/** 방향 dir(0~5, 어느 행에서나 같은 방향)으로 한 칸 옆 */
+export const hexStep = (from, dir) => hexNeighbors(from.x, from.y)[dir];
+
 /** a 에서 인접한 칸 b 로 가는 방향으로 b 다음 칸 */
 export function hexBeyond(a, b) {
   const p = toCube(a.x, a.y);
