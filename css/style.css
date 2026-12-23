@@ -281,3 +281,5 @@ button.ghost { background: transparent; }
 .aim-tag.area { background: #ffb35c; }
 .aim-tag.unit { background: #ff9ec4; }
 .aim-tag.line { background: #8fd0ff; }
+#board .u .stun rect { fill: #f2e14e; stroke: #000; stroke-width: 1.5; }
+#board .u .stun text { font-size: 11px; font-weight: 800; fill: #000; }

@@ -520,7 +520,8 @@ export function pushDest(state, from, target) {
 /**
  * 같은 시기의 밀치기: 이동이 끝난 뒤, 공격·장치보다 먼저 처리 (같은 시기의 공격은 밀려난 위치를 맞힘).
  * 밀려난 적의 공격·장치는 새 위치에서 유형별 규칙을 따르고(settleAims), 이동은 도착 칸에 닿지 않게 되면 실패한다.
- * 밀려날 칸에 다른 캐릭터·장막이 있으면 충돌: 밀리지 않고, 아직 행동 전이면 예정 행동이 취소된다 (맵 끝은 밀리지 않기만 함).
+ * 밀려날 칸에 다른 캐릭터·장막이 있으면 충돌: 위치는 그대로이고 밀려나던 쪽이 기절한다.
+ * 기절(unit.stunned)은 이번 턴 끝까지이고, 아직 행동 전이면 예정 행동이 취소된다 (맵 끝은 밀리지 않기만 함).
  */
 function resolvePushes(state, pushers, timing, extraHits) {
   const jobs = [];
@@ -548,8 +549,9 @@ function resolvePushes(state, pushers, timing, extraHits) {
         const p = planOf(state, j.v);
         const stopped = p.action !== 'none' && p.timing < timing;
         if (stopped) p.action = 'none';
-        addLog(state, `    ${unitLabel(state, j.v)}: 충돌! ${stopped ? '예정 행동 취소' : '취소할 행동이 없음'}`);
-        state.events.push({ type: 'status', unitId: j.v.id, text: stopped ? '충돌! 취소' : '충돌!' });
+        j.v.stunned = true;
+        addLog(state, `    ${unitLabel(state, j.v)}: 뒤와 충돌해 기절 ${stopped ? '(예정 행동 취소)' : '(이미 행동했거나 같은 시기라 취소할 행동 없음)'}`);
+        state.events.push({ type: 'status', unitId: j.v.id, text: stopped ? '기절! 행동 취소' : '기절!' });
         continue;
       }
       addLog(state, `    ${unitLabel(state, j.v)}: 뒤가 막혀 밀리지 않음`);
@@ -901,6 +903,7 @@ function resolveBonus(state) {
   for (const u of actors) {
     if (u.hp <= 0) continue;
     const p = main[u.id];
+    if (u.stunned) p.action = 'none'; // 추가 행동 중에 기절
     const usedDevice = p.action === 'device' && !p.skill && u.cooldown > 1;
     if (usedDevice || !canStillAct(state, u, u)) {
       p.action = 'none';
@@ -955,6 +958,7 @@ function endRound(state) {
   for (const u of state.units) {
     if (u.cooldown > 0) u.cooldown -= 1;
     u.exposed = false;
+    u.stunned = false;
     // 충전 준비는 턴이 끝날 때 완료 (교란탄에 취소됐으면 plan.action 이 none)
     const p = planOf(state, u);
     if (u.hp > 0 && p?.action === 'device' && p.skill === 'windup') {

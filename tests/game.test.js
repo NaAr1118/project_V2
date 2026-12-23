@@ -911,7 +911,11 @@ test('밀치기 충돌: 뒤에 오브젝트가 있으면 밀리지 않고 예정
   const wall = put('guard', 7, 4);
   planDevice(g, p, 6, 4, { skill: 'push' });
   planAttack(g, e, 5, 4);
-  runAll(g);
+  startBattle(g);
+  runNextTick(g);
+  assert.ok(e.stunned && !wall.stunned, '밀려나던 쪽만 기절');
+  while (g.phase === 'execute') runNextTick(g);
+  assert.ok(!e.stunned, '턴이 끝나면 풀림');
   assert.deepEqual([e.x, wall.x], [6, 7]);
   assert.equal(p.hp, stats(g, p).hp, '골렘의 공격이 취소됨');
   wall.x = 0; wall.y = 7; v.x = 0; v.y = 6;

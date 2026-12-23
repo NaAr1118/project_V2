@@ -332,6 +332,8 @@ function buildBoard() {
       <text x="${r * 0.8}" y="${-r * 0.8}" style="font-size:11px;fill:#000">✓</text></g>
       <g class="charging" style="display:none"><circle cx="${r * 0.8}" cy="${r * 0.55}" r="9"/>
       <text x="${r * 0.8}" y="${r * 0.55}">⚡</text></g>
+      <g class="stun" style="display:none"><rect x="-19" y="${-r - 15}" width="38" height="17" rx="8.5"/>
+      <text y="${-r - 6}">기절</text></g>
       <g class="mark" style="display:none"><circle cx="${-r * 0.8}" cy="${-r * 0.8}" r="9"/>
       <text x="${-r * 0.8}" y="${-r * 0.8}">◉</text></g>`;
     units.appendChild(g);
@@ -397,6 +399,7 @@ function renderUnits() {
     g.querySelector('.acting').style.display = state.currentTick != null && p?.timing === state.currentTick && u.hp > 0 ? '' : 'none';
     g.querySelector('.ready').style.display = planning() && u.side === human() && isReady(u) ? '' : 'none';
     g.querySelector('.mark').style.display = u.hp > 0 && (isMarked(state, u) || state.revealed.includes(u.id)) ? '' : 'none';
+    g.querySelector('.stun').style.display = u.hp > 0 && u.stunned ? '' : 'none';
     g.querySelector('.charging').style.display = u.hp > 0 && (u.windup || (p?.skill === 'windup' && p.action === 'device' && planVisible(u))) ? '' : 'none';
     g.classList.toggle('can-bonus', planning() && !!state.bonus?.plans[u.id]);
     g.classList.toggle('detected', state.phase === 'plan' && state.revealed.includes(u.id));
@@ -720,7 +723,7 @@ function renderPanels() {
 
 /** 밀치기 설명. 세 유형에서는 충돌 규칙이 더해짐 */
 const pushText = (u) => (state.aimMode === 'typed'
-  ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 충돌해서 그 적의 예정 행동이 취소된다. 피해는 없다.'
+  ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 밀리지 않고 충돌해 기절하고, 그 적의 예정 행동이 취소된다. 피해는 없다.'
   : pushOf(state, u).description);
 
 /** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
