@@ -970,3 +970,158 @@ test('세 유형에서도 모든 전투 구조의 AI 대전이 무승부 제한 
     }
   }
 });
+
+// ---------- 충전 행동 (turnMode 'stage') 과 감시 대응 (mode 'respond') ----------
+
+import { planCharge, chargeBlocked } from '../src/game.js';
+
+const stageGame = () => typedGame('stage', 'respond');
+const watchZone = (g, x, y, radius = 1) => g.zones.push({
+  watcherId: byChar(g, 'watcher').id, side: 'player', effect: 'respond', aura: 'noCharge', timing: 1, x, y, radius, marked: [],
+});
+const runToResponse = (g) => { startBattle(g); while (g.phase === 'execute' && !g.response) runNextTick(g); };
+
+test('충전 행동: 턴마다 1단계씩 최대까지 쌓이고, 이동해도 남고, 공격하면 강해지며 모두 사라짐', () => {
+  const { g, put } = stageGame();
+  const s = put('sweeper', 3, 4);
+  const e = put('golem', 5, 4);
+  const base = computeDamage(g, s, e);
+  for (const n of [1, 2]) { assert.ok(planCharge(g, s)); runAll(g); assert.equal(s.stage, n); }
+  assert.equal(planCharge(g, s), false, '최대 단계');
+  assert.ok(planMove(g, s, 4, 4));
+  runAll(g);
+  assert.equal(s.stage, 2);
+  assert.equal(computeDamage(g, s, e), base + 10);
+  assert.ok(planAttack(g, s, 5, 4));
+  setTiming(g, s, 1);
+  runAll(g);
+  assert.equal(e.hp, stats(g, e).hp - base - 10, '시기를 늦춘 보너스는 없음');
+  assert.equal(s.stage, 0);
+});
+
+test('충전 행동: 장치·밀치기·감시도 강화되고, 실행 전에 취소되면 충전이 남음', () => {
+  const { g, put } = stageGame();
+  const p = put('disruptor', 5, 4);
+  const e = put('golem', 6, 4);
+  p.stage = 1;
+  assert.ok(planDevice(g, p, 6, 4, { skill: 'push' }));
+  runAll(g);
+  assert.equal(e.hp, 15);
+  assert.equal(p.stage, 0);
+  const w = byChar(g, 'watcher');
+  w.stage = 1;
+  assert.ok(planDevice(g, w, w.x, w.y));
+  runAll(g);
+  assert.equal(g.zones[0].radius, 2);
+  assert.equal(w.stage, 0);
+  const m = put('mender', 6, 5);
+  const h = put('hound', 6, 6);
+  m.stage = 1;
+  assert.ok(planAttack(g, m, 6, 6));
+  assert.ok(planMove(g, h, 6, 7));
+  runAll(g);
+  assert.equal(m.stage, 1);
+});
+
+test('감시 고유 효과: 구역 안의 적은 충전할 수 없고, 쌓아 둔 단계는 남음. 충전하는 주시자의 감시는 유지', () => {
+  const { g, put } = stageGame();
+  const e = put('golem', 6, 4);
+  e.stage = 1;
+  watchZone(g, 6, 4);
+  assert.ok(chargeBlocked(g, e));
+  assert.ok(planCharge(g, e));
+  assert.ok(planCharge(g, byChar(g, 'watcher')));
+  runAll(g);
+  assert.equal(e.stage, 1);
+  assert.equal(byChar(g, 'watcher').stage, 1);
+  assert.equal(g.zones.length, 1);
+});
+
+test('감시 대응: 노려진 아군이 행동을 바꾸면 즉시 수행하고 원래 행동은 하지 않음', () => {
+  const { g, put } = stageGame();
+  const e = put('hound', 6, 4); // 시기 6, 대상 지정, 사거리 1
+  const m = put('mender', 5, 4);
+  watchZone(g, 6, 4);
+  assert.ok(planAttack(g, e, 5, 4));
+  assert.ok(planAttack(g, m, 6, 4));
+  runToResponse(g);
+  assert.deepEqual(g.response.threats, [{ enemyId: e.id, allyIds: [m.id] }]);
+  assert.equal(m.hp, 14, '적의 행동 전에 멈춤');
+  assert.ok(planMove(g, m, 4, 4));
+  assert.equal(setTiming(g, m, 1), false);
+  runNextTick(g);
+  assert.deepEqual([m.x, m.y], [4, 4]);
+  finish(g);
+  assert.equal(m.hp, 14, '사거리를 벗어나 적의 공격 취소');
+  assert.equal(e.hp, stats(g, e).hp, '원래 공격은 하지 않음');
+});
+
+test('감시 대응: 고르지 않으면 원래 행동을 그대로 하고, 다시 노려지면 다시 물음', () => {
+  const { g, put } = stageGame();
+  const e = put('hound', 6, 4);
+  const e2 = put('guard', 5, 3);
+  const m = put('mender', 5, 4);
+  setTiming(g, m, 1);
+  watchZone(g, 6, 4, 2);
+  assert.ok(planAttack(g, e, 5, 4));
+  assert.ok(planAttack(g, e2, 5, 4));
+  assert.ok(planAttack(g, m, 6, 4));
+  runToResponse(g);
+  runNextTick(g);
+  assert.ok(m.hp < 14 && !g.response);
+  while (!g.response) runNextTick(g);
+  assert.deepEqual(g.response.threats.map((t) => t.enemyId), [e2.id]);
+  finish(g);
+  assert.ok(e.hp < stats(g, e).hp);
+});
+
+test('감시 대응: 이미 행동한 아군, 대기 중인 아군, 구역 밖의 적에게는 열리지 않음', () => {
+  for (const [acted, zone] of [['done', [6, 4]], ['wait', [6, 4]], ['pending', [0, 0]]]) {
+    const { g, put } = stageGame();
+    const e = put('guard', 6, 4); // 시기 3
+    const p = put('disruptor', 5, 4);
+    watchZone(g, ...zone);
+    assert.ok(planAttack(g, e, 5, 4));
+    if (acted !== 'wait') assert.ok(planAttack(g, p, 6, 4));
+    if (acted === 'pending') setTiming(g, p, 1);
+    startBattle(g);
+    while (g.phase === 'execute') { runNextTick(g); assert.equal(g.response, null, acted); }
+    assert.ok(p.hp < 8);
+  }
+});
+
+test('감시 대응: 교란탄·충돌 밀치기로 감지한 행동을 늦추거나 취소할 수 있음', () => {
+  for (const [skill, action] of [[undefined, 'delay'], ['push', 'stun']]) {
+    const { g, put } = stageGame();
+    const e = put('hound', 6, 4);
+    const p = put('disruptor', 5, 4);
+    put('guard', 7, 4);
+    setTiming(g, p, 1);
+    watchZone(g, 6, 4);
+    assert.ok(planAttack(g, e, 5, 4));
+    assert.ok(planCharge(g, p));
+    runToResponse(g);
+    assert.ok(planDevice(g, p, 6, 4, { skill }));
+    runNextTick(g);
+    runNextTick(g);
+    assert.equal(p.hp, 8, action);
+    finish(g);
+    assert.equal(p.hp, action === 'delay' ? 5 : 8, '늦춰진 공격은 나중에 나감');
+    assert.equal(p.stage, 0, '원래의 충전은 하지 않음');
+  }
+});
+
+test('충전 행동 구조에서도 AI 대전이 무승부 제한 전에 끝나고 적이 충전을 씀', () => {
+  let charged = 0;
+  for (const m of GAME_DATA.maps) {
+    const g = createGame({ ...GAME_DATA, rules: { ...GAME_DATA.rules, turnMode: 'stage', aimMode: 'typed' } }, m.id);
+    while (!g.winner) {
+      planSide(g, 'player');
+      planSide(g, 'enemy');
+      charged += Object.values(g.plans).filter((p) => p.action === 'charge').length;
+      runAll(g);
+    }
+    assert.ok(g.turn <= GAME_DATA.rules.maxTurns, m.id);
+  }
+  assert.ok(charged > 0);
+});
