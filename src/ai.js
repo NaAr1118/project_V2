@@ -5,11 +5,12 @@
 // - 행동 시기는 충전할 때를 빼면 자기 속도 (가장 빠르게)
 // - 턴 충전 구조: 큰 기술은 적이 겹쳐 있거나 공격할 적이 없을 때 준비하고, 목표 칸 주변에 적이 있으면 발사
 //   상대가 충전을 끝냈으면 두 턴에 한 번은 옆으로 피하고(목표 칸은 모름), 공격은 충전 중인 적을 우선
+// - 충전 행동 구조: 공격할 적이 없으면 두 턴에 한 번은 다가가는 대신 충전 (감시 구역 안에서는 하지 않음)
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import {
   aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, attackReaches, canCharge,
-  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf,
+  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf, canChargeUp, chargeBlocked, planCharge,
 } from './game.js';
 import { hexDistance } from './hex.js';
 
@@ -33,6 +34,7 @@ export function planSide(state, side) {
       if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
       continue;
     }
+    if (specials && slowTurn && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) continue;
     const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
     if (!target) continue;
     const [, maxR] = stats(state, u).range;

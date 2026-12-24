@@ -283,3 +283,11 @@ button.ghost { background: transparent; }
 .aim-tag.line { background: #8fd0ff; }
 #board .u .stun rect { fill: #f2e14e; stroke: #000; stroke-width: 1.5; }
 #board .u .stun text { font-size: 11px; font-weight: 800; fill: #000; }
+
+/* 충전 행동 */
+#board .u .charging.staged circle { r: 12px; }
+#board .u .charging.staged text { font-weight: 800; }
+.act-btn .boost { display: block; margin-top: 4px; color: #c98f5c; }
+.act-btn .boost.on { color: #ffb67a; font-weight: 700; }
+.act-btn:disabled .boost { color: #c98f5c; }
+.stats em { font-style: normal; color: #ffb67a; }
