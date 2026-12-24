@@ -1,20 +1,32 @@
 // 간단한 AI: 계획 단계에서 한 진영의 행동을 정한다.
-// - 사거리 안에 적이 있으면 그 칸을 공격 (체력이 낮은 적 우선)
+// - 장치(rules.aiSpecials): 크게 다친 아군이 있으면 수리, 두 명 이상 맞힐 수 있으면 범위 공격
+// - 사거리 안에 적이 있으면 그 칸을 공격 (체력이 낮은 적 우선). aiSpecials 면 두 턴에 한 번은 충전
 // - 없으면 가장 가까운 적 쪽으로 이동
-// - 행동 시기는 기본적으로 자기 속도 (가장 빠르게)
+// - 행동 시기는 충전할 때를 빼면 자기 속도 (가장 빠르게)
+// - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
-import { aliveUnits, planAttack, planMove, reachableTiles, setTiming, stats, inAttackRange } from './game.js';
+import {
+  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, inAttackRange,
+  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone,
+} from './game.js';
 import { hexDistance } from './hex.js';
+
+const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
 
 export function planSide(state, side) {
   const mine = aliveUnits(state).filter((u) => u.side === side);
   const foes = aliveUnits(state).filter((u) => u.side !== side);
+  const specials = !!state.data.rules.aiSpecials;
   const taken = new Set();
   for (const u of mine) {
-    setTiming(state, u, stats(state, u).speed);
+    setTiming(state, u, speedOf(state, u));
+    const marked = isMarked(state, u);
+    const slowTurn = (state.turn + u.id) % 2 === 1;
+    if (specials && planAiDevice(state, u, foes)) continue;
     const inRange = foes.filter((f) => inAttackRange(state, u, f.x, f.y)).sort((a, b) => a.hp - b.hp);
     if (inRange.length) {
       planAttack(state, u, inRange[0].x, inRange[0].y);
+      if (specials && slowTurn && !marked) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
       continue;
     }
     const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
@@ -25,7 +37,8 @@ export function planSide(state, side) {
       if (taken.has(k)) continue;
       const [x, y] = k.split(',').map(Number);
       const d = hexDistance({ x, y }, target);
-      const score = Math.abs(d - maxR);
+      const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
+      const score = Math.abs(d - maxR) + (watched ? 10 : 0);
       if (!best || score < best.score) best = { score, x, y, k };
     }
     if (best) {
@@ -33,4 +46,22 @@ export function planSide(state, side) {
       planMove(state, u, best.x, best.y);
     }
   }
+}
+
+/** 수리·범위 공격 장치를 쓸 만하면 계획하고 true */
+function planAiDevice(state, u, foes) {
+  const dev = deviceOf(state, u);
+  if (!deviceReady(state, u)) return false;
+  const tiles = deviceTiles(state, u);
+  if (dev.kind === 'heal') {
+    const lost = (t) => { const a = unitAt(state, t.x, t.y); return stats(state, a).hp - a.hp; };
+    const best = tiles.sort((a, b) => lost(b) - lost(a))[0];
+    return !!best && lost(best) >= dev.power && planDevice(state, u, best.x, best.y);
+  }
+  if (dev.kind === 'blast') {
+    const caught = (t) => foes.filter((f) => hexDistance(t, f) <= 1).length;
+    const best = tiles.filter((t) => foes.some((f) => f.x === t.x && f.y === t.y)).sort((a, b) => caught(b) - caught(a))[0];
+    return !!best && caught(best) >= 2 && planDevice(state, u, best.x, best.y);
+  }
+  return false;
 }

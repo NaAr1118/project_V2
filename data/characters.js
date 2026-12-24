@@ -20,10 +20,13 @@
 //   splash   : (blast) 주변 칸에 주는 피해 비율
 //   duration : (barrier) 장막이 남아 있는 추가 턴 수
 //   cooldown : 사용 후 쉬어야 하는 턴 수 (0 = 매 턴 사용 가능)
-//   mode     : (watch) zone(구역형: 지정 구역에서 지정 행동을 한 적)
+//   mode     : (watch) basic(감시 구역: 구역 안의 적은 충전 보너스와 장치 부가 효과가 빠짐)
+//                      detect(감시 구역: 턴 끝에 구역 안의 적에게 표식 → 다음 턴 행동 확정 뒤 그 적의 행동 공개 + 재선택)
+//                      detectMove·detectAct(공개까지 같고, 노려진 아군만 전투 전 추가 이동 / 추가 행동)
+//                      zone(구역형: 지정 구역에서 지정 행동을 한 적)
 //                      timing(시기형: 주시자와 같은 시기에 행동한 적 — 주시자의 행동 시기가 곧 예측 시기)
 //                      target(표적형: 지정한 아군을 노린 적)
-//   radius   : (watch zone) 구역 반지름 (1 = 목표 칸과 주변 6칸)
+//   radius   : (watch basic·detect·zone) 구역 반지름 (1 = 목표 칸과 주변 6칸)
 //   penalty  : (watch) 행동별 대가를 바꿀 때만. 기본값은 data/rules.js 의 watch.penalties
 
 export const CHARACTERS = {
@@ -68,8 +71,8 @@ export const CHARACTERS = {
     hp: 8, speed: 5, range: [2, 4], damage: 4, defense: 0,
     weapon: '망원 조준경이 달린 전기 투사기',
     device: {
-      name: '예측 렌즈', kind: 'watch', mode: 'zone', range: [0, 4], radius: 1, cooldown: 0,
-      description: '구역(목표 칸과 주변 6칸)과 행동 하나를 지목한다. 주시자의 시기부터 이번 턴이 끝날 때까지 그 구역에서 그 행동을 한 적은 대가를 치른다 (진입 → 이동 정지, 공격 → 반격, 장치 → 노출).',
+      name: '관측 렌즈', kind: 'watch', mode: 'basic', range: [0, 4], radius: 1, cooldown: 0,
+      description: '감시 구역(목표 칸과 주변 6칸)을 정한다. 주시자가 다른 행동을 할 때까지 턴이 지나도 유지된다.',
     },
     description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 적의 다음 수를 미리 읽고 덫을 놓는다.',
   },
@@ -80,12 +83,20 @@ export const CHARACTERS = {
     name: '태엽 경비병', role: '경비', symbol: '경',
     hp: 10, speed: 3, range: [1, 1], damage: 4, defense: 1,
     weapon: '톱니 창',
+    device: {
+      name: '태엽 감기', kind: 'heal', range: [0, 1], power: 4, cooldown: 2,
+      description: '자신 또는 인접한 아군의 체력을 4 수리한다.',
+    },
     description: '시계탑이 찍어 내는 기본 자동인형.',
   },
   golem: {
     name: '증기 골렘', role: '중장', symbol: '골',
     hp: 16, speed: 2, range: [1, 1], damage: 6, defense: 2,
     weapon: '피스톤 주먹',
+    device: {
+      name: '증기 분출', kind: 'blast', range: [1, 1], power: 6, splash: 0.5, cooldown: 1,
+      description: '목표 칸에 피해, 주변 6칸의 적에게 절반 피해.',
+    },
     description: '느리지만 무겁고 단단한 증기 기관 덩어리.',
   },
   sniper: {
