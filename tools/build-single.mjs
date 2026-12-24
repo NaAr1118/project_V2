@@ -1,4 +1,4 @@
-// index.html + css + 모든 JS 모듈을 하나의 HTML 파일(dist/game.html)로 합칩니다.
+// index.html + 모든 JS 모듈을 하나의 HTML 파일(dist/game.html)로 합칩니다.
 // 서버 없이 파일을 더블클릭해서 열거나, 한 파일로 공유할 때 사용합니다.
 // 사용법: node tools/build-single.mjs
 //
@@ -28,8 +28,6 @@ function visit(file) {
 visit(resolve(root, 'src/main.js'));
 
 let html = readFileSync(resolve(root, 'index.html'), 'utf8');
-const css = readFileSync(resolve(root, 'css/style.css'), 'utf8');
-html = html.replace(/<link rel="stylesheet" href="css\/style.css"[^>]*>/, () => `<style>\n${css}</style>`);
 html = html.replace(
   /<script type="module" src="src\/main.js"><\/script>/,
   () => `<script type="module">\n${order.join('\n')}\n</script>`,

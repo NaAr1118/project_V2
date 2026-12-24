@@ -1,0 +1,136 @@
+// 화면 시험: 가짜 캔버스에 모든 화면을 그려 보고, 여러 화면 크기에서 버튼이 화면 안에 있고 누를 만한 크기인지 확인
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ui } from '../src/ui.js';
+import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand } from '../src/app.js';
+import { resetBoard, updateView, drawBoard, tilePoint, tileAt } from '../src/board.js';
+import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings } from '../src/screens.js';
+
+const gradient = { addColorStop() {} };
+const fakeCtx = () => new Proxy({ font: '14px x', globalAlpha: 1 }, {
+  get(t, k) {
+    if (k in t) return t[k];
+    if (k === 'measureText') return (s) => ({ width: [...s].length * parseFloat(t.font.match(/([\d.]+)px/)[1]) * 0.9 });
+    if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => gradient;
+    return () => {};
+  },
+  set(t, k, v) { t[k] = v; return true; },
+});
+globalThis.document ??= { createElement: () => ({ getContext: fakeCtx }) };
+
+// [너비, 높이, 노치 위·오른쪽·아래·왼쪽]
+const SCREENS = {
+  '작은 휴대폰 세로': [320, 568, 0, 0, 0, 0], '아이폰 SE 가로': [667, 375, 0, 0, 0, 0],
+  '아이폰 세로': [390, 844, 47, 0, 34, 0], '아이폰 가로': [844, 390, 0, 47, 21, 47],
+  '태블릿 세로': [768, 1024, 20, 0, 20, 0], '태블릿 가로': [1024, 768, 20, 0, 20, 0],
+  '노트북': [1440, 900, 0, 0, 0, 0], '큰 모니터': [2560, 1440, 0, 0, 0, 0],
+};
+
+function draw([w, h, t, r, b, l]) {
+  const { mode, s } = pickLayout(w, h);
+  Object.assign(ui, { ctx: fakeCtx(), W: w / s, H: h / s, s, dpr: 1, safe: { t: t / s, r: r / s, b: b / s, l: l / s }, reduced: true, hits: [], clip: null, locked: false, now: performance.now() });
+  app.reduced = true;
+  if (app.menu) drawMenu(mode);
+  else {
+    const { rect, focus } = boardFrame(mode);
+    updateView(rect, focus, mode === 'tall', true, 16);
+    drawBoard(null);
+    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawResult]) f(mode);
+  }
+  drawSettings(mode);
+  return { mode, rect: app.menu ? null : boardFrame(mode).rect };
+}
+const begin = (map = 'field') => { app.onNewGame = resetBoard; startGame(map); app.logOpen = false; };
+
+/** 스크롤 영역 밖의 버튼이 모두 안전 영역 안에 있고 손가락으로 누를 크기인지 */
+function checkButtons([w, h, t, r, b, l], where) {
+  const { s } = ui;
+  const scrolls = [...ui.scrolls.values()].filter((x) => x.seen === ui.now);
+  let count = 0;
+  for (const k of ui.hits) {
+    if (k.cursor !== 'pointer') continue;
+    count++;
+    const inScroll = scrolls.some((x) => k.x0 >= x.x0 - 3 && k.x1 <= x.x1 + 3 && k.y0 >= x.y0 - 1 && k.y1 <= x.y1 + 1);
+    const at = `${where} ${k.id}`;
+    assert.ok(k.x0 * s >= l - 1 && k.x1 * s <= w - r + 1, `${at}: 가로로 벗어남`);
+    assert.ok(k.y0 * s >= t - 1 && k.y1 * s <= h - b + 1, `${at}: 세로로 벗어남`);
+    if (!inScroll) assert.ok((k.y1 - k.y0) * s >= 28 && (k.x1 - k.x0) * s >= 34, `${at}: 너무 작음`);
+  }
+  assert.ok(count > 0, `${where}: 버튼 없음`);
+}
+
+test('화면 요소는 HTML 이 아니라 캔버스 하나에 그린다', () => {
+  const body = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body>([\s\S]*)<\/body>/)[1];
+  assert.deepEqual([...body.matchAll(/<([a-z]+)/g)].map((m) => m[1]), ['canvas', 'script']);
+});
+
+for (const [name, size] of Object.entries(SCREENS)) {
+  test(`${name}: 모든 화면의 버튼이 안전 영역 안에 있다`, () => {
+    openMenu();
+    draw(size);
+    checkButtons(size, '메뉴');
+    openSettings();
+    draw(size);
+    checkButtons(size, '설정');
+    begin();
+    draw(size);
+    checkButtons(size, '전장');
+    const [mine, foe] = ['player', 'enemy'].map((side) => app.state.units.find((u) => u.side === side));
+    for (const u of [mine, foe]) {
+      focusUnit(u);
+      draw(size);
+      checkButtons(size, u === mine ? '행동 패널' : '적 정보');
+    }
+    focusUnit(mine);
+    chooseAction('move');
+    draw(size);
+    assert.ok(ui.hits.some((h) => h.id === 'cancel'), '범위를 고르는 중에는 취소 버튼이 보임');
+    checkButtons(size, '범위 선택');
+    cancelCommand();
+    app.logOpen = true;
+    draw(size);
+    checkButtons(size, '기록');
+    app.logOpen = false;
+    setTimeline(true);
+    draw(size);
+    assert.ok(ui.hits.some((h) => h.id === 'tl-start'));
+    checkButtons(size, '행동 시기');
+  });
+
+  test(`${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
+    for (const map of ['field', 'skirmish']) {
+      begin(map);
+      const { rect } = draw(size);
+      const { width, height } = app.state;
+      for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
+        const p = tilePoint(x, y);
+        assert.ok(p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h, `${x},${y}`);
+        const hit = tileAt(p);
+        assert.deepEqual([hit.x, hit.y], [x, y]);
+      }
+    }
+  });
+}
+
+test('세로 화면에서는 아군이 아래, 적이 위', () => {
+  begin();
+  draw(SCREENS['아이폰 세로']);
+  const at = (side) => { const u = app.state.units.find((v) => v.side === side); return tilePoint(u.x, u.y); };
+  assert.ok(at('player').y > at('enemy').y);
+});
+
+test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, 범위 밖을 누르면 취소된다', () => {
+  begin();
+  const u = app.state.units[0];
+  tapTile({ x: u.x, y: u.y });
+  assert.equal(app.focusId, u.id);
+  chooseAction('move');
+  tapTile({ x: u.x + 1, y: u.y });
+  assert.equal(app.state.plans[u.id].action, 'move');
+  tapTile({ x: u.x, y: u.y });
+  chooseAction('move');
+  tapTile({ x: 11, y: 7 });
+  assert.equal(app.targeting, null);
+  assert.equal(app.state.plans[u.id].action, 'none');
+});
