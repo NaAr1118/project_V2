@@ -11,6 +11,7 @@
 // damage   : 공격 피해량
 // defense  : 받는 피해에서 빼는 값 (없으면 0)
 // weapon   : 공격 수단 (설명용)
+// push     : 밀치기 { name, range, description } — rules.turnMode 가 push 또는 windup 일 때만 사용
 // device   : 역할군 고유 장치 (행동 [장치]로 사용)
 //   name     : 장치 이름
 //   kind     : blast(범위 피해) / delay(적 행동 시기 늦추기) / heal(아군 수리) / barrier(증기 장막)
@@ -27,6 +28,8 @@
 //                      timing(시기형: 주시자와 같은 시기에 행동한 적 — 주시자의 행동 시기가 곧 예측 시기)
 //                      target(표적형: 지정한 아군을 노린 적)
 //   radius   : (watch basic·detect·zone) 구역 반지름 (1 = 목표 칸과 주변 6칸)
+//   windup   : 턴 충전 구조(rules.turnMode 'windup')에서 이 장치를 대신하는 큰 기술 { name, range, power, splash, description }
+//              준비 턴에 목표 칸을 고정하고 다음 턴부터 발사
 //   penalty  : (watch) 행동별 대가를 바꿀 때만. 기본값은 data/rules.js 의 watch.penalties
 
 export const CHARACTERS = {
@@ -40,6 +43,10 @@ export const CHARACTERS = {
     device: {
       name: '과열 사격', kind: 'blast', range: [1, 2], power: 6, splash: 0.5, cooldown: 1,
       description: '보일러를 과열시켜 목표 칸에 큰 피해, 주변 6칸의 적에게 절반 피해.',
+      windup: {
+        name: '과열 포격', range: [1, 2], power: 16, splash: 0.5,
+        description: '목표 칸에 16 피해, 주변 6칸의 적에게 절반 피해.',
+      },
     },
     description: '보일러 탱크를 등에 진 해결사. 가까운 적을 한 방에 날려 버린다.',
   },
@@ -48,6 +55,10 @@ export const CHARACTERS = {
     name: '핀치', role: '와해꾼', symbol: '와',
     hp: 8, speed: 7, range: [1, 2], damage: 3, defense: 0,
     weapon: '태엽 폭죽과 갈고리 장치',
+    push: {
+      name: '갈고리 밀치기', range: [1, 1],
+      description: '인접한 칸의 적을 반대쪽으로 1칸 밀어낸다. 피해는 없고, 뒤가 막혀 있으면 밀리지 않는다.',
+    },
     device: {
       name: '교란탄', kind: 'delay', range: [1, 3], power: 4, cooldown: 1,
       description: '목표 칸의 적이 아직 행동 전이면 행동 시기를 4 늦춘다. 1보다 아래로 밀리면 행동이 취소된다.',
@@ -96,6 +107,10 @@ export const CHARACTERS = {
     device: {
       name: '증기 분출', kind: 'blast', range: [1, 1], power: 6, splash: 0.5, cooldown: 1,
       description: '목표 칸에 피해, 주변 6칸의 적에게 절반 피해.',
+      windup: {
+        name: '증기 폭발', range: [1, 2], power: 12, splash: 0.5,
+        description: '목표 칸에 12 피해, 주변 6칸의 적에게 절반 피해.',
+      },
     },
     description: '느리지만 무겁고 단단한 증기 기관 덩어리.',
   },

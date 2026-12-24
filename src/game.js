@@ -8,9 +8,12 @@
 //
 // 계획은 양쪽이 동시에 숨긴 채 확정 (상대 계획을 보고 고르는 구조·예비 행동 없음).
 // 행동 시기를 실행 중에 바꾸거나 취소할 수 있는 것은 와해꾼의 교란탄(delay)뿐.
+// 턴 충전 구조(turnMode 'windup', 시험 중): 큰 기술은 준비 턴에 목표 칸을 고정하고(unit.windup), 다음 턴부터 발사.
+//   준비 턴에는 행동 시기가 없고(timing 0 = 턴 끝), 교란탄을 맞으면 그 턴의 준비만 실패. 발사가 취소되면 충전은 남음.
+//   상대에게는 충전 중이라는 것만 보이고 목표 칸은 숨김 (감지로 공개되면 windup.seen).
 // 예외(시험 중): 주시자의 '감지' — 양쪽이 확정한 뒤 감지된 적의 행동만 공개하고, 감지한 쪽이 다시 고름 (confirmPlans).
 
-import { hexDistance, hexNeighbors } from './hex.js';
+import { hexDistance, hexNeighbors, hexBeyond } from './hex.js';
 
 export const key = (x, y) => `${x},${y}`;
 
@@ -38,7 +41,7 @@ export function createGame(data, mapId) {
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], detected: false, reselect: null, bonus: null, revealed: [], winner: null, log: [],
+    turnMode: data.rules.turnMode ?? 'classic', turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], detected: false, reselect: null, bonus: null, revealed: [], winner: null, log: [],
   };
   resetPlans(state);
   addLog(state, `${map.name} — 1턴 계획 단계`);
@@ -62,6 +65,7 @@ export const maxSpeed = (state) => Math.max(...state.units.map((u) => speedOf(st
 
 /**
  * 행동 계획: { action: 'none' | 'move' | 'attack' | 'device', path, target: {x,y}, timing,
+ *             skill (장치 자리를 쓰는 다른 기술: 'push' | 'windup' | 'fire', 없으면 고유 장치),
  *             watchAct (구역형 예측의 지정 행동), allyId (표적형 예측의 아군), charge (전투 시작 때 고정) }
  */
 export function defaultPlan(state, unit) {
@@ -145,14 +149,15 @@ export function planMove(state, unit, x, y) {
   const tiles = reachableTiles(state, unit);
   if (!tiles.has(key(x, y))) return false;
   const plan = editPlanOf(state, unit);
-  if (x === unit.x && y === unit.y) {
-    plan.action = 'none';
-    plan.path = [];
-    plan.target = null;
-    return true;
-  }
-  Object.assign(plan, { action: 'move', path: pathFrom(tiles, unit, x, y), target: null });
+  if (x === unit.x && y === unit.y) fillPlan(state, unit, plan, { action: 'none' });
+  else fillPlan(state, unit, plan, { action: 'move', path: pathFrom(tiles, unit, x, y) });
   return true;
+}
+
+/** 이전 행동의 흔적을 지우고 새 행동을 적는다. 시기는 유지하되, 시기가 없는 행동(충전 준비)이었으면 속도로 되돌림 */
+function fillPlan(state, unit, plan, fields) {
+  const timing = plan.timing || speedOf(state, unit);
+  Object.assign(plan, { path: [], target: null, skill: null, timing }, fields);
 }
 
 /** reachableTiles 결과에서 (x, y) 까지의 경로 */
@@ -167,7 +172,7 @@ function pathFrom(tiles, unit, x, y) {
 
 export function planAttack(state, unit, x, y) {
   if (!canPlan(state, unit) || bonusMoveOnly(state) || !inAttackRange(state, unit, x, y)) return false;
-  Object.assign(editPlanOf(state, unit), { action: 'attack', path: [], target: { x, y } });
+  fillPlan(state, unit, editPlanOf(state, unit), { action: 'attack', target: { x, y } });
   return true;
 }
 
@@ -175,13 +180,40 @@ export function planAttack(state, unit, x, y) {
 
 export const deviceOf = (state, unit) => stats(state, unit).device ?? null;
 
-/** 장치를 지금 쓸 수 있는지 (장치가 있고 재충전이 끝났는지) */
-export const deviceReady = (state, unit) => !!deviceOf(state, unit) && (unit.cooldown ?? 0) <= 0;
+/** 턴 충전 구조의 큰 기술 (고유 장치를 대신함). 없으면 null */
+export const heavyOf = (state, unit) => (state.turnMode === 'windup' && deviceOf(state, unit)?.windup) || null;
+
+/** 밀치기. 없으면 null */
+export const pushOf = (state, unit) => (['push', 'windup'].includes(state.turnMode) && stats(state, unit).push) || null;
+
+/** 장치 자리에서 쓰는 기술의 정의. skill 이 없으면 고유 장치 */
+export function skillOf(state, unit, skill) {
+  if (skill === 'push') return pushOf(state, unit) && { ...pushOf(state, unit), kind: 'push' };
+  if (skill === 'windup' || skill === 'fire') {
+    return heavyOf(state, unit) && { ...heavyOf(state, unit), kind: skill === 'fire' ? 'blast' : 'windup' };
+  }
+  return deviceOf(state, unit);
+}
+
+/** 계획한 장치 행동이 실제로 쓰는 기술 */
+export const planDeviceOf = (state, unit, plan = planOf(state, unit)) => skillOf(state, unit, plan?.skill);
+
+/** 장치를 지금 쓸 수 있는지 (재충전이 끝났는지, 발사는 충전이 끝났는지) */
+export function deviceReady(state, unit, skill = defaultSkill(state, unit)) {
+  if (!skillOf(state, unit, skill)) return false;
+  if (skill === 'fire') return !!unit.windup;
+  if (skill === 'windup') return !state.bonus; // 추가 행동으로는 준비할 수 없음
+  return skill === 'push' || (unit.cooldown ?? 0) <= 0;
+}
+
+/** 장치 행동의 기본 기술: 큰 기술이 있으면 준비 또는 발사, 아니면 고유 장치 */
+const defaultSkill = (state, unit) => (heavyOf(state, unit) ? (unit.windup ? 'fire' : 'windup') : null);
 
 /** 장치를 쓸 수 있는 칸. 수리(heal)·표적형 예측은 자신과 아군이 있는 칸만, 시기형 예측은 자기 칸만. */
-export function deviceTiles(state, unit) {
-  const dev = deviceOf(state, unit);
+export function deviceTiles(state, unit, skill = defaultSkill(state, unit)) {
+  const dev = skillOf(state, unit, skill);
   if (!dev) return [];
+  if (skill === 'fire') return unit.windup ? [{ x: unit.windup.x, y: unit.windup.y }] : []; // 준비 때 고정한 칸
   if (dev.kind === 'watch' && dev.mode === 'timing') return [{ x: unit.x, y: unit.y }];
   const [minR, maxR] = dev.range;
   const out = [];
@@ -203,19 +235,23 @@ export const WATCH_ACTS = ['move', 'attack', 'device'];
 
 /**
  * 장치 사용 계획. 구역형 예측은 opts.watchAct('move' | 'attack' | 'device')로 지켜볼 행동을 정한다.
+ * opts.skill 로 밀치기('push')·충전 준비('windup')·발사('fire')를 고른다. 충전 준비는 시기 없이 턴 끝에 끝남(timing 0).
  */
 export function planDevice(state, unit, x, y, opts = {}) {
-  if (!canPlan(state, unit) || bonusMoveOnly(state) || !deviceReady(state, unit)) return false;
-  if (!deviceTiles(state, unit).some((t) => t.x === x && t.y === y)) return false;
-  const dev = deviceOf(state, unit);
-  const plan = { action: 'device', path: [], target: { x, y } };
+  if (!canPlan(state, unit) || bonusMoveOnly(state)) return false;
+  const skill = opts.skill ?? defaultSkill(state, unit);
+  if (!deviceReady(state, unit, skill)) return false;
+  if (!deviceTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;
+  const dev = skillOf(state, unit, skill);
+  const plan = { action: 'device', target: { x, y }, skill };
+  if (skill === 'windup') plan.timing = 0;
   if (dev.kind === 'watch' && dev.mode === 'zone') {
     const act = opts.watchAct ?? 'move';
     if (!WATCH_ACTS.includes(act)) return false;
     plan.watchAct = act;
   }
   if (dev.kind === 'watch' && dev.mode === 'target') plan.allyId = unitAt(state, x, y).id;
-  Object.assign(editPlanOf(state, unit), plan);
+  fillPlan(state, unit, editPlanOf(state, unit), plan);
   return true;
 }
 
@@ -225,14 +261,14 @@ export function clearPlan(state, unit) {
     state.bonus.plans[unit.id] = bonusPlan();
     return true;
   }
-  const timing = planOf(state, unit).timing;
+  const timing = planOf(state, unit).timing || speedOf(state, unit);
   state.plans[unit.id] = { ...defaultPlan(state, unit), timing };
   return true;
 }
 
-/** 행동 시기를 정한다 (1 ~ 캐릭터 속도 사이로 자동 제한). */
+/** 행동 시기를 정한다 (1 ~ 캐릭터 속도 사이로 자동 제한). 충전 준비에는 시기가 없음 */
 export function setTiming(state, unit, timing) {
-  if (!canPlan(state, unit) || state.bonus) return false;
+  if (!canPlan(state, unit) || state.bonus || planOf(state, unit).skill === 'windup') return false;
   planOf(state, unit).timing = Math.max(1, Math.min(speedOf(state, unit), Math.round(timing)));
   return true;
 }
@@ -243,7 +279,7 @@ export function setTiming(state, unit, timing) {
  */
 export function chargeOf(state, unit) {
   const p = planOf(state, unit);
-  if (!p || p.action !== 'attack') return 0;
+  if (!p || p.action !== 'attack' || state.turnMode === 'windup') return 0;
   if (p.charge != null) return p.charge;
   const max = state.data.rules.charge?.maxStage ?? 0;
   return Math.max(0, Math.min(max, speedOf(state, unit) - p.timing));
@@ -287,6 +323,7 @@ export function startBattle(state) {
 export function runNextTick(state) {
   if (state.phase !== 'execute') return null;
   if (!state.ticks.length) {
+    state.events = [];
     endRound(state);
     return null;
   }
@@ -308,9 +345,12 @@ function resolveTogether(state, actors, timing) {
   const isWatch = (u) => planOf(state, u).action === 'device' && deviceOf(state, u)?.kind === 'watch';
   updateZones(state, actors, timing);
   armWatches(state, actors.filter(isWatch), timing);
+  dropWindups(state, actors);
   const extraHits = [];
   resolveMoves(state, actors.filter((u) => planOf(state, u).action === 'move'), extraHits);
-  resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !isWatch(u)), timing, extraHits);
+  const isPush = (u) => planOf(state, u).skill === 'push';
+  resolvePushes(state, actors.filter(isPush), timing, extraHits);
+  resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !isWatch(u) && !isPush(u)), timing, extraHits);
   dropOrphanZones(state);
   checkWinner(state);
 }
@@ -350,6 +390,69 @@ function resolveMoves(state, allMovers, extraHits) {
   }
   for (const u of movers) {
     if (progress.get(u) > 0) addLog(state, `  ${unitLabel(state, u)} 이동`);
+  }
+}
+
+/**
+ * 충전을 끝낸 캐릭터가 발사가 아닌 행동을 하면 그 시기에 충전이 풀린다 (대기하면 유지).
+ */
+function dropWindups(state, actors) {
+  for (const u of actors) {
+    const p = planOf(state, u);
+    if (!u.windup || p.action === 'none' || p.skill === 'fire') continue;
+    u.windup = null;
+    addLog(state, `  ${unitLabel(state, u)}: 다른 행동을 해서 충전이 풀림`);
+  }
+}
+
+/** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
+export function pushDest(state, from, target) {
+  const to = hexBeyond(from, target);
+  return inBounds(state, to.x, to.y) ? to : null;
+}
+
+/**
+ * 같은 시기의 밀치기: 이동이 끝난 뒤, 공격·장치보다 먼저 처리 (같은 시기의 공격은 밀려난 위치를 맞힘).
+ * 밀려나도 공격·장치는 정해 둔 칸에 그대로 하고, 이동만 도착 칸에 닿지 않게 되면 실패한다.
+ */
+function resolvePushes(state, pushers, timing, extraHits) {
+  const jobs = [];
+  for (const a of pushers) {
+    const { target } = planOf(state, a);
+    const suppressed = isBasicOnly(state, a);
+    if (triggerWatches(state, a, 'device', null, extraHits).cancel) continue;
+    addLog(state, `  ${unitLabel(state, a)}: [${pushOf(state, a).name}]`);
+    state.events.push({ type: 'device', attackerId: a.id, kind: 'push', x: target.x, y: target.y });
+    if (suppressed) {
+      logBasicOnly(state, a, '장치 효과 없음');
+      continue;
+    }
+    const v = unitAt(state, target.x, target.y);
+    if (!v || v.side === a.side) addLog(state, '    밀어낼 적이 없음');
+    else jobs.push({ v, to: pushDest(state, a, target) });
+  }
+  const free = jobs.filter(({ to }) => to && !unitAt(state, to.x, to.y) && !barrierAt(state, to.x, to.y));
+  for (const j of jobs) {
+    const clash = free.some((o) => o !== j && (o.v === j.v || (j.to && o.to.x === j.to.x && o.to.y === j.to.y)));
+    if (!free.includes(j) || clash) {
+      addLog(state, `    ${unitLabel(state, j.v)}: 뒤가 막혀 밀리지 않음`);
+      state.events.push({ type: 'status', unitId: j.v.id, text: '막힘' });
+      continue;
+    }
+    const { v, to } = j;
+    v.x = to.x;
+    v.y = to.y;
+    addLog(state, `    ${unitLabel(state, v)}을(를) 1칸 밀어냄`);
+    state.events.push({ type: 'status', unitId: v.id, text: '밀려남' });
+    const p = planOf(state, v);
+    if (p?.action !== 'move' || p.timing >= timing) continue;
+    const dest = p.path.at(-1);
+    const tiles = reachableTiles(state, v);
+    if (tiles.has(key(dest.x, dest.y))) p.path = pathFrom(tiles, v, dest.x, dest.y);
+    else {
+      p.action = 'none';
+      addLog(state, `    ${unitLabel(state, v)}: 밀려나서 이동 실패`);
+    }
   }
 }
 
@@ -398,8 +501,9 @@ function resolveActions(state, allActors, timing, extraHits = []) {
     }
 
     // 장치
-    const dev = deviceOf(state, a);
-    a.cooldown = (dev.cooldown ?? 0) + 1; // 이번 턴 끝에 1 줄어들므로 +1
+    const dev = planDeviceOf(state, a);
+    if (planOf(state, a).skill === 'fire') a.windup = null;
+    else a.cooldown = (dev.cooldown ?? 0) + 1; // 이번 턴 끝에 1 줄어들므로 +1
     addLog(state, `  ${unitLabel(state, a)}: [${dev.name}]`);
     state.events.push({ type: 'device', attackerId: a.id, kind: dev.kind, x: target.x, y: target.y });
     if (basicOnly) {
@@ -504,7 +608,7 @@ function targetsUnit(state, actor, ally) {
   const p = planOf(state, actor);
   if (!p.target || ally.hp <= 0) return false;
   if (p.target.x === ally.x && p.target.y === ally.y) return true;
-  return p.action === 'device' && deviceOf(state, actor)?.kind === 'blast' && hexDistance(p.target, ally) === 1;
+  return p.action === 'device' && planDeviceOf(state, actor)?.kind === 'blast' && hexDistance(p.target, ally) === 1;
 }
 
 /**
@@ -631,6 +735,10 @@ function detect(state) {
   if (!hits.length) return false;
   state.detected = true;
   state.revealed = [...new Set(hits.flatMap((z) => z.marked))];
+  for (const id of state.revealed) {
+    const u = unitById(state, id);
+    if (u.windup) u.windup.seen = true; // 충전해 둔 목표 칸도 드러남
+  }
   for (const id of state.revealed) addLog(state, `◉ ${unitLabel(state, unitById(state, id))} 감지됨: 행동 공개`);
   const full = hits.filter((z) => z.effect === 'detect');
   if (full.length) {
@@ -651,7 +759,7 @@ function detect(state) {
 /** 적의 계획이 지금 서 있는 칸 기준으로 아군을 노리는지 (공격 칸, 범위·지연 장치의 효과 범위) */
 function threatens(state, enemy, ally) {
   const p = planOf(state, enemy);
-  if (p.action === 'device' && !['blast', 'delay'].includes(deviceOf(state, enemy).kind)) return false;
+  if (p.action === 'device' && !['blast', 'delay', 'push'].includes(planDeviceOf(state, enemy).kind)) return false;
   return ['attack', 'device'].includes(p.action) && targetsUnit(state, enemy, ally);
 }
 
@@ -673,7 +781,7 @@ function resolveBonus(state) {
   for (const u of actors) {
     if (u.hp <= 0) continue;
     const p = main[u.id];
-    const usedDevice = p.action === 'device' && u.cooldown > 1;
+    const usedDevice = p.action === 'device' && !p.skill && u.cooldown > 1;
     if (usedDevice || !canStillAct(state, u, u)) {
       p.action = 'none';
       addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : '위치가 바뀌어'} 원래 행동 취소`);
@@ -696,7 +804,9 @@ export function canStillAct(state, unit, pos) {
     return (dest.x !== at.x || dest.y !== at.y) && reachableTiles(state, at).has(key(dest.x, dest.y));
   }
   if (p.action === 'attack') return inAttackRange(state, at, p.target.x, p.target.y);
-  const [minR, maxR] = deviceOf(state, unit).range;
+  // 발사는 목표 칸이 고정이라 거리와 무관. 대신 그 자리에서 충전을 유지하고 있어야 함
+  if (p.skill === 'fire') return !!unit.windup && at.x === unit.x && at.y === unit.y;
+  const [minR, maxR] = planDeviceOf(state, unit).range;
   const d = hexDistance(at, p.target);
   return d >= minR && d <= maxR;
 }
@@ -726,6 +836,13 @@ function endRound(state) {
   for (const u of state.units) {
     if (u.cooldown > 0) u.cooldown -= 1;
     u.exposed = false;
+    // 충전 준비는 턴이 끝날 때 완료 (교란탄에 취소됐으면 plan.action 이 none)
+    const p = planOf(state, u);
+    if (u.hp > 0 && p?.action === 'device' && p.skill === 'windup') {
+      u.windup = { ...p.target, seen: state.revealed.includes(u.id) };
+      addLog(state, `  ⚡ ${unitLabel(state, u)}: 충전 완료`);
+      state.events.push({ type: 'status', unitId: u.id, text: '충전 완료' });
+    }
   }
   state.watches = [];
   state.revealed = [];

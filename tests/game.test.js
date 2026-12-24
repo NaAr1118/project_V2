@@ -629,3 +629,167 @@ test('적 AI: aiSpecials 면 수리·범위 장치·충전을 쓰고, 끄면 쓰
   planSide(on.g, 'enemy');
   assert.ok(chargeOf(on.g, on.hound) > 0);
 });
+
+// ---------- 턴 충전 구조와 밀치기 ----------
+import { deviceTiles, pushDest } from '../src/game.js';
+
+/** 청소부(3,2)·와해꾼·골렘을 떼어 놓은 전장. foe 는 (x, y)에 HP 50 */
+function windupGame(turnMode = 'windup', mode = 'basic') {
+  const data = structuredClone(GAME_DATA);
+  data.rules.turnMode = turnMode;
+  data.characters.watcher.device.mode = mode;
+  const g = createGame(data, 'field');
+  const s = byChar(g, 'sweeper');
+  const p = byChar(g, 'disruptor');
+  const e = byChar(g, 'golem');
+  s.x = 3; s.y = 2; p.x = 3; p.y = 6; e.x = 8; e.y = 6; e.hp = 50;
+  return { g, s, p, e };
+}
+const prepare = (r, x = 5, y = 2) => {
+  assert.ok(planDevice(r.g, r.s, x, y));
+  assert.equal(planOf(r.g, r.s).skill, 'windup');
+  runAll(r.g);
+  assert.ok(r.s.windup);
+};
+
+test('턴 충전: 준비 턴에는 시기가 없고 턴 끝에 완료, 다음 턴에 고정한 칸으로만 발사', () => {
+  const r = windupGame();
+  const { g, s, e } = r;
+  planDevice(g, s, 5, 2);
+  assert.equal(planOf(g, s).timing, 0);
+  assert.equal(setTiming(g, s, 3), false);
+  e.x = 5; e.y = 2;
+  runAll(g);
+  assert.equal(e.hp, 50, '준비 턴에는 피해 없음');
+  assert.deepEqual(deviceTiles(g, s), [{ x: 5, y: 2 }]);
+  assert.equal(planDevice(g, s, 4, 2, { skill: 'fire' }), false, '다시 조준할 수 없음');
+  assert.ok(planDevice(g, s, 5, 2));
+  assert.ok(setTiming(g, s, 2));
+  runAll(g);
+  assert.equal(50 - e.hp, 16 - stats(g, e).defense);
+  assert.equal(s.windup, null);
+});
+
+test('턴 충전: 중심에서 비켜난 적은 절반 피해, 밀어 넣으면 전부', () => {
+  for (const push of [false, true]) {
+    const r = windupGame();
+    const { g, s, p, e } = r;
+    prepare(r);
+    e.x = 4; e.y = 2; p.x = 3; p.y = 2; s.x = 3; s.y = 3; // 적은 중심(5,2)의 옆 칸
+    assert.deepEqual(pushDest(g, p, e), { x: 5, y: 2 });
+    if (push) assert.ok(planDevice(g, p, 4, 2, { skill: 'push' }));
+    planDevice(g, s, 5, 2); setTiming(g, s, 4);
+    runAll(g);
+    assert.equal(50 - e.hp, (push ? 16 : 8) - stats(g, e).defense);
+  }
+});
+
+test('턴 충전: 대기하면 유지, 이동·공격하면 풀림, 준비로 되돌리면 시기가 돌아옴', () => {
+  const r = windupGame();
+  const { g, s } = r;
+  prepare(r);
+  runAll(g);
+  assert.ok(s.windup, '대기는 유지');
+  planMove(g, s, 3, 1);
+  runAll(g);
+  assert.equal(s.windup, null);
+  planDevice(g, s, 4, 1);
+  planAttack(g, s, 4, 1);
+  assert.equal(planOf(g, s).timing, stats(g, s).speed);
+  assert.equal(planOf(g, s).skill, null);
+});
+
+/** 골렘 편에서 청소부에게 교란탄을 쏘는 상황을 만든다 */
+function jam(g, s) {
+  const j = g.units.find((u) => u.character === 'disruptor');
+  j.side = 'enemy'; j.x = 3; j.y = 4; j.cooldown = 0;
+  assert.ok(planDevice(g, j, s.x, s.y));
+}
+
+test('턴 충전: 준비 중 교란탄을 맞으면 그 턴의 준비만 실패, 발사가 취소되면 충전은 남음', () => {
+  const a = windupGame();
+  planDevice(a.g, a.s, 5, 2);
+  jam(a.g, a.s);
+  runAll(a.g);
+  assert.ok(!a.s.windup);
+
+  const b = windupGame();
+  prepare(b);
+  planDevice(b.g, b.s, 5, 2);
+  jam(b.g, b.s);
+  runAll(b.g);
+  assert.ok(b.s.windup);
+});
+
+test('턴 충전: 시기를 늦춰도 공격이 강해지지 않음. 다른 구조에는 큰 기술이 없음', () => {
+  const { g, s } = windupGame();
+  planAttack(g, s, 4, 2); setTiming(g, s, 1);
+  assert.equal(chargeOf(g, s), 0);
+  const c = windupGame('classic');
+  planAttack(c.g, c.s, 4, 2); setTiming(c.g, c.s, 1);
+  assert.equal(chargeOf(c.g, c.s), 3);
+  assert.equal(planDevice(c.g, c.s, 4, 2, { skill: 'windup' }), false);
+  c.p.x = 3; c.p.y = 3;
+  assert.equal(planDevice(c.g, c.p, 4, 3, { skill: 'push' }), false);
+  const only = windupGame('push');
+  assert.ok(planDevice(only.g, only.p, 4, 6, { skill: 'push' }));
+  assert.equal(planDevice(only.g, only.s, 4, 2, { skill: 'windup' }), false);
+});
+
+test('밀치기: 뒤가 막히면 그대로, 밀려난 적의 이동은 닿지 않으면 실패하고 순간이동하지 않음', () => {
+  const { g, s, p, e } = windupGame();
+  p.x = 3; p.y = 2; s.x = 3; s.y = 4; e.x = 4; e.y = 2;
+  const g2 = byChar(g, 'guard'); g2.x = 5; g2.y = 2;
+  planDevice(g, p, 4, 2, { skill: 'push' });
+  runAll(g);
+  assert.equal(e.x, 4, '막혀서 그대로');
+  g2.x = 10; g2.y = 7;
+  planDevice(g, p, 4, 2, { skill: 'push' });
+  planMove(g, e, 3, 3); // (5,2)에서는 닿지 않음
+  runAll(g);
+  assert.deepEqual([e.x, e.y], [5, 2]);
+});
+
+test('감지: 충전해 둔 목표 칸이 공개되고 충전이 끝날 때까지 남음', () => {
+  const { g, e } = windupGame('windup', 'detect');
+  const w = byChar(g, 'watcher');
+  w.x = 5; w.y = 6; e.windup = { x: 7, y: 6, seen: false };
+  planDevice(g, w, 8, 6);
+  runAll(g);
+  assert.equal(e.windup.seen, false);
+  assert.equal(confirmPlans(g), 'detected');
+  assert.equal(e.windup.seen, true);
+});
+
+test('추가 이동: 발사 전에 움직이면 충전이 풀리고 발사도 취소', () => {
+  const r = windupGame('windup', 'detectMove');
+  const { g, s, e } = r;
+  prepare(r);
+  const w = byChar(g, 'watcher');
+  w.x = 3; w.y = 4; e.x = 4; e.y = 2;
+  g.zones.push({ watcherId: w.id, side: 'player', effect: 'detectMove', timing: 1, x: 4, y: 2, radius: 1, marked: [e.id] });
+  planAttack(g, e, s.x, s.y);
+  planDevice(g, s, 5, 2);
+  assert.equal(confirmPlans(g), 'detected');
+  assert.ok(planMove(g, s, 3, 1));
+  assert.equal(confirmPlans(g), 'bonus');
+  assert.equal(s.windup, null);
+  assert.equal(planOf(g, s).action, 'none');
+});
+
+test('모든 전투 구조에서 AI끼리 붙여도 게임이 끝나고, 턴 충전에서는 적이 실제로 발사함', () => {
+  for (const turnMode of ['classic', 'push', 'windup']) {
+    let fired = 0;
+    for (const m of GAME_DATA.maps) {
+      const g = createGame({ ...GAME_DATA, rules: { ...GAME_DATA.rules, turnMode } }, m.id);
+      while (!g.winner) {
+        planSide(g, 'player');
+        planSide(g, 'enemy');
+        fired += Object.values(g.plans).filter((p) => p.skill === 'fire').length;
+        runAll(g);
+      }
+      assert.notEqual(g.winner, null);
+    }
+    assert.equal(fired > 0, turnMode === 'windup', turnMode);
+  }
+});
