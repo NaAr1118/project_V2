@@ -5,7 +5,7 @@
 //   short : 휴대폰 가로 — HUD를 양옆 기둥으로 보내고 전장이 높이를 모두 씀
 
 import { GAME_DATA } from '../data/index.js';
-import { unitById, stats, sideName, planOf, speedOf, maxSpeed, setTiming, zoneOf, aliveUnits, actualTiming } from './game.js';
+import { unitById, stats, sideName, planOf, speedOf, maxSpeed, setTiming, zoneOf, aliveUnits, actualTiming, topTiming } from './game.js';
 import {
   ui, PAL, ease, glow, clamp, mixNum, easeOut, label, para, textWidth, measure, plate, well, chip, icon, button,
   hit, blockAll, scrollArea, resetScroll, bigGear, gearPath, fillRect, cutPath,
@@ -307,7 +307,7 @@ function statRow(u, x, y, w, h = 42) {
     const cx = x + i * (cw + 4);
     well(cx, y, cw, h);
     label(name, cx + cw / 2, y + 12, { size: 11, align: 'center', color: PAL.muted });
-    label(plus ? `${v}+${plus}` : v, cx + cw / 2, y + h - 14, { size: 17, title: true, align: 'center', color: plus ? PAL.charge : PAL.text, max: cw - 4 });
+    label(plus ? `${v}${plus > 0 ? '+' : ''}${plus}` : v, cx + cw / 2, y + h - 14, { size: 17, title: true, align: 'center', color: plus ? PAL.charge : PAL.text, max: cw - 4 });
   });
   return h;
 }
@@ -489,8 +489,8 @@ export function drawTimeline(mode) {
   const { state } = app;
   const mine = state.units.filter((u) => u.side === human());
   const foes = state.units.filter((u) => u.side !== human());
-  // 과열 경쟁으로 속도보다 높은 시기에 행동하게 되면 그 칸까지 보여줌
-  const top = Math.max(maxSpeed(state), ...aliveUnits(state).filter(planVisible).map((u) => actualTiming(state, u)));
+  // 시너지로 최대 속도가 늘어난 아군이 있으면 그 칸까지 보여줌
+  const top = Math.max(maxSpeed(state), ...aliveUnits(state).filter((u) => u.side === human()).map((u) => topTiming(state, u)));
   const speeds = Array.from({ length: top }, (_, i) => top - i); // 왼쪽이 높은 숫자 (먼저 실행)
   const wide = mode === 'wide';
   const tall = mode === 'tall';
@@ -561,11 +561,18 @@ export function drawTimeline(mode) {
       well(gx + 2, gy + 2, cw * top - 4, rowH - 4, { fill: '#2a1a0e', edge: '#b8703a' });
       label('⚡ 충전 준비 중 · 이번 턴은 시기를 정하지 않아요', gx + (cw * top) / 2, cy, { size: 12.5, align: 'center', color: '#ffb67a', max: cw * top - 16 });
     } else {
+      const limit = alive ? topTiming(state, u) : 0;
       speeds.forEach((sp, i) => {
-        const ok = alive && sp <= speedOf(state, u);
+        const ok = sp <= limit;
         well(gx + i * cw + 2, gy + 2, cw - 4, rowH - 4, { cut: 5, fill: ok ? (past(sp) ? '#2a231d' : '#453829') : 'rgba(0,0,0,.35)', edge: state.currentTick === sp ? PAL.gold : ok ? '#6b5640' : '#2c241d' });
+        // 시너지로 새로 고를 수 있게 된 칸과 막힌 칸
+        const base = speedOf(state, u);
+        if (ok && sp > base) {
+          well(gx + i * cw + 3, gy + 3, cw - 6, rowH - 6, { cut: 5, fill: '#2b3614', edge: PAL.synergy });
+          label(`+${sp - base}`, gx + (i + 0.5) * cw, cy, { size: 13, bold: 800, align: 'center', color: PAL.synergy });
+        } else if (alive && !ok && sp <= base) icon('close', gx + (i + 0.5) * cw, cy, 14, PAL.warn);
       });
-      const at = speeds.indexOf(p?.timing);
+      const at = alive ? speeds.indexOf(actualTiming(state, u)) : -1;
       if (alive && at >= 0) {
         // 누른 자리에서 가장 가까운 칸으로 노브가 따라옴
         const pull = (pt) => {
@@ -573,12 +580,6 @@ export function drawTimeline(mode) {
           if (setTiming(app.state, u, speeds[clamp(Math.floor((pt.x - gx) / cw), 0, top - 1)])) app.onChange();
         };
         const can = canSetTiming(u);
-        // 시너지로 실제로 행동하게 될 시기
-        const real = speeds.indexOf(actualTiming(state, u));
-        if (real !== at) {
-          well(gx + real * cw + 3, gy + 3, cw - 6, rowH - 6, { cut: 5, fill: '#2b3614', edge: PAL.synergy });
-          label('실제', gx + (real + 0.5) * cw, cy, { size: 12, bold: 800, align: 'center', color: PAL.synergy, max: cw - 8 });
-        }
         const kx = ease(`knob-${u.id}-${mode}`, gx + at * cw, 110);
         knob(kx + 2, gy + 3, cw - 4, rowH - 6, knobText(u), sideColor(u.side), ui.pressId === `tl-row-${u.id}`, can);
         hit(`tl-row-${u.id}`, gx, gy, cw * top, rowH, can ? { cursor: 'ew-resize', onDown: pull, onDrag: pull } : {});

@@ -6,7 +6,7 @@
 //   캐릭터는 data/characters.js 의 키
 //
 // SYNERGIES : 관계 종류(relation)마다 발생하는 시너지와 수치
-//   speed  : 이번 턴 행동 시기에 더하는 값 (+1 = 한 칸 먼저 행동). 1 ~ rules.maxSpeed 를 넘지 않음
+//   speed  : 이번 턴에 고를 수 있는 속도의 최대값에 더하는 값. 행동 시기 자체는 플레이어가 고름. 1 ~ rules.maxSpeed 를 넘지 않음
 //   damage : 이번 턴 피해량에 더하는 값 (피해를 주는 공격과 기술에만)
 //   stage  : 이번 행동을 몇 단계 더 충전한 것으로 볼지 (최대 단계를 넘을 수 있고, 쌓아 둔 단계와 별개)
 
@@ -16,7 +16,7 @@ export const RELATIONS = [
 ];
 
 export const SYNERGIES = {
-  // 라이벌 둘이 같은 적을 노린 채 전투를 시작하면 발생. 상대보다 먼저 행동해 그 적을 처치하면 승점을 얻음
+  // 라이벌 둘이 같은 적을 노리면 발생. 계획을 바꾸면 바로 걸리거나 풀림. 상대보다 먼저 행동해 그 적을 처치하면 승점을 얻음
   rivalry: {
     name: '과열 경쟁', relation: 'rival', score: 1,
     ahead: { speed: -1, damage: 1 }, // 승점이 높은 쪽

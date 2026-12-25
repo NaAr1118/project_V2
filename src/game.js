@@ -432,10 +432,10 @@ export function clearPlan(state, unit) {
   return true;
 }
 
-/** 행동 시기를 정한다 (1 ~ 캐릭터 속도 사이로 자동 제한). 충전 준비에는 시기가 없음 */
+/** 행동 시기를 정한다 (1 ~ 고를 수 있는 최대 속도 사이로 자동 제한). 충전 준비에는 시기가 없음 */
 export function setTiming(state, unit, timing) {
   if (!canPlan(state, unit) || state.bonus || state.response || planOf(state, unit).skill === 'windup') return false;
-  planOf(state, unit).timing = Math.max(1, Math.min(speedOf(state, unit), Math.round(timing)));
+  planOf(state, unit).timing = Math.max(1, Math.min(topTiming(state, unit), Math.round(timing)));
   return true;
 }
 
@@ -451,7 +451,7 @@ export function chargeOf(state, unit) {
   if (!p || p.action !== 'attack' || !canCharge(state, unit)) return 0;
   if (p.charge != null) return p.charge;
   const max = state.data.rules.charge?.maxStage ?? 0;
-  return Math.max(0, Math.min(max, speedOf(state, unit) - p.timing));
+  return Math.max(0, Math.min(max, topTiming(state, unit) - actualTiming(state, unit)));
 }
 
 export const chargeBonus = (state, stage) => stage * (state.data.rules.charge?.perStage ?? 0);
@@ -477,7 +477,9 @@ export function startBattle(state) {
   // 충전 단계는 계획 시점 기준으로 고정 (이후 시기가 미뤄져도 늘지 않음)
   for (const u of aliveUnits(state)) {
     const p = planOf(state, u);
-    if (p) p.charge = chargeOf(state, u);
+    if (!p) continue;
+    p.charge = chargeOf(state, u);
+    p.timing = actualTiming(state, u);
   }
   state.events = [];
   state.watches = [];
@@ -1118,8 +1120,8 @@ function markZones(state) {
 // ---------- 관계와 시너지 (data/synergies.js) ----------
 //
 // 관계는 같은 편 캐릭터 사이에서만 적용된다. 효과(unit.fx)는 그 턴에만 남고, 승점(state.scores)은 전투가 끝날 때까지 쌓인다.
-//   과열 경쟁(rivalry) — 전투를 시작하는 순간의 위치와 계획으로 판정. 라이벌 둘이 같은 적을 노리면 발생.
-//     승점에 따라 두 캐릭터의 행동 시기와 피해가 바뀜. 라이벌이 아직 행동하기 전에 그 적을 처치한 쪽이 승점을 얻음
+//   과열 경쟁(rivalry) — 라이벌 둘이 같은 적을 노리면 발생. 계획을 바꿀 때마다 다시 판정하고 전투를 시작할 때 고정.
+//     승점에 따라 두 캐릭터가 고를 수 있는 최대 속도와 피해가 바뀜. 라이벌이 아직 행동하기 전에 그 적을 처치한 쪽이 승점을 얻음
 //   본보기(example) — 시기를 처리하기 직전에 판정. 동경받는 캐릭터가 그 시기에 혼자 행동하면 발생.
 //     대기는 행동이 아님. 감시 대응으로 끼어든 행동은 그 시기의 행동으로 세지만, 대응 행동 자체로는 발생하지 않음
 
@@ -1173,12 +1175,20 @@ export function plannedFx(state, unit) {
   return fx;
 }
 
-/** 시너지까지 반영해 실제로 행동할 시기. 전투 중에는 이미 plan.timing 에 반영되어 있음 */
+/** 고를 수 있는 가장 높은 행동 시기: 속도 + 시너지의 속도 변화. 계획 단계에서는 지금 계획에 따라 바로 바뀜 */
+export function topTiming(state, unit) {
+  const by = state.phase === 'plan' ? plannedFx(state, unit).speed : unit.fx?.speed ?? 0;
+  return Math.max(1, Math.min(state.data.rules.maxSpeed ?? 9, speedOf(state, unit) + by));
+}
+
+/**
+ * 실제로 행동할 시기. 계획 단계에서 고른 시기가 최대값보다 높으면 최대값으로 본다.
+ * 고른 값(plan.timing)은 남겨 두므로 최대값이 돌아오면 함께 돌아오고, 전투를 시작할 때 고정된다.
+ */
 export function actualTiming(state, unit) {
   const { timing } = planOf(state, unit);
-  return state.phase === 'plan' ? shiftTiming(state, timing, plannedFx(state, unit).speed) : timing;
+  return state.phase === 'plan' ? Math.min(timing, topTiming(state, unit)) : timing;
 }
-const shiftTiming = (state, timing, by) => (by ? Math.max(1, Math.min(state.data.rules.maxSpeed ?? 9, timing + by)) : timing);
 
 function startRivalries(state) {
   const pairs = rivalPairs(state).map((pair) => ({ pair, targets: sharedTargets(state, pair) })).filter((r) => r.targets.length);
@@ -1190,14 +1200,11 @@ function startRivalries(state) {
     addLog(state, `✦ [${synergiesOf(state, 'rivalry').syn.name}] ${targets.map((t) => stats(state, t).name).join(', ')}을(를) 두고 경쟁 (승점 ${names})`);
   }
   for (const [u, fx] of changes) {
-    u.fx = { stage: 0, damage: fx.damage };
+    u.fx = { stage: 0, ...fx };
     if (!pairs.some(({ pair }) => pair.units.includes(u))) continue;
-    const p = planOf(state, u);
-    const before = p.timing;
-    p.timing = shiftTiming(state, before, fx.speed);
-    addLog(state, `  ${unitLabel(state, u)}: 시기 ${before} → ${p.timing}, 피해 ${signed(fx.damage)}`);
+    addLog(state, `  ${unitLabel(state, u)}: 최대 속도 ${signed(fx.speed)}, 피해 ${signed(fx.damage)}`);
     // 라이벌끼리 가까이 있어도 글이 겹치지 않게 두 줄로
-    for (const text of [`피해 ${signed(fx.damage)}`, `시기 ${signed(fx.speed)}`]) state.events.push({ type: 'synergy', unitId: u.id, text });
+    for (const text of [`피해 ${signed(fx.damage)}`, `최대 속도 ${signed(fx.speed)}`]) state.events.push({ type: 'synergy', unitId: u.id, text });
   }
 }
 export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);

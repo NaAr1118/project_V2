@@ -298,7 +298,7 @@ function drawPlans() {
   for (const z of state.zones) {
     const p = planOf(state, unitById(state, z.watcherId));
     const ending = p && !['none', 'charge'].includes(p.action) && (state.currentTick == null || p.timing < state.currentTick);
-    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${p.timing + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}`);
+    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${whenText(unitById(state, z.watcherId), p) + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}`);
   }
   // 충전의 목표 칸 (준비 중이거나 충전을 끝낸 캐릭터. 발사 계획은 아래에서 따로 그림)
   for (const u of aliveUnits(state)) {
@@ -433,15 +433,15 @@ function drawZone(center, radius, armed, text) {
 function drawWatch(u, p, armed = false) {
   const { state } = app;
   const dev = armed ? deviceOf(state, u) : skillOf(state, u);
-  if (isSurveil(dev)) return drawZone(p.target, dev.radius ?? 1, false, p.bonus ? '◉ 감시 · 추가' : p.response ? '◉ 감시 · 대응' : `◉ 감시 ${p.timing}부터`);
-  if (dev.mode === 'zone') return drawZone(p.target, dev.radius ?? 1, armed, `◉ ${WATCH_ACT_NAME[p.watchAct]} · ${p.timing}~`);
+  if (isSurveil(dev)) return drawZone(p.target, dev.radius ?? 1, false, p.bonus ? '◉ 감시 · 추가' : p.response ? '◉ 감시 · 대응' : `◉ 감시 ${whenText(u, p)}부터`);
+  if (dev.mode === 'zone') return drawZone(p.target, dev.radius ?? 1, armed, `◉ ${WATCH_ACT_NAME[p.watchAct]} · ${whenText(u, p)}~`);
   if (dev.mode === 'target') {
     const ally = unitById(state, p.allyId);
     if (!ally || ally.hp <= 0) return;
     hexMark(ally.x, ally.y, 3, { fill: '#c99cff33', stroke: PAL.watch, width: 2, dash: armed ? [] : [5, 3] });
-    return tag(`◉ 엄호 · ${p.timing}~`, cellAt(ally.x, ally.y), -0.95, PAL.watch);
+    return tag(`◉ 엄호 · ${whenText(u, p)}~`, cellAt(ally.x, ally.y), -0.95, PAL.watch);
   }
-  tag(`◉ 시기 ${p.timing} 주시`, cellAt(u.x, u.y), 1.2, PAL.watch);
+  tag(`◉ 시기 ${whenText(u, p)} 주시`, cellAt(u.x, u.y), 1.2, PAL.watch);
 }
 
 // ---------- 타격 효과 ----------

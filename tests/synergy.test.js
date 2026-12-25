@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
 import {
   createGame, planMove, planAttack, planDevice, planCharge, setTiming, startBattle, runNextTick, planOf, unitById,
-  rivalPairs, rivalScore, sharedTargets, plannedFx, actualTiming, computeDamage, clearPlan,
+  rivalPairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, computeDamage, clearPlan,
 } from '../src/game.js';
 
 const finish = (g) => { while (g.phase === 'execute') runNextTick(g); };
@@ -27,17 +27,18 @@ function arena() {
 }
 const score = (g, u) => rivalScore(g, rivalPairs(g)[0], u);
 
-test('과열 경쟁: 같은 적을 노리면 발생하고, 동점이면 둘 다 시기 +1, 피해 -1', () => {
+test('과열 경쟁: 같은 적을 노리면 고를 수 있는 최대 속도가 늘고, 고른 시기는 그대로', () => {
   const { g, s, d, e } = arena();
   assert.ok(planAttack(g, s, 4, 2)); setTiming(g, s, 2);
   assert.deepEqual(plannedFx(g, s), { speed: 0, damage: 0 }, '혼자 노리면 발생하지 않음');
   assert.ok(planAttack(g, d, 4, 2));
   assert.deepEqual(sharedTargets(g, rivalPairs(g)[0]), [e]);
-  assert.equal(actualTiming(g, s), 3);
-  assert.equal(planOf(g, s).timing, 2, '계획한 시기는 그대로');
+  assert.deepEqual([topTiming(g, s), topTiming(g, d)], [5, 8]);
+  assert.deepEqual([actualTiming(g, s), actualTiming(g, d)], [2, 7], '고른 시기는 옮겨지지 않음');
+  setTiming(g, d, 9);
   const base = computeDamage(g, s, e) + computeDamage(g, d, e);
   startBattle(g);
-  assert.deepEqual([planOf(g, s).timing, planOf(g, d).timing], [3, 8], '속도보다 높은 시기도 가능');
+  assert.deepEqual([planOf(g, s).timing, planOf(g, d).timing], [2, 8], '늘어난 최대값까지 고를 수 있음');
   finish(g);
   assert.equal(50 - e.hp, base - 2);
   assert.equal(s.fx, null, '효과는 이번 턴만');
@@ -54,8 +55,10 @@ test('과열 경쟁: 먼저 행동해 처치하면 승점 1, 다음 경쟁에서
   planAttack(g, s, 4, 2); planAttack(g, d, 4, 2);
   assert.deepEqual(plannedFx(g, d), { speed: -1, damage: 1 });
   assert.deepEqual(plannedFx(g, s), { speed: 1, damage: -1 });
+  assert.deepEqual([topTiming(g, d), topTiming(g, s)], [6, 5]);
+  assert.equal(actualTiming(g, d), 6, '최대값보다 높게 고른 시기는 최대값으로');
   startBattle(g);
-  assert.deepEqual([planOf(g, d).timing, planOf(g, s).timing], [6, 5]);
+  assert.deepEqual([planOf(g, d).timing, planOf(g, s).timing], [6, 4]);
 });
 
 test('과열 경쟁: 나중에 행동했거나 동시에 처치하면 승점 없음', () => {
@@ -86,13 +89,27 @@ test('과열 경쟁: 대상은 효과 적용 범위로 본다 (범위 장치의 
   assert.ok(e.hp > 0);
 });
 
-test('과열 경쟁: 시기는 1 아래로 내려가지 않는다', () => {
+test('과열 경쟁: 대상을 바꿔 풀리면 최대 속도도 돌아오고, 다시 걸리면 고른 시기가 살아남', () => {
   const { g, s, d } = arena();
-  g.scores[rivalPairs(g)[0].key] = { [s.id]: 1 };
-  planAttack(g, s, 4, 2); setTiming(g, s, 1);
-  planAttack(g, d, 4, 2);
+  planAttack(g, s, 4, 2); planAttack(g, d, 4, 2);
+  setTiming(g, d, 8);
+  assert.equal(actualTiming(g, d), 8);
+  clearPlan(g, s);
+  assert.deepEqual([topTiming(g, d), actualTiming(g, d)], [7, 7]);
+  planAttack(g, s, 4, 2);
+  assert.equal(actualTiming(g, d), 8);
+  clearPlan(g, s);
   startBattle(g);
-  assert.equal(planOf(g, s).timing, 1);
+  assert.equal(planOf(g, d).timing, 7, '풀린 채 시작하면 원래 최대 속도로');
+});
+
+test('과열 경쟁: 최대 속도는 1 아래로 내려가지 않는다', () => {
+  const { g, s, d } = arena();
+  g.data = structuredClone(g.data);
+  g.data.characters.sweeper.speed = 1;
+  g.scores[rivalPairs(g)[0].key] = { [s.id]: 1 };
+  planAttack(g, s, 4, 2); planAttack(g, d, 4, 2);
+  assert.equal(topTiming(g, s), 1);
 });
 
 test('본보기: 혼자 행동하면 충전 1단계 높은 행동이 되고, 동경하는 캐릭터는 이후 피해 +1', () => {

@@ -114,7 +114,7 @@ for (const [name, size] of Object.entries(SCREENS)) {
   });
 }
 
-test('시너지가 걸리면 행동 시기 표에 실제 시기의 칸까지 나오고 버튼도 화면 안에 있다', () => {
+test('시너지가 걸리면 행동 시기 표에 늘어난 속도 칸까지 나오고 버튼도 화면 안에 있다', () => {
   for (const [name, size] of Object.entries(SCREENS)) {
     begin();
     const by = (c) => app.state.units.find((u) => u.character === c);

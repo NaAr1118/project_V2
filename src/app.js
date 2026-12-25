@@ -17,7 +17,7 @@ import {
   isSurveil, zoneOf, isMarked, confirmPlans, canPlan, editPlanOf, canStillAct,
   heavyOf, pushOf, planDeviceOf, skillOf, attackAim, skillAim, aimCell, canCharge,
   planCharge, stageOf, maxStage, canChargeUp, chargeBlocked, attackBoost,
-  rivalPairs, rolePairs, rivalScore, sharedTargets, plannedFx, actualTiming, actingAt, signed,
+  rivalPairs, rolePairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, actingAt, signed,
 } from './game.js';
 import { hexDistance } from './hex.js';
 import { planSide } from './ai.js';
@@ -444,12 +444,8 @@ const pushText = (u) => (app.state.aimMode === 'typed'
   ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 밀리지 않고 충돌해 기절하고, 그 적의 예정 행동이 취소된다. 피해는 없다.'
   : pushOf(app.state, u).description);
 
-/** 행동 시기 표시. 계획 단계에서 시너지로 바뀔 예정이면 '4→5' */
-export function whenText(u, p) {
-  if (p.bonus || p.response || p !== planOf(app.state, u)) return `${p.timing}`;
-  const t = actualTiming(app.state, u);
-  return t === p.timing ? `${t}` : `${p.timing}→${t}`;
-}
+/** 실제로 행동할 시기 (고른 시기가 최대 속도보다 높으면 최대 속도) */
+export const whenText = (u, p) => (p === planOf(app.state, u) ? actualTiming(app.state, u) : p.timing);
 
 /** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
 function deviceLabel(u, p) {
@@ -496,10 +492,10 @@ function deviceBrief(dev) {
 
 function watchSummary(u, p) {
   const dev = deviceOf(app.state, u);
-  if (isSurveil(dev)) return `시기 ${p.timing}부터 새 구역 감시`;
+  if (isSurveil(dev)) return `시기 ${whenText(u, p)}부터 새 구역 감시`;
   if (dev.mode === 'zone') return `${WATCH_MODE_NAME.zone}: 구역 ${WATCH_ACT_NAME[p.watchAct]} 주시`;
   if (dev.mode === 'target') return `${WATCH_MODE_NAME.target}: ${stats(app.state, unitById(app.state, p.allyId)).name} 엄호`;
-  return `${WATCH_MODE_NAME.timing}: 시기 ${p.timing}에 행동하는 적 주시`;
+  return `${WATCH_MODE_NAME.timing}: 시기 ${whenText(u, p)}에 행동하는 적 주시`;
 }
 
 /** 캐릭터가 하려는 행동: [{ text, warn }] */
@@ -511,10 +507,10 @@ export function planLines(u) {
   if (p && planVisible(u)) {
     if (p.responded) add('감시 대응으로 이미 행동함');
     else if (p.action === 'device') add(deviceLabel(u, p));
-    else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${p.timing}`);
+    else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${whenText(u, p)}`);
     else if (p.action === 'none') {
       add(u.windup ? '대기 · 충전 유지' : zoneOf(state, u) ? '대기 · 감시 유지'
-        : u.side === human() && state.phase === 'plan' ? '아직 행동을 정하지 않음' : `대기 · 시기 ${p.timing}`);
+        : u.side === human() && state.phase === 'plan' ? '아직 행동을 정하지 않음' : `대기 · 시기 ${whenText(u, p)}`);
     } else {
       const ch = chargeOf(state, u);
       add(`${ACTION_NAME[p.action]} · 시기 ${whenText(u, p)}${ch ? ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})` : ''}`);
@@ -547,7 +543,7 @@ const withPlannedFx = (u) => (app.state.phase === 'plan' ? { ...u, fx: plannedFx
 
 /**
  * 관계와 시너지의 지금 상태: [{ name, ids, tone, text, lit }]
- * tone: on(발동함 또는 이대로면 발동) · maybe(적의 행동에 달림) · off / lit: 전장에 표시할 캐릭터
+ * tone: on(발동 중이거나 발동함) · maybe(적의 행동에 달림) · off / lit: 전장에 표시할 캐릭터
  */
 export function synergyCards() {
   const { state } = app;
@@ -564,10 +560,10 @@ export function synergyCards() {
     const score = `승점 ${nm(a)} ${rivalScore(state, pair, a)} : ${rivalScore(state, pair, b)} ${nm(b)}`;
     const each = (u) => {
       const fx = plannedFx(state, u);
-      return `${nm(u)} 시기 ${whenText(u, planOf(state, u))}, 피해 ${signed(fx.damage)}`;
+      return `${nm(u)} 최대 속도 ${speedOf(state, u)}→${topTiming(state, u)}, 피해 ${signed(fx.damage)}`;
     };
     const text = !targets.length ? (plan ? '둘이 같은 적을 노리면 발동' : '이번 턴은 발동하지 않음')
-      : plan ? `이대로면 발동: ${targets.map((t) => stats(state, t).name).join(', ')} · ${each(a)} / ${each(b)}`
+      : plan ? `발동: ${targets.map((t) => stats(state, t).name).join(', ')} · ${each(a)} / ${each(b)}`
         : `발동 중: ${targets.map((t) => stats(state, t).name).join(', ')}`;
     cards.push({ name: rivalry.name, ids: [a.id, b.id], tone: targets.length ? 'on' : 'off', text: `${text} · ${score}`, lit: targets });
   }
@@ -629,7 +625,7 @@ export function statCells(u) {
   const { state } = app;
   const s = stats(state, u);
   return [
-    ['속도', speedOf(state, u)],
+    ['속도', speedOf(state, u), topTiming(state, u) - speedOf(state, u)],
     ['사거리', attackAim(state, u) === 'line' || s.range[0] === s.range[1] ? s.range[1] : `${s.range[0]}~${s.range[1]}`],
     ['피해', s.damage, attackBoost(state, u)],
     ['방어', s.defense ?? 0],
@@ -641,8 +637,8 @@ const RELATION_TITLE = { rivalry: '라이벌', example: '동경' };
 /** 시너지 설명. 수치는 데이터에서 읽음 */
 export function synergyDesc(id) {
   const s = GAME_DATA.synergies[id];
-  const fx = (e) => `시기 ${signed(e.speed)}, 피해 ${signed(e.damage)}`;
-  if (id === 'rivalry') return `라이벌 둘이 같은 적을 노리고 전투를 시작하면 발동. 승점이 높은 쪽은 ${fx(s.ahead)}, 낮은 쪽은 ${fx(s.behind)} (동점이면 둘 다 낮은 쪽). 라이벌보다 먼저 행동해 그 적을 처치하면 승점 ${s.score}.`;
+  const fx = (e) => `최대 속도 ${signed(e.speed)}, 피해 ${signed(e.damage)}`;
+  if (id === 'rivalry') return `라이벌 둘이 같은 적을 노리면 발동. 승점이 높은 쪽은 ${fx(s.ahead)}, 낮은 쪽은 ${fx(s.behind)} (동점이면 둘 다 낮은 쪽). 라이벌보다 먼저 행동해 그 적을 처치하면 승점 ${s.score}.`;
   return `동경받는 캐릭터가 그 시기에 적과 아군을 통틀어 혼자 행동하면 발동. 그 행동은 충전 ${s.self.stage}단계 높게 처리하고, 동경하는 캐릭터는 이번 턴 피해 ${signed(s.admirer.damage)}.`;
 }
 
