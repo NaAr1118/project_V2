@@ -142,6 +142,22 @@ button.icon { padding: 6px 12px; font-size: 13px; }
 }
 #guide:empty { display: none; }
 
+#resume-btn[hidden] { display: none; }
+
+/* 턴 충전 */
+#board .windup-zone { fill: #ff9d4d1f; stroke: #ff9d4dbb; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+#board .windup-zone.center { fill: #ff9d4d44; stroke: #ff9d4d; stroke-width: 3; stroke-dasharray: none; }
+#board .u .charging circle { fill: #ff9d4d; stroke: #000; stroke-width: 1.5; }
+#board .u .charging text { font-size: 11px; fill: #2b1200; }
+.windup-line { margin-top: 10px; font-size: 12.5px; color: #ffd9b8; background: #2a1a0e; border: 1px solid #b8703a; border-radius: 8px; padding: 8px; }
+.act-btn.windup { border-color: #b8703a; }
+.act-btn.windup b { color: #ffb67a; }
+.tl .windup-row { display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: #ffb67a; background: #2a1a0e; }
+#mode-tag { font-size: 12.5px; color: var(--muted); }
+.mode-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin: 4px 0 6px; }
+.mode-pick select { font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 10px; }
+.mode-pick .hint { flex-basis: 100%; margin: 0; min-height: 3.2em; }
+
 /* 감지: 재선택 안내 */
 #reselect {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(640px, calc(100% - 24px));
@@ -250,8 +266,28 @@ button.ghost { background: transparent; }
   .side-panel { width: 46%; padding: 10px; top: 8px; }
   .side-panel .name { font-size: 18px; }
   #phase { font-size: 16px; }
+  #mode-tag { display: none; }
   .tl-head { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 행동의 지정 유형 */
+#board .hl-range { fill: rgba(255, 255, 255, 0.06); stroke: #ffffff55; stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
+#board .line-path { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
+.aim-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: 1px; color: #10141b; background: #cdd5e1; }
+.dev-line .aim-tag { margin-left: 0; }
+.aim-tag.area { background: #ffb35c; }
+.aim-tag.unit { background: #ff9ec4; }
+.aim-tag.line { background: #8fd0ff; }
+#board .u .stun rect { fill: #f2e14e; stroke: #000; stroke-width: 1.5; }
+#board .u .stun text { font-size: 11px; font-weight: 800; fill: #000; }
+
+/* 충전 행동 */
+#board .u .charging.staged circle { r: 12px; }
+#board .u .charging.staged text { font-weight: 800; }
+.act-btn .boost { display: block; margin-top: 4px; color: #c98f5c; }
+.act-btn .boost.on { color: #ffb67a; font-weight: 700; }
+.act-btn:disabled .boost { color: #c98f5c; }
+.stats em { font-style: normal; color: #ffb67a; }

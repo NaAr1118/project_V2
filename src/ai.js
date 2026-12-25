@@ -3,15 +3,19 @@
 // - 사거리 안에 적이 있으면 그 칸을 공격 (체력이 낮은 적 우선). aiSpecials 면 두 턴에 한 번은 충전
 // - 없으면 가장 가까운 적 쪽으로 이동
 // - 행동 시기는 충전할 때를 빼면 자기 속도 (가장 빠르게)
+// - 턴 충전 구조: 큰 기술은 적이 겹쳐 있거나 공격할 적이 없을 때 준비하고, 목표 칸 주변에 적이 있으면 발사
+//   상대가 충전을 끝냈으면 두 턴에 한 번은 옆으로 피하고(목표 칸은 모름), 공격은 충전 중인 적을 우선
+// - 충전 행동 구조: 공격할 적이 없으면 두 턴에 한 번은 다가가는 대신 충전 (감시 구역 안에서는 하지 않음)
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import {
-  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, inAttackRange,
-  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone,
+  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, attackReaches, canCharge,
+  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf, canChargeUp, chargeBlocked, planCharge,
 } from './game.js';
 import { hexDistance } from './hex.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
+const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피할 수 있음
 
 export function planSide(state, side) {
   const mine = aliveUnits(state).filter((u) => u.side === side);
@@ -23,12 +27,14 @@ export function planSide(state, side) {
     const marked = isMarked(state, u);
     const slowTurn = (state.turn + u.id) % 2 === 1;
     if (specials && planAiDevice(state, u, foes)) continue;
-    const inRange = foes.filter((f) => inAttackRange(state, u, f.x, f.y)).sort((a, b) => a.hp - b.hp);
-    if (inRange.length) {
-      planAttack(state, u, inRange[0].x, inRange[0].y);
-      if (specials && slowTurn && !marked) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
+    if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) continue;
+    const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
+    if (reach.length) {
+      planAttack(state, u, reach[0].x, reach[0].y);
+      if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
       continue;
     }
+    if (specials && slowTurn && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) continue;
     const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
     if (!target) continue;
     const [, maxR] = stats(state, u).range;
@@ -38,7 +44,7 @@ export function planSide(state, side) {
       const [x, y] = k.split(',').map(Number);
       const d = hexDistance({ x, y }, target);
       const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
-      const score = Math.abs(d - maxR) + (watched ? 10 : 0);
+      const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0);
       if (!best || score < best.score) best = { score, x, y, k };
     }
     if (best) {
@@ -46,6 +52,18 @@ export function planSide(state, side) {
       planMove(state, u, best.x, best.y);
     }
   }
+}
+
+/** 빈 옆 칸으로 비킨다 */
+function planDodge(state, u, taken) {
+  const spots = [...reachableTiles(state, u).keys()].filter((k) => {
+    const [x, y] = k.split(',').map(Number);
+    return !unitAt(state, x, y) && !taken.has(k);
+  });
+  if (!spots.length) return false;
+  const k = spots[(state.turn + u.id) % spots.length];
+  taken.add(k);
+  return planMove(state, u, ...k.split(',').map(Number));
 }
 
 /** 수리·범위 공격 장치를 쓸 만하면 계획하고 true */
@@ -60,8 +78,9 @@ function planAiDevice(state, u, foes) {
   }
   if (dev.kind === 'blast') {
     const caught = (t) => foes.filter((f) => hexDistance(t, f) <= 1).length;
+    if (u.windup) return caught(u.windup) > 0 && planDevice(state, u, u.windup.x, u.windup.y);
     const best = tiles.filter((t) => foes.some((f) => f.x === t.x && f.y === t.y)).sort((a, b) => caught(b) - caught(a))[0];
-    return !!best && caught(best) >= 2 && planDevice(state, u, best.x, best.y);
+    return !!best && caught(best) >= (heavyOf(state, u) && !foes.some((f) => attackReaches(state, u, f)) ? 1 : 2) && planDevice(state, u, best.x, best.y);
   }
   return false;
 }

@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>턴제 전략 게임 프로토타입</title>
+  <meta name="claude:search" content="헥스 맵에서 하는 턴제 전략 게임 시험판. 캐릭터마다 이동·공격·장치·충전과 행동 시기를 정한 뒤 전투를 시작하면 높은 시기부터 실행된다. 충전하면 다음 기술이 강해지고, 감시 구역의 적이 아군을 노리면 전투 중에 행동을 바꿔 대응한다. 지정 유형과 전투 구조를 메뉴에서 바꿔 비교할 수 있다. 어두운 스팀펑크 풍 화면. Hex tactics game.">
   <meta name="claude:search" content="헥스 타일 전장에서 여러 캐릭터의 이동과 공격을 한꺼번에 계획한 뒤 전투 시작 버튼으로 실행하는 턴제 전략 게임 프로토타입. 캐릭터를 누르면 화면이 확대되고 양옆에 정보와 행동 패널이 나오며, 하단 행동 시기 패널의 노브를 좌우로 끌어 속도 순서를 정한다. 같은 시기의 행동은 동시에 처리된다." />
   <meta name="color-scheme" content="dark" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,6 +17,7 @@
     <div id="hud">
       <div id="turn-box"><span id="turn-num">1</span><small>턴</small></div>
       <div id="phase"></div>
+      <div id="mode-tag" title="전투 구조"></div>
       <div class="hud-right">
         <button id="log-btn" class="icon" title="전투 기록">기록</button>
         <button id="settings-btn" class="icon" title="캐릭터 설정">설정</button>
@@ -63,6 +65,14 @@
     <div class="panel title-panel">
       <h1>헥사 택틱스</h1>
       <p class="sub">증기와 톱니의 도시. 놋쇠 까마귀단의 네 사람이 시계탑에 맞선다</p>
+      <div class="mode-pick">
+        <label for="menu-turn-mode">전투 구조</label>
+        <select id="menu-turn-mode"></select>
+        <p id="menu-turn-mode-hint" class="hint"></p>
+        <label for="menu-aim-mode">지정 방식</label>
+        <select id="menu-aim-mode"></select>
+        <p id="menu-aim-mode-hint" class="hint"></p>
+      </div>
       <div id="map-list"></div>
       <button id="resume-btn" class="ghost" hidden>계속하기</button>
     </div>
@@ -84,6 +94,16 @@
       <h2>캐릭터 설정</h2>
       <p class="hint">값을 바꾸고 "적용"을 누르면 새 게임이 시작됩니다. 이 브라우저에만 저장돼요.
         마음에 드는 값은 "설정 내보내기"로 복사해 Claude에게 붙여 넣으면 게임 파일에 반영해 드려요.</p>
+      <div class="test-opts">
+        <label for="set-turn-mode">전투 구조</label>
+        <select id="set-turn-mode"></select>
+        <p id="set-turn-mode-hint" class="hint"></p>
+      </div>
+      <div class="test-opts">
+        <label for="set-aim-mode">지정 방식</label>
+        <select id="set-aim-mode"></select>
+        <p id="set-aim-mode-hint" class="hint"></p>
+      </div>
       <div class="test-opts">
         <label for="set-watch-mode">주시자 효과</label>
         <select id="set-watch-mode"></select>

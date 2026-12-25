@@ -10,7 +10,23 @@ export const RULES = {
   // 속도(= 고를 수 있는 가장 높은 행동 시기)의 상한. 행동 시기는 1 ~ min(속도, maxSpeed)
   maxSpeed: 9,
 
-  // 충전 공격: [공격]은 계획한 시기가 낮을수록 강해짐
+  // 전투 구조 (플레이 테스트로 비교 중, 메뉴·설정에서 전환)
+  //   classic : 기존 구조 — 모든 행동이 한 턴 안에 끝남. 시기를 늦추면 강해지는 턴 내 충전(charge) 있음
+  //   push    : classic + 와해꾼의 밀치기
+  //   stage   : 충전 행동 — 충전(chargeAction)이 이동·공격·장치와 같은 행동 하나. 한 턴 구조, 밀치기 있음, 다른 충전 방식 없음
+  //   windup  : 턴 충전 — 큰 기술(device.windup)은 준비 1턴 + 발사 1턴, 밀치기 있음, 턴 내 충전 없음
+  turnMode: 'stage',
+
+  // 행동의 지정 방식 (플레이 테스트로 비교 중, 메뉴·설정에서 전환)
+  //   typed : 세 유형 — 행동마다 aim 값을 따름 (data/characters.js). 밀려난 적이 다른 오브젝트에 부딪히면 그 적의 예정 행동 취소
+  //   tile  : 이전 규칙 — 모든 행동이 칸을 지정하고, 실행할 때 사거리를 다시 확인하지 않음
+  aimMode: 'typed',
+
+  // 충전 행동(turnMode 'stage'): 한 번에 1단계, 최대 maxStage. 턴이 지나도 남고, 다음 기술 1회를 강화하면 모두 사라짐
+  //   단계당 강화 수치는 data/characters.js 의 charge (공격·장치·밀치기마다 따로)
+  chargeAction: { maxStage: 2 },
+
+  // 충전 공격(턴 내 충전, turnMode 가 windup·stage 이면 쓰지 않음): [공격]은 계획한 시기가 낮을수록 강해짐
   //   충전 단계 = 속도 - 고른 시기 (전투 시작 시점에 고정 — 교란탄으로 미뤄져도 늘지 않음)
   //   추가 피해 = min(단계, maxStage) × perStage
   charge: { perStage: 1, maxStage: 3 },
