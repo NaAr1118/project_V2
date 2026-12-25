@@ -20,7 +20,7 @@ import {
 } from './app.js';
 import { drawMiniMap } from './board.js';
 
-const AIM_COLOR = { area: '#ffb35c', unit: '#ff9ec4', line: '#8fd0ff' };
+const AIM_COLOR = { area: '#ffb35c', unit: '#ff9ec4', line: '#8fd0ff', self: '#c9ee6e' };
 const HUD_H = 58;
 const SLOT_H = 66; // 아래 버튼 자리
 const SIDE_W = 88; // short 배치의 양옆 기둥
@@ -364,7 +364,7 @@ function actionButtons(u, x, y, w, { cols, brief, tight, live }) {
       const span = cols > 1 && i + j === list.length - 1 && j === 0 ? w : cw; // 홀로 남은 마지막 버튼은 끝까지
       button(`act-${i + j}`, x + j * (cw + gap), y, span, h, {
         tone, cur: a.cur, disabled: a.disabled,
-        onTap: live ? () => chooseAction(a.act, a.watch, a.skill) : undefined,
+        onTap: live ? () => chooseAction(a.act, a.watch, a.skill, a.boost) : undefined,
         draw: (bx, by, bw) => {
           const ix = bx + (brief ? 22 : 26);
           icon(a.icon, ix, by + (brief ? 24 - up * 1.5 : 25), brief ? 24 : 28, tone);

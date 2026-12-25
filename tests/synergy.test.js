@@ -118,7 +118,7 @@ test('본보기: 혼자 행동하면 충전 1단계 높은 행동이 되고, 동
   g.units.find((u) => u.character === 'sweeper').x = 0;
   assert.ok(planAttack(g, m, 4, 2)); setTiming(g, m, 3);
   planAttack(g, d, 4, 2); setTiming(g, d, 1);
-  const solo = computeDamage(g, m, e) + GAME_DATA.characters.mender.charge.damage;
+  const solo = computeDamage(g, m, e) + GAME_DATA.characters.mender.attackForms[0].plus;
   const after = computeDamage(g, d, e) + 1;
   runAll(g);
   assert.equal(50 - e.hp, solo + after);
@@ -128,9 +128,9 @@ test('본보기: 혼자 행동하면 충전 1단계 높은 행동이 되고, 동
 test('본보기: 최대로 충전했어도 한 단계 더 높게 처리', () => {
   const { g, m, e, s } = arena();
   Object.assign(m, { x: 3, y: 2, stage: 2 }); s.x = 0;
-  planAttack(g, m, 4, 2);
+  assert.ok(planAttack(g, m, 3, 2), '충전하면 주변에 쓰는 기술');
   runAll(g);
-  assert.equal(50 - e.hp, 3 + 3 * 3 - 1);
+  assert.equal(50 - e.hp, 3 + 4 + GAME_DATA.rules.chargeAction.overflow - 1);
   assert.equal(m.stage, 0, '쌓은 단계는 평소처럼 사라짐');
 });
 

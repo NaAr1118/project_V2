@@ -22,9 +22,10 @@ export const RULES = {
   //   tile  : 이전 규칙 — 모든 행동이 칸을 지정하고, 실행할 때 사거리를 다시 확인하지 않음
   aimMode: 'typed',
 
-  // 충전 행동(turnMode 'stage'): 한 번에 1단계, 최대 maxStage. 턴이 지나도 남고, 다음 기술 1회를 강화하면 모두 사라짐
-  //   단계당 강화 수치는 data/characters.js 의 charge (공격·장치·밀치기마다 따로)
-  chargeAction: { maxStage: 2 },
+  // 충전 행동(turnMode 'stage'): 한 번에 1단계, 최대 maxStage. 턴이 지나도 남고, 강화된 행동 1회를 쓰면 모두 사라짐
+  //   단계마다 다른 기술로 바뀜: data/characters.js 의 moveForms·attackForms·forms
+  //   overflow : 시너지로 마지막 단계를 넘으면, 넘은 단계마다 마지막 기술의 피해·수리에 더하는 값
+  chargeAction: { maxStage: 2, overflow: 2 },
 
   // 충전 공격(턴 내 충전, turnMode 가 windup·stage 이면 쓰지 않음): [공격]은 계획한 시기가 낮을수록 강해짐
   //   충전 단계 = 속도 - 고른 시기 (전투 시작 시점에 고정 — 교란탄으로 미뤄져도 늘지 않음)
