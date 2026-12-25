@@ -5,7 +5,7 @@
 //   short : 휴대폰 가로 — HUD를 양옆 기둥으로 보내고 전장이 높이를 모두 씀
 
 import { GAME_DATA } from '../data/index.js';
-import { unitById, stats, sideName, planOf, speedOf, maxSpeed, setTiming, zoneOf } from './game.js';
+import { unitById, stats, sideName, planOf, speedOf, maxSpeed, setTiming, zoneOf, aliveUnits, actualTiming } from './game.js';
 import {
   ui, PAL, ease, glow, clamp, mixNum, easeOut, label, para, textWidth, measure, plate, well, chip, icon, button,
   hit, blockAll, scrollArea, resetScroll, bigGear, gearPath, fillRect, cutPath,
@@ -16,6 +16,7 @@ import {
   planLines, statusNotes, statCells, skillBlocks, actionList, actionTitle, phaseText, modeText, guideText, confirmLabel,
   alertInfo, knobText, resultText, openMenu, startGame, setMenuMode, TURN_MODES, AIM_MODES, WATCH_MODE_NAME, AIM_NAME,
   openSettings, applySettings, resetSettings, exportSettings, stepDraft, SETTING_FIELDS, watcherDevice, deviceDesc, responding,
+  synergyCards, synergyDesc, relationOptions,
 } from './app.js';
 import { drawMiniMap } from './board.js';
 
@@ -288,7 +289,7 @@ function hpGauge(u, x, y, w, h) {
   label(`HP ${u.hp} / ${max}`, x + w / 2, y + h / 2, { size: h * 0.68, bold: 800, align: 'center', stroke: PAL.ink, strokeWidth: 3 });
 }
 
-const NOTE_COLORS = { charge: ['#2a1a0e', '#b8703a', '#ffd9b8'], watch: ['#1f152c', '#7a52b8', '#e6d3ff'], plan: ['rgba(10,8,7,.75)', PAL.brassLo, PAL.text] };
+const NOTE_COLORS = { charge: ['#2a1a0e', '#b8703a', '#ffd9b8'], watch: ['#1f152c', '#7a52b8', '#e6d3ff'], synergy: ['#1d2410', '#7f9a3a', '#e6f7b8'], plan: ['rgba(10,8,7,.75)', PAL.brassLo, PAL.text] };
 /** 색 바탕의 글 상자. lines: [{ text, warn }] */
 function noteBox(tone, lines, x, y, w) {
   const [fill, edge, color] = NOTE_COLORS[tone];
@@ -488,7 +489,8 @@ export function drawTimeline(mode) {
   const { state } = app;
   const mine = state.units.filter((u) => u.side === human());
   const foes = state.units.filter((u) => u.side !== human());
-  const top = maxSpeed(state);
+  // 과열 경쟁으로 속도보다 높은 시기에 행동하게 되면 그 칸까지 보여줌
+  const top = Math.max(maxSpeed(state), ...aliveUnits(state).filter(planVisible).map((u) => actualTiming(state, u)));
   const speeds = Array.from({ length: top }, (_, i) => top - i); // 왼쪽이 높은 숫자 (먼저 실행)
   const wide = mode === 'wide';
   const tall = mode === 'tall';
@@ -499,8 +501,15 @@ export function drawTimeline(mode) {
   const room = H - safe.t - safe.b - 16;
   const headH = wide ? 62 : tall ? 58 : 54;
   const footH = tall ? 62 : 0;
-  const rowH = Math.min(wide ? 42 : tall ? 50 : 44, (room - headH - footH - 24 - pad) / (mine.length + 1));
-  const h = headH + 22 + rowH * (mine.length + 1) + footH + pad;
+  const cards = synergyCards();
+  const synergies = (sx, sy, sw) => cards.reduce((sum, c) => {
+    const tone = c.tone === 'off' ? PAL.muted : PAL.synergy;
+    const cwid = chip(c.name, sx, sy + sum + 9, tone);
+    return sum + Math.max(19, para(c.text, sx + cwid + 8, sy + sum + 1, sw - cwid - 8, { size: 12, bold: c.tone === 'off' ? 400 : 800, color: c.tone === 'off' ? PAL.muted : PAL.text, lead: 1.35 }) + 3);
+  }, 0);
+  const synH = cards.length ? measure(() => synergies(0, 0, w - pad * 2 - 8)) + 6 : 0;
+  const rowH = Math.min(wide ? 42 : tall ? 50 : 44, (room - headH - footH - synH - 24 - pad) / (mine.length + 1));
+  const h = headH + 22 + rowH * (mine.length + 1) + synH + footH + pad;
   const x = W / 2 - w / 2;
   const y = H - safe.b - h - 8;
 
@@ -564,6 +573,12 @@ export function drawTimeline(mode) {
           if (setTiming(app.state, u, speeds[clamp(Math.floor((pt.x - gx) / cw), 0, top - 1)])) app.onChange();
         };
         const can = canSetTiming(u);
+        // 시너지로 실제로 행동하게 될 시기
+        const real = speeds.indexOf(actualTiming(state, u));
+        if (real !== at) {
+          well(gx + real * cw + 3, gy + 3, cw - 6, rowH - 6, { cut: 5, fill: '#2b3614', edge: PAL.synergy });
+          label('실제', gx + (real + 0.5) * cw, cy, { size: 12, bold: 800, align: 'center', color: PAL.synergy, max: cw - 8 });
+        }
         const kx = ease(`knob-${u.id}-${mode}`, gx + at * cw, 110);
         knob(kx + 2, gy + 3, cw - 4, rowH - 6, knobText(u), sideColor(u.side), ui.pressId === `tl-row-${u.id}`, can);
         hit(`tl-row-${u.id}`, gx, gy, cw * top, rowH, can ? { cursor: 'ew-resize', onDown: pull, onDrag: pull } : {});
@@ -599,6 +614,7 @@ export function drawTimeline(mode) {
       ctx.restore();
     });
   });
+  if (cards.length) synergies(x + pad + 4, gy + rowH + 6, w - pad * 2 - 8);
   ctx.restore();
   if (busy) ui.locked = false;
 }
@@ -874,6 +890,8 @@ function settingsBody(x, y, w) {
     (rx, ry) => chooser('s-turn', '전투 구조', TURN_MODES, draft.turnMode, TURN_MODES[draft.turnMode][1], rx, ry, cw, pick('turnMode')),
     (rx, ry) => chooser('s-aim', '지정 방식', AIM_MODES, draft.aimMode, AIM_MODES[draft.aimMode][1], rx, ry, cw, pick('aimMode')),
     (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, deviceDesc({ ...watcherDevice(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
+    (rx, ry) => chooser('s-rival', '라이벌 관계 (과열 경쟁)', relationOptions('rival'), draft.rival, synergyDesc('rivalry'), rx, ry, cw, pick('rival')),
+    (rx, ry) => chooser('s-admire', '동경 관계 (본보기)', relationOptions('admire'), draft.admire, synergyDesc('example'), rx, ry, cw, pick('admire')),
     (rx, ry) => {
       label('적이 장치·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
       toggle('s-ai', rx, ry + 22, cw, draft.aiSpecials, () => pick('aiSpecials')(!draft.aiSpecials));

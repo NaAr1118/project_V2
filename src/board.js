@@ -10,7 +10,7 @@ import { hexCenter, hexNeighbors, hexDistance } from './hex.js';
 import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, clamp } from './ui.js';
 import {
   app, human, sideColor, planning, responding, bonusOf, windupVisible, planVisible, isReady,
-  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME,
+  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME, whenText, synergyCards, relationsOf,
 } from './app.js';
 
 const HEX = 34; // 맵 좌표에서 헥스 반지름
@@ -332,6 +332,7 @@ function drawPlans() {
     if (!p.response && state.currentTick != null && (p.timing > state.currentTick || (p.timing === state.currentTick && !responding()))) continue;
     drawPlan(u, p);
   }
+  drawSynergies();
   // 전투 중 켜져 있는 예측 (주시자의 시기가 지난 뒤에도 턴 끝까지 유지)
   for (const w of state.watches ?? []) {
     const u = unitById(state, w.watcherId);
@@ -339,9 +340,29 @@ function drawPlans() {
   }
 }
 
+/** 시너지가 걸린 캐릭터, 고른 캐릭터의 관계 */
+function drawSynergies() {
+  const { state } = app;
+  if (state.winner) return;
+  for (const c of synergyCards()) {
+    for (const u of c.lit) {
+      if (u.hp <= 0) continue;
+      hexMark(u.x, u.y, 1, { stroke: PAL.synergy, width: 3, dash: c.tone === 'on' ? [] : [6, 4] });
+      tag(`✦ ${c.name}${c.tone === 'on' ? '' : '?'}`, cellAt(u.x, u.y), 1.12, PAL.synergy);
+    }
+  }
+  const u = app.focusId == null ? null : unitById(state, app.focusId);
+  if (!u) return;
+  for (const r of relationsOf(u)) {
+    const to = cellAt(r.other.x, r.other.y);
+    wire(cellAt(u.x, u.y), to, PAL.synergy, 3, [2, 6]);
+    tag(r.text, to, 1.12, PAL.synergy);
+  }
+}
+
 function drawPlan(u, p) {
   const { state } = app;
-  const when = p.bonus ? '추가' : p.response ? '대응' : p.timing;
+  const when = p.bonus ? '추가' : p.response ? '대응' : whenText(u, p);
   const from = cellAt(u.x, u.y);
   if (p.action === 'move' && p.path.length) {
     const color = u.side === human() ? '#6ea8ff' : '#ff7a6b';
@@ -446,16 +467,16 @@ export function addEffects() {
     } else if (e.type === 'device') {
       strike(by, e.x, e.y, PAL.device);
       effects.push({ t0, ms: 800, kind: 'pulse', x: e.x, y: e.y });
-    } else if (e.type === 'heal' || e.type === 'status') {
+    } else if (e.type === 'heal' || e.type === 'status' || e.type === 'synergy') {
       const u = unitById(state, e.unitId);
       if (e.type === 'heal') pop(u.x, u.y, 'heal', `+${e.amount}`);
-      else pop(u.x, u.y, 'status', e.text);
+      else pop(u.x, u.y, e.type, e.text);
     }
   }
 }
 
 const POP = {
-  dmg: ['#fff', '#b3141a', 25], miss: ['#e6dccb', PAL.ink, 16], heal: ['#8dffb8', '#0b4d2a', 24], status: ['#7ff0dd', '#032a24', 16],
+  dmg: ['#fff', '#b3141a', 25], miss: ['#e6dccb', PAL.ink, 16], heal: ['#8dffb8', '#0b4d2a', 24], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17],
 };
 function drawEffects(ctx) {
   effects = effects.filter((e) => ui.now - e.t0 < e.ms);

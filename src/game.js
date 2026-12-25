@@ -12,6 +12,7 @@
 //   준비 턴에는 행동 시기가 없고(timing 0 = 턴 끝), 교란탄을 맞으면 그 턴의 준비만 실패. 발사가 취소되면 충전은 남음.
 //   상대에게는 충전 중이라는 것만 보이고 목표 칸은 숨김 (감지로 공개되면 windup.seen).
 // 충전 행동 구조(turnMode 'stage'): [충전]도 행동 하나. unit.stage 가 쌓이고, 다음 기술 1회를 강화하며 모두 사라짐.
+// 시너지(data/synergies.js): 관계가 있는 같은 편 캐릭터의 행동 시기와 대상에 따라 발생. 효과는 unit.fx 에 그 턴 동안만 남음.
 // 예외: 주시자의 '대응'(respond) — 실행 중에 감시 구역 안의 적이 아군을 노리면 그 시기 직전에 멈추고(state.response),
 //   아직 행동하지 않은 그 아군이 예정 행동을 즉시 수행하는 다른 행동으로 바꿀 수 있음. runNextTick 을 다시 부르면 이어짐.
 // 예외(시험 중): 주시자의 '감지' — 양쪽이 확정한 뒤 감지된 적의 행동만 공개하고, 감지한 쪽이 다시 고름 (confirmPlans).
@@ -44,7 +45,7 @@ export function createGame(data, mapId) {
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turnMode: data.rules.turnMode ?? 'classic', aimMode: data.rules.aimMode ?? 'tile', turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], winner: null, log: [],
+    turnMode: data.rules.turnMode ?? 'classic', aimMode: data.rules.aimMode ?? 'tile', turn: 1, phase: 'plan', plans: {}, ticks: [], currentTick: null, events: [], barriers: [], watches: [], zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], rivalries: [], scores: {}, fired: [], winner: null, log: [],
   };
   resetPlans(state);
   addLog(state, `${map.name} — 1턴 계획 단계`);
@@ -310,12 +311,15 @@ export function planCharge(state, unit) {
   return true;
 }
 
+/** 기술을 강화하는 단계: 쌓은 충전 + 시너지로 이번 행동에만 더해진 단계 */
+const powerStage = (state, unit) => stageOf(state, unit) + (unit.fx?.stage ?? 0);
+
 /** 충전으로 [공격]에 더해지는 피해 */
-export const attackBoost = (state, unit) => stageOf(state, unit) * (stats(state, unit).charge?.damage ?? 0);
+export const attackBoost = (state, unit) => powerStage(state, unit) * (stats(state, unit).charge?.damage ?? 0);
 
 /** 충전 단계만큼 강화한 기술 정의 */
 function boosted(state, unit, dev) {
-  const stage = stageOf(state, unit);
+  const stage = powerStage(state, unit);
   if (!dev?.charge || !stage) return dev;
   const out = { ...dev };
   for (const [f, v] of Object.entries(dev.charge)) out[f] = (dev[f] ?? 0) + v * stage;
@@ -455,11 +459,14 @@ export const chargeBonus = (state, stage) => stage * (state.data.rules.charge?.p
 /** 노출 상태면 받는 피해가 늘어남 */
 const exposeBonus = (state, unit) => (unit.exposed ? state.data.rules.watch?.exposeBonus ?? 0 : 0);
 
+/** 시너지로 이번 턴에 더해지거나 빠지는 피해 */
+const fxDamage = (unit) => unit.fx?.damage ?? 0;
+
 /** 공격 피해. charge(턴 내 충전)와 boost(충전 행동)를 주지 않으면 공격자의 지금 상태에서 읽는다. */
 export function computeDamage(state, attacker, defender, charge = chargeOf(state, attacker), boost = attackBoost(state, attacker)) {
   const a = stats(state, attacker);
   const d = stats(state, defender);
-  const raw = a.damage + chargeBonus(state, charge) + boost - (d.defense ?? 0) + exposeBonus(state, defender);
+  const raw = a.damage + chargeBonus(state, charge) + boost + fxDamage(attacker) - (d.defense ?? 0) + exposeBonus(state, defender);
   return Math.max(state.data.rules.minDamage, raw);
 }
 
@@ -467,13 +474,12 @@ export function computeDamage(state, attacker, defender, charge = chargeOf(state
 
 export function startBattle(state) {
   if (state.phase !== 'plan' || state.winner) return false;
-  const timings = new Set(aliveUnits(state).map((u) => planOf(state, u)?.timing).filter(Boolean));
-  state.ticks = [...timings].sort((a, b) => b - a);
   // 충전 단계는 계획 시점 기준으로 고정 (이후 시기가 미뤄져도 늘지 않음)
   for (const u of aliveUnits(state)) {
     const p = planOf(state, u);
     if (p) p.charge = chargeOf(state, u);
   }
+  state.events = [];
   state.watches = [];
   state.detected = false;
   state.reselect = null;
@@ -481,6 +487,9 @@ export function startBattle(state) {
   for (const z of state.zones) z.marked = []; // 표식은 확정할 때 이미 쓰임
   state.phase = 'execute';
   addLog(state, `⚔ ${state.turn}턴 전투 시작`);
+  startRivalries(state);
+  const timings = new Set(aliveUnits(state).map((u) => planOf(state, u)?.timing).filter(Boolean));
+  state.ticks = [...timings].sort((a, b) => b - a);
   return true;
 }
 
@@ -513,7 +522,9 @@ export function runNextTick(state) {
   const actors = aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing);
   if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[시기 ${timing}]`);
 
+  checkExample(state, timing, true);
   openZones(state, actors, timing);
+  endExample(state);
   if (openResponse(state, actors, timing)) return timing;
   return finishTick(state);
 }
@@ -521,7 +532,9 @@ export function runNextTick(state) {
 /** 감시 구역을 갱신한 뒤의 나머지. 대응으로 지연·취소된 행동을 빼기 위해 행동할 캐릭터를 다시 고름 */
 function finishTick(state) {
   const timing = state.currentTick;
+  checkExample(state, timing, false);
   resolveTogether(state, aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing), timing);
+  endExample(state);
 
   if (state.winner) state.phase = 'over';
   else if (!state.ticks.length) endRound(state);
@@ -768,12 +781,14 @@ function resolveActions(state, allActors, timing, extraHits = []) {
       state.barriers.push({ x: target.x, y: target.y, until: state.turn + (dev.duration ?? 1) });
     }
   }
+  const standing = new Set(aliveUnits(state));
   for (const h of hits) {
     h.victim.hp = Math.max(0, h.victim.hp - h.damage);
     state.events.push({ type: 'hit', attackerId: h.a.id, victimId: h.victim.id, damage: h.damage });
     const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
     addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, h.victim)}: ${h.damage} 피해${how}${h.victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
   }
+  scoreRivals(state, hits, [...standing].filter((v) => v.hp <= 0));
   for (const h of heals) {
     if (h.ally.hp <= 0) continue;
     const max = stats(state, h.ally).hp;
@@ -789,7 +804,7 @@ function resolveActions(state, allActors, timing, extraHits = []) {
 }
 
 function deviceDamage(state, attacker, defender, power) {
-  return Math.max(state.data.rules.minDamage, power - (stats(state, defender).defense ?? 0) + exposeBonus(state, defender));
+  return Math.max(state.data.rules.minDamage, power + fxDamage(attacker) - (stats(state, defender).defense ?? 0) + exposeBonus(state, defender));
 }
 
 // ---------- 주시자의 예측 ----------
@@ -1100,6 +1115,150 @@ function markZones(state) {
   }
 }
 
+// ---------- 관계와 시너지 (data/synergies.js) ----------
+//
+// 관계는 같은 편 캐릭터 사이에서만 적용된다. 효과(unit.fx)는 그 턴에만 남고, 승점(state.scores)은 전투가 끝날 때까지 쌓인다.
+//   과열 경쟁(rivalry) — 전투를 시작하는 순간의 위치와 계획으로 판정. 라이벌 둘이 같은 적을 노리면 발생.
+//     승점에 따라 두 캐릭터의 행동 시기와 피해가 바뀜. 라이벌이 아직 행동하기 전에 그 적을 처치한 쪽이 승점을 얻음
+//   본보기(example) — 시기를 처리하기 직전에 판정. 동경받는 캐릭터가 그 시기에 혼자 행동하면 발생.
+//     대기는 행동이 아님. 감시 대응으로 끼어든 행동은 그 시기의 행동으로 세지만, 대응 행동 자체로는 발생하지 않음
+
+const synergiesOf = (state, id) => {
+  const syn = state.data.synergies?.[id];
+  return syn ? { syn, relations: (state.data.relations ?? []).filter((r) => r.type === syn.relation) } : { relations: [] };
+};
+const matesOf = (state, side, character) => aliveUnits(state).filter((u) => u.side === side && u.character === character);
+const sidesOf = (state) => Object.keys(state.data.rules.sides);
+
+/** 전장에 함께 있는 라이벌들: [{ key, units: [a, b] }] */
+export function rivalPairs(state) {
+  return synergiesOf(state, 'rivalry').relations.flatMap(({ members: [m, n] }) => sidesOf(state).flatMap((side) =>
+    matesOf(state, side, m).flatMap((a) => matesOf(state, side, n).filter((b) => b !== a).map((b) => ({ key: `${a.id}-${b.id}`, units: [a, b] })))));
+}
+
+/** 동경 관계: [{ model, admirers }] — model 이 동경받는 쪽 */
+export function rolePairs(state) {
+  const { relations } = synergiesOf(state, 'example');
+  return aliveUnits(state).map((model) => ({
+    model,
+    admirers: aliveUnits(state).filter((u) => u.side === model.side && u !== model
+      && relations.some((r) => r.to === model.character && r.from === u.character)),
+  })).filter((r) => r.admirers.length);
+}
+
+export const rivalScore = (state, pair, unit) => state.scores[pair.key]?.[unit.id] ?? 0;
+
+/** 지금 계획대로면 라이벌 둘이 함께 노리는 적들. 감시 대응과 같은 기준(효과 적용 범위)으로 본다 */
+export function sharedTargets(state, { units }) {
+  const aims = (u, foe) => threatens(state, u, foe) && !!aimCell(state, u, planOf(state, u));
+  return aliveUnits(state).filter((foe) => foe.side !== units[0].side && units.every((u) => aims(u, foe)));
+}
+
+/** 과열 경쟁이 일어나면 unit 이 받을 효과 */
+function rivalEffect(state, pair, unit) {
+  const { syn } = synergiesOf(state, 'rivalry');
+  const other = pair.units.find((u) => u !== unit);
+  return rivalScore(state, pair, unit) > rivalScore(state, pair, other) ? syn.ahead : syn.behind;
+}
+
+/** 지금 계획대로 전투를 시작하면 unit 이 받을 시너지 효과 { speed, damage } (계획 단계의 미리 보기와 전투 시작에 함께 씀) */
+export function plannedFx(state, unit) {
+  const fx = { speed: 0, damage: 0 };
+  for (const pair of rivalPairs(state)) {
+    if (!pair.units.includes(unit) || !sharedTargets(state, pair).length) continue;
+    const e = rivalEffect(state, pair, unit);
+    fx.speed += e.speed;
+    fx.damage += e.damage;
+  }
+  return fx;
+}
+
+/** 시너지까지 반영해 실제로 행동할 시기. 전투 중에는 이미 plan.timing 에 반영되어 있음 */
+export function actualTiming(state, unit) {
+  const { timing } = planOf(state, unit);
+  return state.phase === 'plan' ? shiftTiming(state, timing, plannedFx(state, unit).speed) : timing;
+}
+const shiftTiming = (state, timing, by) => (by ? Math.max(1, Math.min(state.data.rules.maxSpeed ?? 9, timing + by)) : timing);
+
+function startRivalries(state) {
+  const pairs = rivalPairs(state).map((pair) => ({ pair, targets: sharedTargets(state, pair) })).filter((r) => r.targets.length);
+  // 모두 계산한 뒤 한꺼번에 적용
+  const changes = aliveUnits(state).map((u) => [u, plannedFx(state, u)]);
+  state.rivalries = pairs.map(({ pair, targets }) => ({ key: pair.key, ids: pair.units.map((u) => u.id), targetIds: targets.map((t) => t.id) }));
+  for (const { pair, targets } of pairs) {
+    const names = pair.units.map((u) => `${stats(state, u).name} ${rivalScore(state, pair, u)}`).join(' : ');
+    addLog(state, `✦ [${synergiesOf(state, 'rivalry').syn.name}] ${targets.map((t) => stats(state, t).name).join(', ')}을(를) 두고 경쟁 (승점 ${names})`);
+  }
+  for (const [u, fx] of changes) {
+    u.fx = { stage: 0, damage: fx.damage };
+    if (!pairs.some(({ pair }) => pair.units.includes(u))) continue;
+    const p = planOf(state, u);
+    const before = p.timing;
+    p.timing = shiftTiming(state, before, fx.speed);
+    addLog(state, `  ${unitLabel(state, u)}: 시기 ${before} → ${p.timing}, 피해 ${signed(fx.damage)}`);
+    state.events.push({ type: 'synergy', unitId: u.id, text: `시기 ${signed(fx.speed)} · 피해 ${signed(fx.damage)}` });
+  }
+}
+export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+
+/** 라이벌이 아직 행동하기 전에, 함께 노리던 적을 처치했으면 승점 */
+function scoreRivals(state, hits, fallen) {
+  for (const r of state.rivalries) {
+    for (const v of fallen.filter((u) => r.targetIds.includes(u.id))) {
+      for (const id of r.ids) {
+        const u = unitById(state, id);
+        const rival = unitById(state, r.ids.find((o) => o !== id));
+        if (!hits.some((h) => h.a === u && h.victim === v) || planOf(state, rival).timing >= planOf(state, u).timing) continue;
+        const score = (state.scores[r.key] ??= {});
+        score[id] = (score[id] ?? 0) + synergiesOf(state, 'rivalry').syn.score;
+        addLog(state, `  ✦ ${unitLabel(state, u)}: 먼저 처치해 승점 획득 (${score[id]} : ${score[rival.id] ?? 0})`);
+        state.events.push({ type: 'synergy', unitId: id, text: `승점 ${score[id]} : ${score[rival.id] ?? 0}` });
+      }
+    }
+  }
+}
+
+/** 이 시기에 행동하는(또는 감시 대응으로 이미 행동한) 캐릭터들 */
+export const actingAt = (state, timing) =>
+  aliveUnits(state).filter((u) => {
+    const p = planOf(state, u);
+    return p && (p.action !== 'none' || p.responded) && actualTiming(state, u) === timing;
+  });
+
+/**
+ * 동경받는 캐릭터가 이 시기에 혼자 행동하는지 확인하고 효과를 준다.
+ * 감시 구역은 다른 행동보다 먼저 켜지므로 zones 로 나누어 두 번 확인한다.
+ */
+function checkExample(state, timing, zones) {
+  const actors = actingAt(state, timing);
+  const [u] = actors;
+  const pair = actors.length === 1 && rolePairs(state).find((r) => r.model === u);
+  if (!pair) return;
+  const p = planOf(state, u);
+  if (p.action === 'none' || (isWatch(state, u) && isSurveil(deviceOf(state, u))) !== zones) return;
+  // 실행하지 못할 행동은 본보기가 되지 않음
+  if (['attack', 'device'].includes(p.action) ? !aimCell(state, u, p) : p.action === 'charge' && chargeBlocked(state, u)) return;
+  const { syn } = synergiesOf(state, 'example');
+  const skill = ['attack', 'device'].includes(p.action);
+  state.fired.push(u.id);
+  addLog(state, `✦ [${syn.name}] ${unitLabel(state, u)}이(가) 시기 ${timing}에 혼자 행동`);
+  if (skill) {
+    u.fx.stage += syn.self.stage;
+    addLog(state, `  ${unitLabel(state, u)}: 충전 ${syn.self.stage}단계 높은 행동`);
+  }
+  state.events.push({ type: 'synergy', unitId: u.id, text: `${syn.name}${skill ? ` · 충전 ${signed(syn.self.stage)}` : ''}` });
+  for (const a of pair.admirers) {
+    a.fx.damage += syn.admirer.damage;
+    addLog(state, `  ${unitLabel(state, a)}: 이번 턴 피해 ${signed(syn.admirer.damage)}`);
+    state.events.push({ type: 'synergy', unitId: a.id, text: `피해 ${signed(syn.admirer.damage)}` });
+  }
+}
+
+/** 본보기의 충전 강화는 그 행동에만 */
+function endExample(state) {
+  for (const u of state.units) if (u.fx) u.fx.stage = 0;
+}
+
 export function checkWinner(state) {
   const sides = new Set(aliveUnits(state).map((u) => u.side));
   if (sides.size === 1) {
@@ -1118,6 +1277,7 @@ function endRound(state) {
     if (u.cooldown > 0) u.cooldown -= 1;
     u.exposed = false;
     u.stunned = false;
+    u.fx = null;
     // 충전 준비는 턴이 끝날 때 완료 (교란탄에 취소됐으면 plan.action 이 none)
     const p = planOf(state, u);
     if (u.hp > 0 && p?.action === 'device' && p.skill === 'windup') {
@@ -1127,6 +1287,8 @@ function endRound(state) {
     }
   }
   state.watches = [];
+  state.rivalries = [];
+  state.fired = [];
   state.revealed = [];
   markZones(state);
   state.barriers = (state.barriers ?? []).filter((b) => b.until > state.turn);

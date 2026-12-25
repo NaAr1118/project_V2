@@ -11,6 +11,7 @@ import { planSide } from '../src/ai.js';
 
 // 이 파일의 이전 규칙 테스트는 이전 기본값 기준. 세 지정 유형은 아래쪽 typedGame 에서 따로 켠다
 Object.assign(GAME_DATA.rules, { turnMode: 'classic', aimMode: 'tile' });
+GAME_DATA.relations = []; // 시너지는 tests/synergy.test.js 에서 따로 켠다
 
 const fresh = (id = 'skirmish') => createGame(GAME_DATA, id);
 const runAll = (g) => { startBattle(g); while (g.phase === 'execute') runNextTick(g); };
