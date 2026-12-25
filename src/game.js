@@ -1196,7 +1196,8 @@ function startRivalries(state) {
     const before = p.timing;
     p.timing = shiftTiming(state, before, fx.speed);
     addLog(state, `  ${unitLabel(state, u)}: 시기 ${before} → ${p.timing}, 피해 ${signed(fx.damage)}`);
-    state.events.push({ type: 'synergy', unitId: u.id, text: `시기 ${signed(fx.speed)} · 피해 ${signed(fx.damage)}` });
+    // 라이벌끼리 가까이 있어도 글이 겹치지 않게 두 줄로
+    for (const text of [`피해 ${signed(fx.damage)}`, `시기 ${signed(fx.speed)}`]) state.events.push({ type: 'synergy', unitId: u.id, text });
   }
 }
 export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
