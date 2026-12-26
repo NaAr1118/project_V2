@@ -11,6 +11,7 @@
 import {
   aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, attackReaches, canCharge,
   deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf, canChargeUp, chargeBlocked, planCharge,
+  skillOf, attackAim, skillAim, attackOf, canBoostMove,
 } from './game.js';
 import { hexDistance } from './hex.js';
 
@@ -30,16 +31,19 @@ export function planSide(state, side) {
     if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) continue;
     const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
     if (reach.length) {
-      planAttack(state, u, reach[0].x, reach[0].y);
+      const at = attackAim(state, u) === 'self' ? u : reach[0];
+      planAttack(state, u, at.x, at.y);
       if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
       continue;
     }
     if (specials && slowTurn && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) continue;
     const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
     if (!target) continue;
-    const [, maxR] = stats(state, u).range;
+    const [, maxR] = attackOf(state, u).range;
+    // 멀리 있으면 충전을 강화 이동에 씀
+    const boost = specials && canBoostMove(state, u) && hexDistance(u, target) - maxR >= 2;
     let best = null;
-    for (const [k] of reachableTiles(state, u)) {
+    for (const [k] of reachableTiles(state, u, boost)) {
       if (taken.has(k)) continue;
       const [x, y] = k.split(',').map(Number);
       const d = hexDistance({ x, y }, target);
@@ -49,7 +53,7 @@ export function planSide(state, side) {
     }
     if (best) {
       taken.add(best.k);
-      planMove(state, u, best.x, best.y);
+      planMove(state, u, best.x, best.y, boost);
     }
   }
 }
@@ -68,16 +72,17 @@ function planDodge(state, u, taken) {
 
 /** 수리·범위 공격 장치를 쓸 만하면 계획하고 true */
 function planAiDevice(state, u, foes) {
-  const dev = deviceOf(state, u);
+  const dev = heavyOf(state, u) ? deviceOf(state, u) : skillOf(state, u);
   if (!deviceReady(state, u)) return false;
   const tiles = deviceTiles(state, u);
   if (dev.kind === 'heal') {
     const lost = (t) => { const a = unitAt(state, t.x, t.y); return stats(state, a).hp - a.hp; };
+    if (skillAim(state, dev) === 'self') return aliveUnits(state).some((a) => a.side === u.side && hexDistance(u, a) <= 1 && lost(a) >= dev.power) && planDevice(state, u, u.x, u.y);
     const best = tiles.sort((a, b) => lost(b) - lost(a))[0];
     return !!best && lost(best) >= dev.power && planDevice(state, u, best.x, best.y);
   }
   if (dev.kind === 'blast') {
-    const caught = (t) => foes.filter((f) => hexDistance(t, f) <= 1).length;
+    const caught = (t) => foes.filter((f) => hexDistance(t, f) <= (dev.splashRadius ?? 1)).length;
     if (u.windup) return caught(u.windup) > 0 && planDevice(state, u, u.windup.x, u.windup.y);
     const best = tiles.filter((t) => foes.some((f) => f.x === t.x && f.y === t.y)).sort((a, b) => caught(b) - caught(a))[0];
     return !!best && caught(best) >= (heavyOf(state, u) && !foes.some((f) => attackReaches(state, u, f)) ? 1 : 2) && planDevice(state, u, best.x, best.y);

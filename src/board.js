@@ -4,7 +4,7 @@
 import { GAME_DATA } from '../data/index.js';
 import {
   aliveUnits, unitById, stats, planOf, deviceOf, isSurveil, zoneOf, isMarked, chargeOf,
-  planDeviceOf, pushDest, skillOf, planAim, planLine, aimCell, stageOf, inBounds,
+  planDeviceOf, pushDest, skillOf, planAim, planLine, aimCell, stageOf, inBounds, attackOf, moveOf, keepsZone,
 } from './game.js';
 import { hexCenter, hexNeighbors, hexDistance } from './hex.js';
 import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, clamp } from './ui.js';
@@ -253,6 +253,14 @@ function drawToken(u) {
   ctx.fillStyle = ratio > 0.5 ? PAL.good : ratio > 0.25 ? '#f2c14e' : '#ff5a4d';
   ctx.fillRect(c.x - bw / 2, by, bw * clamp(ratio, 0, 1), bh);
 
+  if (alive && u.shield?.amount > 0) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 1.22, 0, 7);
+    ctx.strokeStyle = '#9fe3ff';
+    ctx.lineWidth = px(3);
+    ctx.stroke();
+    label(`+${u.shield.amount}`, c.x + bw / 2 + px(3), by + bh / 2, { size: Math.max(10, px(11)), bold: 800, color: '#9fe3ff', stroke: PAL.ink, strokeWidth: 3 });
+  }
   if (alive) {
     const badge = (dx, dy, fill, draw, size = 0.36) => {
       const b = { x: c.x + r * dx, y: c.y + r * dy };
@@ -297,8 +305,8 @@ function drawPlans() {
   // 감시 구역 (턴이 지나도 유지)
   for (const z of state.zones) {
     const p = planOf(state, unitById(state, z.watcherId));
-    const ending = p && !['none', 'charge'].includes(p.action) && (state.currentTick == null || p.timing < state.currentTick);
-    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${whenText(unitById(state, z.watcherId), p) + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}`);
+    const ending = p && !['none', 'charge'].includes(p.action) && !keepsZone(state, unitById(state, z.watcherId), p) && (state.currentTick == null || p.timing < state.currentTick);
+    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${whenText(unitById(state, z.watcherId), p) + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}${z.exposes ? ' · 노출' : ''}`);
   }
   // 충전의 목표 칸 (준비 중이거나 충전을 끝낸 캐릭터. 발사 계획은 아래에서 따로 그림)
   for (const u of aliveUnits(state)) {
@@ -372,6 +380,12 @@ function drawPlan(u, p) {
       wire(prev, next, color, 5);
       prev = next;
     }
+    if (p.boost) {
+      const def = moveOf(state, u, true);
+      const end = p.path.at(-1);
+      if (def.impact || def.landDelay || def.landHeal) drawAround(end, 1, def.landHeal ? PAL.good : PAL.charge);
+      tag(`⚡ ${def.name}`, prev, -0.95, PAL.charge);
+    }
     ring(prev, HEX * 0.45, color);
     label(when, prev.x, prev.y, { size: Math.max(12, px(15)), bold: 800, align: 'center', stroke: PAL.ink });
     return;
@@ -390,25 +404,35 @@ function drawPlan(u, p) {
   const t = cellAt(cell.x, cell.y);
   const self = cell.x === u.x && cell.y === u.y;
   const attack = p.action === 'attack';
+  const dev = attack ? attackOf(state, u) : planDeviceOf(state, u, p);
   const col = attack ? '#ffae2b' : p.skill === 'fire' ? PAL.charge : PAL.device;
   if (aim === 'line') for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 8, { stroke: col, width: 1.5, dash: [3, 3] });
   if (!self) wire(from, t, col, 3, attack ? [7, 6] : [3, 6]);
-  hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });
+  if (aim !== 'self') hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });
+  if (attack && dev.pierce) for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 6, { fill: `${col}2e`, stroke: col, width: 2 });
+  const spread = aim === 'self' ? 1 : dev.splashRadius ?? (dev.splash || dev.kind === 'blast' ? 1 : 0);
+  if (spread) drawAround(cell, spread, col);
   if (attack) {
     const ch = p.bonus ? 0 : chargeOf(state, u);
-    return tag(`공격 · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
+    return tag(`${dev.form ? `⚡ ${dev.name}` : '공격'} · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
   }
-  const dev = planDeviceOf(state, u, p);
   const to = dev.kind === 'push' && !self && pushDest(state, u, cell);
   if (to) {
     const d = cellAt(to.x, to.y);
     wire(t, d, col, 5);
     ring(d, HEX * 0.35, col, [4, 3]);
   }
-  if (dev.kind === 'blast') {
-    for (const n of hexNeighbors(cell.x, cell.y)) if (inBounds(state, n.x, n.y)) hexMark(n.x, n.y, 8, { fill: `${col}1c`, stroke: `${col}99`, width: 1.5, dash: [3, 3] });
+  tag(`${dev.form ? `⚡ ${dev.name}` : { fire: '⚡ 발사', push: '밀치기' }[p.skill] ?? dev.name} · ${when}${lost}`, t, self ? 1.05 : -0.95, col);
+}
+
+/** 가운데 칸에서 radius 칸 안까지 퍼지는 효과의 범위 */
+function drawAround(center, radius, col) {
+  for (let y = 0; y < app.state.height; y++) {
+    for (let x = 0; x < app.state.width; x++) {
+      const d = hexDistance(center, { x, y });
+      if (d >= 1 && d <= radius) hexMark(x, y, 8, { fill: `${col}1c`, stroke: `${col}99`, width: 1.5, dash: [3, 3] });
+    }
   }
-  tag(`${{ fire: '⚡ 발사', push: '밀치기' }[p.skill] ?? dev.name} · ${when}${lost}`, t, self ? 1.05 : -0.95, col);
 }
 
 /** 충전의 목표 칸과 주변 6칸 */

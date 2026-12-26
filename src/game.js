@@ -11,13 +11,13 @@
 // 턴 충전 구조(turnMode 'windup', 시험 중): 큰 기술은 준비 턴에 목표 칸을 고정하고(unit.windup), 다음 턴부터 발사.
 //   준비 턴에는 행동 시기가 없고(timing 0 = 턴 끝), 교란탄을 맞으면 그 턴의 준비만 실패. 발사가 취소되면 충전은 남음.
 //   상대에게는 충전 중이라는 것만 보이고 목표 칸은 숨김 (감지로 공개되면 windup.seen).
-// 충전 행동 구조(turnMode 'stage'): [충전]도 행동 하나. unit.stage 가 쌓이고, 다음 기술 1회를 강화하며 모두 사라짐.
+// 충전 행동 구조(turnMode 'stage'): [충전]도 행동 하나. unit.stage 가 쌓이고, 단계에 따라 다른 기술(forms)로 바뀐 행동을 1회 쓰면 모두 사라짐.
 // 시너지(data/synergies.js): 관계가 있는 같은 편 캐릭터의 행동 시기와 대상에 따라 발생. 효과는 unit.fx 에 그 턴 동안만 남음.
 // 예외: 주시자의 '대응'(respond) — 실행 중에 감시 구역 안의 적이 아군을 노리면 그 시기 직전에 멈추고(state.response),
 //   아직 행동하지 않은 그 아군이 예정 행동을 즉시 수행하는 다른 행동으로 바꿀 수 있음. runNextTick 을 다시 부르면 이어짐.
 // 예외(시험 중): 주시자의 '감지' — 양쪽이 확정한 뒤 감지된 적의 행동만 공개하고, 감지한 쪽이 다시 고름 (confirmPlans).
 
-import { hexDistance, hexNeighbors, hexBeyond, hexStep } from './hex.js';
+import { hexDistance, hexNeighbors, hexBeyond, hexStep, hexCenter } from './hex.js';
 
 export const key = (x, y) => `${x},${y}`;
 
@@ -95,8 +95,8 @@ export function moveCost(state, unit, x, y) {
  * 이동 가능한 칸 (다른 캐릭터 위치는 계획 시점에 무시 — 실행 때 막히면 그 자리에서 멈춤).
  * Map<"x,y", { cost, prev }>
  */
-export function reachableTiles(state, unit) {
-  const budget = state.data.rules.moveRange;
+export function reachableTiles(state, unit, boost = false) {
+  const budget = moveOf(state, unit, boost).range;
   const best = new Map([[key(unit.x, unit.y), { cost: 0, prev: null }]]);
   const queue = [{ x: unit.x, y: unit.y, cost: 0 }];
   while (queue.length) {
@@ -119,13 +119,14 @@ export function reachableTiles(state, unit) {
 //
 //   area — 칸을 지정. 실행할 때 사용자의 위치에서 그 칸이 사거리 밖이면 취소
 //   unit — 캐릭터를 지정. 사용자나 대상이 움직여도 따라가고, 실행할 때 대상이 사거리 밖이거나 쓰러졌으면 취소
+//   self — 칸을 고르지 않고 자기 주변 6칸에 적용 (충전으로 바뀐 기술). 취소되지 않음
 //   line — 6방향 중 하나를 지정. 사용자를 따라 움직이고 취소되지 않음.
 //          처음 만나는 상대편에게 막히고, 쓰는 쪽의 아군은 통과
 // 판정은 모두 행동하는 순간의 위치 기준. state.aimMode 가 tile 이면 유형 없이 칸만 보고 취소도 없음(이전 규칙).
 
 const typed = (state) => state.aimMode === 'typed';
-export const attackAim = (state, unit) => (typed(state) ? stats(state, unit).aim ?? 'area' : 'tile');
-export const skillAim = (state, dev) => (typed(state) ? dev?.aim ?? 'area' : 'tile');
+export const attackAim = (state, unit) => skillAim(state, attackOf(state, unit));
+export const skillAim = (state, dev) => (typed(state) || dev?.aim === 'self' ? dev?.aim ?? 'area' : 'tile');
 export const planAim = (state, unit, plan) =>
   (plan.action === 'attack' ? attackAim(state, unit) : skillAim(state, planDeviceOf(state, unit, plan)));
 
@@ -134,7 +135,7 @@ const inRange = ([minR, maxR], a, b) => {
   return d >= minR && d <= maxR;
 };
 const planRange = (state, unit, plan) =>
-  (plan.action === 'attack' ? stats(state, unit) : planDeviceOf(state, unit, plan)).range;
+  (plan.action === 'attack' ? attackOf(state, unit) : planDeviceOf(state, unit, plan)).range;
 
 /** from 에서 dir 방향으로 뻗는 칸들 (맵 안에서 최대 length 칸) */
 export function linePath(state, from, dir, length) {
@@ -165,6 +166,7 @@ export const planLine = (state, unit, plan) => linePath(state, unit, plan.dir, p
 export function aimCell(state, unit, plan, pos = unit) {
   const aim = planAim(state, unit, plan);
   if (aim === 'tile') return plan.target;
+  if (aim === 'self') return { x: pos.x, y: pos.y };
   const range = planRange(state, unit, plan);
   if (aim === 'line') return lineEnd(state, unit, pos, plan.dir, range[1]);
   let cell = plan.target;
@@ -196,7 +198,8 @@ function settleAims(state, actors) {
 
 /** pos 에 있을 때 [공격]이 foe 에게 닿는지 (AI·화면용) */
 export function attackReaches(state, unit, foe, pos = unit) {
-  const { range } = stats(state, unit);
+  const { range } = attackOf(state, unit);
+  if (attackAim(state, unit) === 'self') return hexDistance(pos, foe) === 1;
   if (attackAim(state, unit) !== 'line') return inRange(range, pos, foe);
   const dir = lineDir(state, pos, foe.x, foe.y, range[1]);
   if (dir < 0) return false;
@@ -213,6 +216,7 @@ function aimFields(state, unit, aim, range, x, y) {
 
 /** 고를 수 있는 칸인지: 대상 지정은 (수리면 아군, 아니면 적) 캐릭터가 있는 칸만, 방향 지정은 6방향의 길 위만 */
 function aimable(state, unit, aim, range, x, y, ally = false) {
+  if (aim === 'self') return x === unit.x && y === unit.y;
   if (aim === 'line') return lineDir(state, unit, x, y, range[1]) >= 0;
   if (!inRange(range, unit, { x, y })) return false;
   if (aim !== 'unit') return true;
@@ -231,7 +235,7 @@ export function attackableTiles(state, unit) {
   return out;
 }
 
-const canAttackTile = (state, unit, x, y) => aimable(state, unit, attackAim(state, unit), stats(state, unit).range, x, y);
+const canAttackTile = (state, unit, x, y) => aimable(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
 
 /** 지금 명령을 받는 계획: 추가 행동이나 감시 대응을 고르는 중이면 그 행동, 아니면 원래 행동 */
 export const editPlanOf = (state, unit) => state.bonus?.plans[unit.id] ?? state.response?.plans[unit.id] ?? planOf(state, unit);
@@ -248,20 +252,21 @@ export function canPlan(state, unit) {
 /** 추가 행동이 이동으로 제한되는 중인지 */
 const bonusMoveOnly = (state) => !!state.bonus?.moveOnly;
 
-export function planMove(state, unit, x, y) {
-  if (!canPlan(state, unit)) return false;
-  const tiles = reachableTiles(state, unit);
+/** boost: 충전을 써서 강화 이동. 아니면 평소 이동이고 충전은 남음 */
+export function planMove(state, unit, x, y, boost = false) {
+  if (!canPlan(state, unit) || (boost && !canBoostMove(state, unit))) return false;
+  const tiles = reachableTiles(state, unit, boost);
   if (!tiles.has(key(x, y))) return false;
   const plan = editPlanOf(state, unit);
   if (x === unit.x && y === unit.y) fillPlan(state, unit, plan, { action: 'none' });
-  else fillPlan(state, unit, plan, { action: 'move', path: pathFrom(tiles, unit, x, y) });
+  else fillPlan(state, unit, plan, { action: 'move', boost, path: pathFrom(tiles, unit, x, y) });
   return true;
 }
 
 /** 이전 행동의 흔적을 지우고 새 행동을 적는다. 시기는 유지하되, 시기가 없는 행동(충전 준비)이었으면 속도로 되돌림 */
 function fillPlan(state, unit, plan, fields) {
   const timing = plan.timing || speedOf(state, unit);
-  Object.assign(plan, { path: [], target: null, targetId: null, dir: null, skill: null, timing }, fields);
+  Object.assign(plan, { path: [], target: null, targetId: null, dir: null, skill: null, boost: false, stage: stageOf(state, unit), timing }, fields);
 }
 
 /** reachableTiles 결과에서 (x, y) 까지의 경로 */
@@ -276,7 +281,7 @@ function pathFrom(tiles, unit, x, y) {
 
 export function planAttack(state, unit, x, y) {
   if (!canPlan(state, unit) || bonusMoveOnly(state) || !inBounds(state, x, y) || !canAttackTile(state, unit, x, y)) return false;
-  const fields = aimFields(state, unit, attackAim(state, unit), stats(state, unit).range, x, y);
+  const fields = aimFields(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
   fillPlan(state, unit, editPlanOf(state, unit), { action: 'attack', ...fields });
   return true;
 }
@@ -314,17 +319,32 @@ export function planCharge(state, unit) {
 /** 기술을 강화하는 단계: 쌓은 충전 + 시너지로 이번 행동에만 더해진 단계 */
 const powerStage = (state, unit) => stageOf(state, unit) + (unit.fx?.stage ?? 0);
 
-/** 충전으로 [공격]에 더해지는 피해 */
-export const attackBoost = (state, unit) => powerStage(state, unit) * (stats(state, unit).charge?.damage ?? 0);
-
-/** 충전 단계만큼 강화한 기술 정의 */
-function boosted(state, unit, dev) {
-  const stage = powerStage(state, unit);
-  if (!dev?.charge || !stage) return dev;
-  const out = { ...dev };
-  for (const [f, v] of Object.entries(dev.charge)) out[f] = (dev[f] ?? 0) + v * stage;
+/** 충전 단계에 맞는 기술로 바꾼 정의. 단계별 기술(forms)이 없으면 그대로 */
+function formOf(state, def, stage) {
+  if (!def?.forms || stage <= 0) return def;
+  const n = Math.min(stage, def.forms.length);
+  const form = def.forms[n - 1];
+  const plus = (form.plus ?? 0) + (stage - n) * (state.data.rules.chargeAction?.overflow ?? 0);
+  const out = { ...def, ...form, form: n };
+  for (const f of ['damage', 'power']) if (def[f] != null && def.kind !== 'delay') out[f] = def[f] + plus;
   return out;
 }
+
+/** 지금 단계로 쓰는 [공격]의 정의 */
+export function attackOf(state, unit) {
+  const { range, damage, aim, attackForms } = stats(state, unit);
+  return formOf(state, { name: '공격', range, damage, aim, forms: attackForms }, powerStage(state, unit));
+}
+
+/** [이동]의 정의. boost 면 충전 단계에 맞는 강화 이동 (시너지로 더해진 단계는 이동에 쓰지 않음) */
+export const moveOf = (state, unit, boost = false) =>
+  formOf(state, { name: '이동', range: state.data.rules.moveRange, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0);
+
+/** 강화 이동을 고를 수 있는지 */
+export const canBoostMove = (state, unit) => stageOf(state, unit) > 0 && !state.bonus && !!stats(state, unit).moveForms;
+
+/** 충전으로 [공격]에 더해지는 피해 */
+export const attackBoost = (state, unit) => attackOf(state, unit).damage - stats(state, unit).damage;
 
 /** 기술을 실제로 썼으면(빗나가도) 충전이 모두 사라진다. 쓰기 전에 취소된 행동은 여기 오지 않아 충전이 남음 */
 function spendStage(state, unit) {
@@ -348,7 +368,7 @@ function resolveCharges(state, actors) {
 }
 
 /** 장치 자리에서 쓰는 기술의 정의 (충전 강화 포함). skill 이 없으면 고유 장치 */
-export const skillOf = (state, unit, skill) => boosted(state, unit, baseSkillOf(state, unit, skill));
+export const skillOf = (state, unit, skill) => formOf(state, baseSkillOf(state, unit, skill), powerStage(state, unit));
 
 function baseSkillOf(state, unit, skill) {
   if (skill === 'push') return pushOf(state, unit) && { ...pushOf(state, unit), kind: 'push' };
@@ -457,7 +477,7 @@ export function chargeOf(state, unit) {
 export const chargeBonus = (state, stage) => stage * (state.data.rules.charge?.perStage ?? 0);
 
 /** 노출 상태면 받는 피해가 늘어남 */
-const exposeBonus = (state, unit) => (unit.exposed ? state.data.rules.watch?.exposeBonus ?? 0 : 0);
+const exposeBonus = (state, unit) => (unit.exposed || state.zones.some((z) => z.exposes && z.side !== unit.side && inWatchZone(z, unit.x, unit.y)) ? state.data.rules.watch?.exposeBonus ?? 0 : 0);
 
 /** 시너지로 이번 턴에 더해지거나 빠지는 피해 */
 const fxDamage = (unit) => unit.fx?.damage ?? 0;
@@ -561,23 +581,32 @@ function resolveTogether(state, actors, timing) {
   armWatches(state, actors.filter(watching), timing);
   dropWindups(state, actors);
   const extraHits = [];
-  resolveMoves(state, actors.filter((u) => planOf(state, u).action === 'move'), extraHits);
+  // 피해를 모두 적용한 뒤에 처리할 것: 수리, 밀어내기, 기절, 노출
+  const after = { heals: [], knocks: [], stuns: [], exposes: [] };
+  resolveMoves(state, actors.filter((u) => planOf(state, u).action === 'move'), timing, extraHits, after);
   const isPush = (u) => planOf(state, u).action === 'device' && planOf(state, u).skill === 'push';
   settleAims(state, actors.filter(isPush));
-  resolvePushes(state, actors.filter(isPush), timing, extraHits);
+  resolvePushes(state, actors.filter(isPush), timing, extraHits, after);
   settleAims(state, actors.filter((u) => !watching(u) && !isPush(u)));
-  resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !watching(u) && !isPush(u)), timing, extraHits);
+  resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !watching(u) && !isPush(u)), timing, extraHits, after);
   dropOrphanZones(state);
   checkWinner(state);
 }
 
 /** 같은 시기의 이동을 한 칸씩 동시에 진행. 같은 칸을 노리면 둘 다 멈춘다. */
-function resolveMoves(state, allMovers, extraHits) {
+function resolveMoves(state, allMovers, timing, extraHits, after) {
   // 예측에 걸려 '이동 정지'를 당한 캐릭터는 출발하지 않음
   const movers = allMovers.filter((u) => {
     const dest = planOf(state, u).path.at(-1);
     return !triggerWatches(state, u, 'move', dest, extraHits).cancel;
   });
+  for (const u of movers) {
+    const p = planOf(state, u);
+    if (!moveOf(state, u, p.boost).leap) continue;
+    // 뛰어넘기: 길 위에서 가장 멀리 있는 빈 칸으로 바로 이동
+    const free = p.path.findLast((c) => !unitAt(state, c.x, c.y) && !barrierAt(state, c.x, c.y));
+    p.path = [free ?? p.path[0]];
+  }
   const progress = new Map(movers.map((u) => [u, 0]));
   const longest = Math.max(0, ...movers.map((u) => planOf(state, u).path.length));
   for (let step = 0; step < longest; step++) {
@@ -604,9 +633,32 @@ function resolveMoves(state, allMovers, extraHits) {
     }
     for (const u of pending) addLog(state, `  ${unitLabel(state, u)}: 길이 막혀 멈춤`);
   }
+  const landings = [];
   for (const u of movers) {
-    if (progress.get(u) > 0) addLog(state, `  ${unitLabel(state, u)} 이동`);
+    if (!progress.get(u)) continue;
+    const { boost } = planOf(state, u);
+    const def = moveOf(state, u, boost);
+    addLog(state, `  ${unitLabel(state, u)} ${boost ? `[${def.name}]` : '이동'}`);
+    if (!boost) continue;
+    state.events.push({ type: 'status', unitId: u.id, text: def.name });
+    spendStage(state, u);
+    landings.push([u, def]);
   }
+  for (const [u, def] of landings) land(state, u, def, timing, extraHits, after);
+}
+
+const foesNear = (state, unit, radius = 1, center = unit) =>
+  aliveUnits(state).filter((v) => v.side !== unit.side && hexDistance(center, v) <= radius);
+const alliesNear = (state, unit) => aliveUnits(state).filter((v) => v.side === unit.side && hexDistance(unit, v) <= 1);
+
+/** 강화 이동으로 도착한 곳에서 일어나는 효과 */
+function land(state, u, def, timing, hits, after) {
+  for (const v of foesNear(state, u)) {
+    if (def.impact) hits.push({ a: u, victim: v, damage: deviceDamage(state, u, v, def.impact) });
+    if (def.landKnock) after.knocks.push({ v, from: { x: u.x, y: u.y } });
+    if (def.landDelay) delayUnit(state, v, def.landDelay, timing);
+  }
+  if (def.landHeal) for (const ally of alliesNear(state, u)) after.heals.push({ a: u, ally, amount: def.landHeal });
 }
 
 /**
@@ -634,14 +686,14 @@ export function pushDest(state, from, target) {
  * 밀려날 칸에 다른 캐릭터·장막이 있으면 충돌: 위치는 그대로이고 밀려나던 쪽이 기절한다.
  * 기절(unit.stunned)은 이번 턴 끝까지이고, 아직 행동 전이면 예정 행동이 취소된다 (맵 끝은 밀리지 않기만 함).
  */
-function resolvePushes(state, pushers, timing, extraHits) {
+function resolvePushes(state, pushers, timing, extraHits, after) {
   const jobs = [];
   for (const a of pushers) {
     const { target } = planOf(state, a);
     const suppressed = isBasicOnly(state, a);
     if (triggerWatches(state, a, 'device', null, extraHits).cancel) continue;
-    const { power = 0 } = planDeviceOf(state, a); // 밀치기 피해는 충전했을 때만
-    addLog(state, `  ${unitLabel(state, a)}: [${pushOf(state, a).name}]`);
+    const { name, power = 0, aim, stun } = planDeviceOf(state, a); // 피해는 충전했을 때만
+    addLog(state, `  ${unitLabel(state, a)}: [${name}]`);
     spendStage(state, a);
     state.events.push({ type: 'device', attackerId: a.id, kind: 'push', x: target.x, y: target.y });
     if (suppressed) {
@@ -649,12 +701,37 @@ function resolvePushes(state, pushers, timing, extraHits) {
       continue;
     }
     const v = unitAt(state, target.x, target.y);
-    if (!v || v.side === a.side) addLog(state, '    밀어낼 적이 없음');
-    else {
-      jobs.push({ v, to: pushDest(state, a, target) });
-      if (power) extraHits.push({ a, victim: v, damage: deviceDamage(state, a, v, power) });
+    const victims = aim === 'self' ? foesNear(state, a) : v && v.side !== a.side ? [v] : [];
+    if (!victims.length) addLog(state, '    밀어낼 적이 없음');
+    for (const e of victims) {
+      jobs.push({ v: e, to: pushDest(state, a, e) });
+      if (power) extraHits.push({ a, victim: e, damage: deviceDamage(state, a, e, power) });
+      if (stun) after.stuns.push(e);
     }
   }
+  shove(state, jobs, timing);
+}
+
+/** 기절: 아직 행동 전이면 예정 행동이 취소됨. 취소됐는지 반환 */
+function stunUnit(state, v, timing) {
+  const p = planOf(state, v);
+  const stopped = p.action !== 'none' && p.timing < timing;
+  if (stopped) p.action = 'none';
+  v.stunned = true;
+  state.events.push({ type: 'status', unitId: v.id, text: stopped ? '기절! 행동 취소' : '기절!' });
+  return stopped;
+}
+
+/** 맞은 적이 밀려날 칸: 방향 공격은 그 방향, 나머지는 중심에서 멀어지는 쪽 */
+function knockDest(state, { v, from, dir }) {
+  const c = hexCenter(from.x, from.y, 1);
+  const far = (n) => { const p = hexCenter(n.x, n.y, 1); return Math.hypot(p.cx - c.cx, p.cy - c.cy); };
+  const to = dir != null ? hexStep(v, dir) : hexNeighbors(v.x, v.y).sort((m, n) => far(n) - far(m))[0];
+  return inBounds(state, to.x, to.y) ? to : null;
+}
+
+/** 여러 적을 한꺼번에 1칸씩 밀어낸다. jobs: [{ v, to }] (to 가 null 이면 맵 끝) */
+function shove(state, jobs, timing) {
   const free = jobs.filter(({ to }) => to && !unitAt(state, to.x, to.y) && !barrierAt(state, to.x, to.y));
   for (const j of jobs) {
     const clash = free.some((o) => o !== j && (o.v === j.v || (j.to && o.to.x === j.to.x && o.to.y === j.to.y)));
@@ -662,12 +739,8 @@ function resolvePushes(state, pushers, timing, extraHits) {
       // 충돌: 밀려날 칸에 오브젝트가 있거나, 함께 밀려난 다른 적과 같은 칸에서 부딪힘
       const crash = typed(state) && (j.to && !free.includes(j) || free.some((o) => o.v !== j.v && o.to.x === j.to?.x && o.to.y === j.to?.y));
       if (crash) {
-        const p = planOf(state, j.v);
-        const stopped = p.action !== 'none' && p.timing < timing;
-        if (stopped) p.action = 'none';
-        j.v.stunned = true;
+        const stopped = stunUnit(state, j.v, timing);
         addLog(state, `    ${unitLabel(state, j.v)}: 뒤와 충돌해 기절 ${stopped ? '(예정 행동 취소)' : '(이미 행동했거나 같은 시기라 취소할 행동 없음)'}`);
-        state.events.push({ type: 'status', unitId: j.v.id, text: stopped ? '기절! 행동 취소' : '기절!' });
         continue;
       }
       addLog(state, `    ${unitLabel(state, j.v)}: 뒤가 막혀 밀리지 않음`);
@@ -682,7 +755,7 @@ function resolvePushes(state, pushers, timing, extraHits) {
     const p = planOf(state, v);
     if (p?.action !== 'move' || p.timing >= timing) continue;
     const dest = p.path.at(-1);
-    const tiles = reachableTiles(state, v);
+    const tiles = reachableTiles(state, v, p.boost);
     if (tiles.has(key(dest.x, dest.y))) p.path = pathFrom(tiles, v, dest.x, dest.y);
     else {
       p.action = 'none';
@@ -694,14 +767,13 @@ function resolvePushes(state, pushers, timing, extraHits) {
 /**
  * 같은 시기의 공격·장치는 모두 계산한 뒤 한꺼번에 적용 (서로 쓰러뜨릴 수 있음).
  * 장치 효과:
- *   blast   — 목표 칸에 피해, 주변 6칸의 적에게 splash 비율만큼 피해
+ *   blast   — 목표 칸에 피해, 주변 6칸(splashRadius)의 적에게 splash 비율만큼 피해
  *   delay   — 목표 칸의 적이 아직 행동 전이면 행동 시기를 power 만큼 늦춤 (1 아래로 밀리면 행동 취소)
  *   heal    — 목표 칸의 아군 체력을 power 만큼 회복
  *   barrier — 목표 칸에 증기 장막: 다음 턴이 끝날 때까지 아무도 그 칸으로 이동할 수 없음
  */
-function resolveActions(state, allActors, timing, extraHits = []) {
-  const hits = extraHits;
-  const heals = [];
+function resolveActions(state, allActors, timing, hits, after) {
+  const { heals } = after;
   const enemyAt = (a, x, y) => {
     const v = unitAt(state, x, y);
     return v && (v.side !== a.side || state.data.rules.friendlyFire) ? v : null;
@@ -718,22 +790,34 @@ function resolveActions(state, allActors, timing, extraHits = []) {
     const basicOnly = isBasicOnly(state, a);
     if (action === 'attack') {
       const victim = enemyAt(a, target.x, target.y);
-      const boost = basicOnly ? 0 : attackBoost(state, a);
+      const atk = attackOf(state, a);
+      if (atk.lunge) lungeTo(state, a, target);
+      const marks = attackMarks(state, a, atk, planOf(state, a), victim);
       spendStage(state, a);
-      if (!victim) {
-        addLog(state, `  ${unitLabel(state, a)}의 공격이 빗나감 (빈 칸)`);
+      if (!marks.length) {
+        addLog(state, `  ${unitLabel(state, a)}의 공격이 빗나감${atk.aim === 'self' ? '' : ' (빈 칸)'}`);
         state.events.push({ type: 'miss', attackerId: a.id, x: target.x, y: target.y });
         continue;
       }
       const charge = basicOnly ? 0 : chargeOf(state, a);
+      const boost = basicOnly ? 0 : atk.damage - stats(state, a).damage;
       if (basicOnly && chargeOf(state, a) > 0) logBasicOnly(state, a, '충전 보너스 없음');
+      if (basicOnly && atk.form) logBasicOnly(state, a, '강화 효과 없음');
       if (charge > 0) addLog(state, `  ${unitLabel(state, a)}: 충전 ${charge}단계 공격`);
+      if (atk.form) addLog(state, `  ${unitLabel(state, a)}: [${atk.name}]`);
       if (reflected.has(a)) {
         // 피해 반사: 공격자가 자기 공격을 그대로 맞음
         hits.push({ a, victim: a, damage: computeDamage(state, a, a, charge, boost), reflected: true });
         continue;
       }
-      hits.push({ a, victim, damage: computeDamage(state, a, victim, charge, boost) });
+      // 기본 행동만: 강화로 늘어난 대상과 부가 효과가 빠지고 하나만 맞힘
+      for (const { v, ratio } of basicOnly ? marks.slice(0, 1) : marks) {
+        hits.push({ a, victim: v, damage: ratio === 1 ? computeDamage(state, a, v, charge, boost) : deviceDamage(state, a, v, Math.floor(atk.damage * ratio)) });
+        if (basicOnly) continue;
+        if (atk.knock) after.knocks.push({ v, from: { x: a.x, y: a.y }, dir: atk.pierce ? planOf(state, a).dir : null });
+        if (atk.stun && v === victim) after.stuns.push(v);
+        if (atk.expose) after.exposes.push(v);
+      }
       continue;
     }
 
@@ -752,32 +836,22 @@ function resolveActions(state, allActors, timing, extraHits = []) {
     if (dev.kind === 'blast') {
       const center = enemyAt(a, target.x, target.y);
       if (center) hits.push({ a, victim: center, damage: deviceDamage(state, a, center, dev.power) });
-      for (const n of basicOnly ? [] : hexNeighbors(target.x, target.y)) {
-        const v = inBounds(state, n.x, n.y) && enemyAt(a, n.x, n.y);
-        if (v) hits.push({ a, victim: v, damage: deviceDamage(state, a, v, Math.floor(dev.power * (dev.splash ?? 0.5))) });
+      for (const v of basicOnly ? [] : aliveUnits(state)) {
+        const d = hexDistance(target, v);
+        if (d < 1 || d > (dev.splashRadius ?? 1) || !enemyAt(a, v.x, v.y)) continue;
+        hits.push({ a, victim: v, damage: deviceDamage(state, a, v, Math.floor(dev.power * (dev.splash ?? 0.5))) });
+        if (dev.knock) after.knocks.push({ v, from: target });
       }
       if (!hits.some((h) => h.a === a)) addLog(state, '    맞은 적 없음');
     } else if (dev.kind === 'heal') {
       const ally = unitAt(state, target.x, target.y);
-      if (ally && ally.side === a.side) heals.push({ a, ally, amount: dev.power });
-      else addLog(state, '    수리할 대상이 없음');
+      const allies = dev.aim === 'self' ? alliesNear(state, a) : ally && ally.side === a.side ? [ally] : [];
+      for (const v of allies) heals.push({ a, ally: v, amount: dev.power, shield: dev.shield });
+      if (!allies.length) addLog(state, '    수리할 대상이 없음');
     } else if (dev.kind === 'delay') {
-      const v = enemyAt(a, target.x, target.y);
-      const p = v && planOf(state, v);
-      if (!v) {
-        addLog(state, '    빗나감 (빈 칸)');
-      } else if (!p || p.timing >= timing || p.action === 'none') {
-        addLog(state, `    ${unitLabel(state, v)}은(는) 이미 행동했거나 같은 시기라 효과 없음`);
-      } else if (p.timing - dev.power < 1) {
-        p.action = 'none';
-        addLog(state, `    ${unitLabel(state, v)}의 행동이 취소됨 (시기 1 미만)`);
-        state.events.push({ type: 'status', unitId: v.id, text: '취소' });
-      } else {
-        p.timing -= dev.power;
-        if (!state.ticks.includes(p.timing)) state.ticks = [...state.ticks, p.timing].sort((x, y) => y - x);
-        addLog(state, `    ${unitLabel(state, v)}의 행동이 시기 ${p.timing}로 늦춰짐`);
-        state.events.push({ type: 'status', unitId: v.id, text: `지연 → ${p.timing}` });
-      }
+      const victims = dev.splashRadius ? foesNear(state, a, dev.splashRadius, target) : [enemyAt(a, target.x, target.y)].filter(Boolean);
+      if (!victims.length) addLog(state, '    빗나감 (빈 칸)');
+      for (const v of victims) delayUnit(state, v, dev.power, timing);
     } else if (dev.kind === 'barrier') {
       state.barriers = state.barriers.filter((b) => !(b.x === target.x && b.y === target.y));
       state.barriers.push({ x: target.x, y: target.y, until: state.turn + (dev.duration ?? 1) });
@@ -785,6 +859,13 @@ function resolveActions(state, allActors, timing, extraHits = []) {
   }
   const standing = new Set(aliveUnits(state));
   for (const h of hits) {
+    const blocked = Math.min(h.victim.shield?.amount ?? 0, h.damage);
+    if (blocked) {
+      h.victim.shield.amount -= blocked;
+      h.damage -= blocked;
+      addLog(state, `  ${unitLabel(state, h.victim)}: 보호막이 ${blocked} 막음`);
+      state.events.push({ type: 'status', unitId: h.victim.id, text: `보호막 -${blocked}` });
+    }
     h.victim.hp = Math.max(0, h.victim.hp - h.damage);
     state.events.push({ type: 'hit', attackerId: h.a.id, victimId: h.victim.id, damage: h.damage });
     const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
@@ -793,6 +874,11 @@ function resolveActions(state, allActors, timing, extraHits = []) {
   scoreRivals(state, hits, [...standing].filter((v) => v.hp <= 0));
   for (const h of heals) {
     if (h.ally.hp <= 0) continue;
+    if (h.shield) {
+      h.ally.shield = { amount: Math.max(h.shield, h.ally.shield?.amount ?? 0), until: state.turn + 1 };
+      state.events.push({ type: 'status', unitId: h.ally.id, text: `보호막 ${h.ally.shield.amount}` });
+      addLog(state, `    ${unitLabel(state, h.ally)}: 보호막 ${h.ally.shield.amount}`);
+    }
     const max = stats(state, h.ally).hp;
     const amount = Math.min(h.amount, max - h.ally.hp);
     if (amount <= 0) {
@@ -802,6 +888,66 @@ function resolveActions(state, allActors, timing, extraHits = []) {
     h.ally.hp += amount;
     state.events.push({ type: 'heal', unitId: h.ally.id, amount });
     addLog(state, `    ${unitLabel(state, h.ally)} ${amount} 수리`);
+  }
+  const alive = (v) => v.hp > 0;
+  for (const v of after.exposes.filter(alive)) {
+    v.exposed = true;
+    addLog(state, `    ${unitLabel(state, v)}: 노출`);
+    state.events.push({ type: 'status', unitId: v.id, text: '노출' });
+  }
+  for (const v of after.stuns.filter(alive)) {
+    addLog(state, `    ${unitLabel(state, v)}: 기절${stunUnit(state, v, timing) ? ' (예정 행동 취소)' : ''}`);
+  }
+  shove(state, after.knocks.filter((k) => alive(k.v)).map((k) => ({ v: k.v, to: knockDest(state, k) })), timing);
+}
+
+/** 공격이 맞히는 적들: [{ v, ratio }]. victim 은 목표 칸의 적 (없을 수 있음) */
+function attackMarks(state, a, atk, plan, victim) {
+  const all = (list) => list.map((v) => ({ v, ratio: 1 }));
+  if (atk.aim === 'self') return all(foesNear(state, a));
+  if (atk.pierce && plan.dir != null) {
+    return all(linePath(state, a, plan.dir, atk.range[1]).map((c) => unitAt(state, c.x, c.y)).filter((v) => v && v.side !== a.side));
+  }
+  const near = atk.splash ? foesNear(state, a, 1, plan.target).filter((v) => v !== victim).map((v) => ({ v, ratio: atk.splash })) : [];
+  return victim ? [...all([victim, ...chained(state, a, victim, atk.chain ?? 0)]), ...near] : near;
+}
+
+/** 대상에서 시작해 2칸 안의 가장 가까운 다른 적으로 이어지는 순서 */
+function chained(state, a, first, count) {
+  const out = [];
+  let last = first;
+  while (out.length < count) {
+    const next = foesNear(state, a, 2, last).filter((v) => v !== first && !out.includes(v)).sort((m, n) => hexDistance(last, m) - hexDistance(last, n))[0];
+    if (!next) break;
+    out.push(next);
+    last = next;
+  }
+  return out;
+}
+
+/** 대상 옆의 빈 칸 중 가장 가까운 곳으로 뛰어든다 */
+function lungeTo(state, a, target) {
+  if (hexDistance(a, target) <= 1) return;
+  const spot = hexNeighbors(target.x, target.y)
+    .filter((c) => inBounds(state, c.x, c.y) && !unitAt(state, c.x, c.y) && !barrierAt(state, c.x, c.y))
+    .sort((m, n) => hexDistance(a, m) - hexDistance(a, n))[0];
+  if (spot) Object.assign(a, { x: spot.x, y: spot.y });
+}
+
+/** 아직 행동 전이면 시기를 늦춘다. 1 아래로 밀리면 행동 취소 */
+function delayUnit(state, v, power, timing) {
+  const p = planOf(state, v);
+  if (!p || p.timing >= timing || p.action === 'none') {
+    addLog(state, `    ${unitLabel(state, v)}은(는) 이미 행동했거나 같은 시기라 효과 없음`);
+  } else if (p.timing - power < 1) {
+    p.action = 'none';
+    addLog(state, `    ${unitLabel(state, v)}의 행동이 취소됨 (시기 1 미만)`);
+    state.events.push({ type: 'status', unitId: v.id, text: '취소' });
+  } else {
+    p.timing -= power;
+    if (!state.ticks.includes(p.timing)) state.ticks = [...state.ticks, p.timing].sort((x, y) => y - x);
+    addLog(state, `    ${unitLabel(state, v)}의 행동이 시기 ${p.timing}로 늦춰짐`);
+    state.events.push({ type: 'status', unitId: v.id, text: `지연 → ${p.timing}` });
   }
 }
 
@@ -847,12 +993,20 @@ function armWatches(state, watchers, timing) {
 /** 이 행동이 아군 a 를 노리는지 (공격 칸·장치 효과 범위에 a 가 있는지, 지목했는지, 방향의 길 위에 있는지) */
 function targetsUnit(state, actor, ally) {
   const p = planOf(state, actor);
-  if (!p.target || ally.hp <= 0) return false;
+  if (ally.hp <= 0) return false;
+  if (p.action === 'move') {
+    const def = moveOf(state, actor, p.boost);
+    return !!(def.impact || def.landKnock || def.landDelay) && hexDistance(p.path.at(-1), ally) === 1;
+  }
+  if (!p.target) return false;
   const aim = planAim(state, actor, p);
-  if (aim === 'unit') return p.targetId === ally.id;
+  const def = p.action === 'attack' ? attackOf(state, actor) : planDeviceOf(state, actor, p);
+  if (aim === 'self') return hexDistance(actor, ally) === 1;
   if (aim === 'line') return planLine(state, actor, p).some((c) => c.x === ally.x && c.y === ally.y);
-  if (p.target.x === ally.x && p.target.y === ally.y) return true;
-  return p.action === 'device' && planDeviceOf(state, actor)?.kind === 'blast' && hexDistance(p.target, ally) === 1;
+  const main = aim === 'unit' ? unitById(state, p.targetId) : null;
+  if (main ? main === ally : p.target.x === ally.x && p.target.y === ally.y) return true;
+  if (main && def.chain && chained(state, actor, main, def.chain).includes(ally)) return true;
+  return hexDistance(main ?? p.target, ally) <= (def.splashRadius ?? (def.splash || def.kind === 'blast' ? 1 : 0));
 }
 
 /**
@@ -923,6 +1077,9 @@ function logBasicOnly(state, u, what) {
   state.events.push({ type: 'status', unitId: u.id, text: `감시: ${what}` });
 }
 
+/** 감시를 유지한 채 하는 강화 이동인지 */
+export const keepsZone = (state, u, p = planOf(state, u)) => p.action === 'move' && !!moveOf(state, u, p.boost).keepZone;
+
 /** 이번 시기에 행동하는 주시자들의 구역을 켜고, 옮기고, 끈다. */
 function updateZones(state, actors, timing) {
   const before = [...state.zones];
@@ -939,12 +1096,12 @@ function updateZones(state, actors, timing) {
       state.zones = state.zones.filter((z) => z !== old);
       state.zones.push({
         watcherId: u.id, side: u.side, effect: dev.mode, timing,
-        aura: dev.mode === 'respond' ? dev.aura ?? null : null,
+        aura: dev.mode === 'respond' ? dev.aura ?? null : null, exposes: !!dev.exposes,
         x: p.target.x, y: p.target.y, radius: dev.radius ?? 1, marked: [],
       });
       addLog(state, `  ${unitLabel(state, u)}: [${dev.name}] 감시 구역 ${old ? '이동' : '설정'}`);
       state.events.push({ type: 'device', attackerId: u.id, kind: 'watch', x: p.target.x, y: p.target.y });
-    } else if (old && !['none', 'charge'].includes(p.action)) {
+    } else if (old && !['none', 'charge'].includes(p.action) && !keepsZone(state, u)) {
       state.zones = state.zones.filter((z) => z !== old);
       addLog(state, `  ${unitLabel(state, u)}: 다른 행동을 해서 감시 종료`);
     }
@@ -968,6 +1125,12 @@ function hasPendingAction(state, unit, timing) {
   return p.timing < timing || !(isWatch(state, unit) && isSurveil(deviceOf(state, unit))); // 같은 시기의 감시는 이미 켜짐
 }
 
+/** 지금 위치에서 계획한 행동을 할 수 있는지 (사거리를 벗어났으면 false) */
+function canStrike(state, u) {
+  const p = planOf(state, u);
+  return ['attack', 'device'].includes(p.action) ? !!aimCell(state, u, p) : p.action === 'move';
+}
+
 /** 이번 시기에 행동하려는 적 중 감시 구역 안에서 아군을 노리는 적을 찾아 대응을 연다 */
 function openResponse(state, actors, timing) {
   const zones = state.zones.filter((z) => z.effect === 'respond');
@@ -975,7 +1138,7 @@ function openResponse(state, actors, timing) {
   const plans = {};
   for (const e of actors) {
     const side = zones.find((z) => z.side !== e.side && inWatchZone(z, e.x, e.y))?.side;
-    if (!side || !['attack', 'device'].includes(planOf(state, e).action) || !aimCell(state, e, planOf(state, e))) continue;
+    if (!side || !canStrike(state, e)) continue;
     const allies = aliveUnits(state).filter((u) => u.side === side && hasPendingAction(state, u, timing) && threatens(state, e, u));
     if (!allies.length) continue;
     threats.push({ enemyId: e.id, allyIds: allies.map((u) => u.id) });
@@ -1057,7 +1220,7 @@ function detect(state) {
 function threatens(state, enemy, ally) {
   const p = planOf(state, enemy);
   if (p.action === 'device' && !['blast', 'delay', 'push'].includes(planDeviceOf(state, enemy).kind)) return false;
-  return ['attack', 'device'].includes(p.action) && targetsUnit(state, enemy, ally);
+  return ['move', 'attack', 'device'].includes(p.action) && targetsUnit(state, enemy, ally);
 }
 
 const BONUS_TIMING = 99; // 어떤 행동 시기보다도 먼저
@@ -1080,14 +1243,15 @@ function resolveBonus(state) {
     if (u.hp <= 0) continue;
     const p = main[u.id];
     if (u.stunned) p.action = 'none'; // 추가 행동 중에 기절
+    const formGone = (p.stage ?? 0) !== stageOf(state, u) && (p.boost || ['attack', 'device'].includes(p.action)); // 충전을 추가 행동에 써 버림
     const usedDevice = p.action === 'device' && !p.skill && u.cooldown > 1;
-    if (usedDevice || !canStillAct(state, u, u)) {
+    if (usedDevice || formGone || !canStillAct(state, u, u)) {
       p.action = 'none';
-      addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : '위치가 바뀌어'} 원래 행동 취소`);
+      addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : formGone ? '충전을 써 버려' : '위치가 바뀌어'} 원래 행동 취소`);
       state.events.push({ type: 'status', unitId: u.id, text: '원래 행동 취소' });
     } else if (p.action === 'move') {
       const dest = p.path.at(-1);
-      p.path = pathFrom(reachableTiles(state, u), u, dest.x, dest.y);
+      p.path = pathFrom(reachableTiles(state, u, p.boost), u, dest.x, dest.y);
     }
   }
   if (state.winner) state.phase = 'over';
@@ -1100,10 +1264,10 @@ export function canStillAct(state, unit, pos) {
   const at = { ...unit, x: pos.x, y: pos.y };
   if (p.action === 'move') {
     const dest = p.path.at(-1);
-    return (dest.x !== at.x || dest.y !== at.y) && reachableTiles(state, at).has(key(dest.x, dest.y));
+    return (dest.x !== at.x || dest.y !== at.y) && reachableTiles(state, at, p.boost).has(key(dest.x, dest.y));
   }
   if (typed(state)) return (p.skill !== 'fire' || !!unit.windup) && !!aimCell(state, unit, p, pos);
-  if (p.action === 'attack') return inRange(stats(state, unit).range, at, p.target);
+  if (p.action === 'attack') return inRange(attackOf(state, unit).range, at, p.target);
   // 발사는 목표 칸이 고정이라 거리와 무관. 대신 그 자리에서 충전을 유지하고 있어야 함
   if (p.skill === 'fire') return !!unit.windup && at.x === unit.x && at.y === unit.y;
   return inRange(planDeviceOf(state, unit).range, at, p.target);
@@ -1152,7 +1316,7 @@ export const rivalScore = (state, pair, unit) => state.scores[pair.key]?.[unit.i
 
 /** 지금 계획대로면 라이벌 둘이 함께 노리는 적들. 감시 대응과 같은 기준(효과 적용 범위)으로 본다 */
 export function sharedTargets(state, { units }) {
-  const aims = (u, foe) => threatens(state, u, foe) && !!aimCell(state, u, planOf(state, u));
+  const aims = (u, foe) => threatens(state, u, foe) && canStrike(state, u);
   return aliveUnits(state).filter((foe) => foe.side !== units[0].side && units.every((u) => aims(u, foe)));
 }
 
@@ -1285,6 +1449,7 @@ function endRound(state) {
     if (u.cooldown > 0) u.cooldown -= 1;
     u.exposed = false;
     u.stunned = false;
+    if (u.shield && u.shield.until <= state.turn) u.shield = null;
     u.fx = null;
     // 충전 준비는 턴이 끝날 때 완료 (교란탄에 취소됐으면 plan.action 이 none)
     const p = planOf(state, u);

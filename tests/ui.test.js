@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { ui } from '../src/ui.js';
-import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides } from '../src/app.js';
+import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles } from '../src/app.js';
 import { resetBoard, updateView, drawBoard, tilePoint, tileAt } from '../src/board.js';
 import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings } from '../src/screens.js';
 
@@ -136,6 +136,28 @@ test('시너지가 걸리면 행동 시기 표에 늘어난 속도 칸까지 나
     setTimeline(true);
     draw(size);
     checkButtons(size, `${name} 시너지 행동 시기`);
+  }
+});
+
+test('충전한 캐릭터의 바뀐 기술 버튼과 범위 표시가 화면 안에 있다', () => {
+  for (const [name, size] of Object.entries(SCREENS)) {
+    for (const stage of [1, 2]) {
+      for (const c of ['sweeper', 'disruptor', 'mender', 'watcher']) {
+        begin();
+        const u = app.state.units.find((v) => v.character === c);
+        u.stage = stage;
+        focusUnit(u);
+        draw(size);
+        checkButtons(size, `${name} ${c} ${stage}단계`);
+        for (const [act, skill, boost] of [['move', undefined, true], ['attack'], ['device'], ...(c === 'disruptor' ? [['device', 'push']] : [])]) {
+          focusUnit(u);
+          chooseAction(act, undefined, skill, boost);
+          draw(size);
+          if (app.targeting) tapTile([...targetTiles()].map((k) => k.split(',').map(Number)).map(([x, y]) => ({ x, y }))[0]);
+          draw(size);
+        }
+      }
+    }
   }
 });
 
