@@ -32,11 +32,10 @@ const fxDamage = (unit) => unit.fx?.damage ?? 0;
 /** 공격 피해. charge(턴 내 충전)와 boost(충전 행동)를 주지 않으면 공격자의 지금 상태에서 읽는다. */
 export function computeDamage(state, attacker, defender, charge = chargeOf(state, attacker), boost = attackBoost(state, attacker)) {
   const a = stats(state, attacker);
-  const d = stats(state, defender);
-  const raw = a.damage + chargeBonus(state, charge) + boost + fxDamage(attacker) - (d.defense ?? 0) + exposeBonus(state, defender);
+  const raw = a.damage + chargeBonus(state, charge) + boost + fxDamage(attacker) + exposeBonus(state, defender);
   return Math.max(state.data.rules.minDamage, raw);
 }
 
 export function deviceDamage(state, attacker, defender, power) {
-  return Math.max(state.data.rules.minDamage, power + fxDamage(attacker) - (stats(state, defender).defense ?? 0) + exposeBonus(state, defender));
+  return Math.max(state.data.rules.minDamage, power + fxDamage(attacker) + exposeBonus(state, defender));
 }

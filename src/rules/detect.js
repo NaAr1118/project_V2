@@ -2,7 +2,7 @@
 
 import { startBattle } from './battle.js';
 import { chargeOf } from './damage.js';
-import { pathFrom, reachableTiles } from './paths.js';
+import { reroute } from './paths.js';
 import { BONUS_TIMING, bonusPlan, canStillAct } from './plan.js';
 import { resolveTogether } from './resolve.js';
 import { isDetect, stageOf } from './skills.js';
@@ -79,8 +79,7 @@ function resolveBonus(state) {
       addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : formGone ? '충전을 써 버려' : '위치가 바뀌어'} 원래 행동 취소`);
       record(state, 'status', { unitId: u.id, text: '원래 행동 취소' });
     } else if (p.action === 'move') {
-      const dest = p.path.at(-1);
-      p.path = pathFrom(reachableTiles(state, u, p.boost), u, dest.x, dest.y);
+      p.path = reroute(state, u, p);
     }
   }
   if (state.winner) state.phase = 'over';

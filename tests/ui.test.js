@@ -10,6 +10,7 @@ import { battleOrder, planning } from '../src/app/phase.js';
 import { applyOverrides, openSettings } from '../src/app/settings.js';
 import { app } from '../src/app/store.js';
 import { synergyCards } from '../src/app/synergy-text.js';
+import { skillBlocks, statCells } from '../src/app/unit-text.js';
 import { openMenu, setTimeline } from '../src/app/windows.js';
 import { tileAt, tilePoint } from '../src/board/camera.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
@@ -182,6 +183,13 @@ test('칸만 지정하는 방식에서도 길을 뚫는 강화 공격의 계획�
   } finally { GAME_DATA.rules.aimMode = aimMode; }
 });
 
+test('이전에 저장한 설정에 방어가 남아 있어도 적용되지 않는다', () => {
+  applyOverrides({ sweeper: { hp: 20, defense: 5 } });
+  const { sweeper } = GAME_DATA.characters;
+  assert.deepEqual([sweeper.hp, sweeper.defense], [20, undefined]);
+  applyOverrides({});
+});
+
 test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으로 되돌릴 수 있다', () => {
   applyOverrides({ relations: { rival: 'none', admire: 'mender>watcher' } });
   assert.deepEqual(GAME_DATA.relations, [{ type: 'admire', from: 'mender', to: 'watcher' }]);
@@ -189,6 +197,15 @@ test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으
   assert.equal(synergyCards().length, 1);
   applyOverrides({ relations: { rival: '없는 값' } });
   assert.equal(GAME_DATA.relations.length, 2);
+});
+
+test('캐릭터 패널의 능력치 칸은 충전 단계와 속도만 보여주고, 적의 공격 거리와 피해는 기술 설명에 남는다', () => {
+  begin();
+  const [mine, foe] = ['player', 'enemy'].map((side) => app.state.units.find((u) => u.side === side));
+  assert.deepEqual(statCells(mine), [['충전 단계', '0/2'], ['속도', '4', false]]);
+  mine.stage = 2;
+  assert.equal(statCells(mine)[0][1], '2/2');
+  assert.match(skillBlocks(foe)[0].text, /피해 \d/);
 });
 
 test('세로 화면에서는 아군이 아래, 적이 위', () => {
@@ -211,6 +228,40 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
   tapTile({ x: 11, y: 7 });
   assert.equal(app.targeting, null);
   assert.equal(app.state.plans[u.id].action, 'none');
+});
+
+test('여러 칸을 걷는 이동은 한 칸씩 고르고, 다시 누르거나 버튼으로 거기까지 확정한다', () => {
+  const pick = () => {
+    begin();
+    const u = app.state.units.find((v) => v.character === 'mender');
+    u.stage = 1;
+    focusUnit(u);
+    chooseAction('move', undefined, undefined, true);
+    return u;
+  };
+  let u = pick();
+  const [a, b] = [{ x: u.x + 1, y: u.y }, { x: u.x + 2, y: u.y }];
+  tapTile(a);
+  assert.deepEqual(app.targeting.steps, [a], '아직 고르는 중');
+  tapTile(b);
+  assert.equal(app.targeting, null, '다 고르면 확정');
+  assert.deepEqual(app.state.plans[u.id].path, [a, b]);
+  u = pick();
+  tapTile(a);
+  tapTile(a);
+  assert.deepEqual(app.state.plans[u.id].path, [a]);
+  for (const [name, size] of Object.entries(SCREENS)) {
+    u = pick();
+    tapTile(a);
+    draw(size);
+    checkButtons(size, `${name} 경로`);
+    ui.hits.find((h) => h.id === 'steps-done').onTap();
+    assert.deepEqual(app.state.plans[u.id].path, [a]);
+  }
+  u = pick();
+  tapTile(a);
+  tapTile({ x: 11, y: 7 });
+  assert.deepEqual([app.targeting, app.state.plans[u.id].action], [null, 'none'], '범위 밖은 취소');
 });
 
 for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다`, (t) => {

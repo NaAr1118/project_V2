@@ -2,7 +2,7 @@
 
 import { hexDistance } from '../hex.js';
 import { aimCell, planLine, skillAim } from './aim.js';
-import { moveOf, planDeviceOf, planSkillOf, usesSkill } from './skills.js';
+import { planDeviceOf, planMoveOf, planSkillOf, usesSkill } from './skills.js';
 import { foesNear, planOf, unitById } from './state.js';
 
 /** 대상에서 시작해 2칸 안의 가장 가까운 다른 적으로 이어지는 순서 */
@@ -26,8 +26,9 @@ export function targetsUnit(state, actor, ally) {
   const p = planOf(state, actor);
   if (ally.hp <= 0) return false;
   if (p.action === 'move') {
-    const def = moveOf(state, actor, p.boost);
-    return !!(def.impact || def.landKnock || def.landDelay) && hexDistance(p.path.at(-1), ally) === 1;
+    const def = planMoveOf(state, actor, p);
+    if (def.type === 'dash') return ally.side !== actor.side && p.path.some((c) => c.x === ally.x && c.y === ally.y);
+    return !!def.landDelay && hexDistance(p.path.at(-1), ally) === 1;
   }
   if (!p.target) return false;
   const def = planSkillOf(state, actor, p);

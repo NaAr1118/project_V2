@@ -1,7 +1,7 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, deviceOf, isSurveil, isWatchDev, planOf, sideName, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, deviceOf, isSurveil, isWatchDev, moveOf, planOf, sideName, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
 import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
@@ -23,7 +23,7 @@ export function phaseText() {
 
 export const modeText = () => `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`;
 
-/** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것] */
+/** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것, 지금까지 고른 길로 확정할 수 있는지] */
 export function guideText() {
   const { state, targeting } = app;
   const u = unitById(state, targeting.unitId);
@@ -31,12 +31,17 @@ export function guideText() {
   const isDev = targeting.action === 'device';
   const aim = targetingAim();
   let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+  if (targeting.action === 'move') {
+    const { type, range } = moveOf(state, u, targeting.boost);
+    if (type === 'dash') what = '돌진할 방향';
+    if (targeting.steps) what = `${targeting.steps.length + 1}/${range}번째 칸`;
+  }
   if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '장치를 쓸 적';
   if (aim === 'line') what = isDev ? '장치를 쓸 방향' : '공격할 방향';
   if (targeting.skill === 'windup') what = '고정할 목표 칸';
   if (targeting.skill === 'push') what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
   if (isDev && !targeting.skill && isWatchDev(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
-  return [stats(state, u).name, `${what} 선택`];
+  return [stats(state, u).name, `${what} 선택`, !!targeting.steps?.length];
 }
 
 export const confirmLabel = () => (responding() ? '대응 확정' : choosingBonus() ? '추가 행동 확정' : reselecting() ? '다시 확정' : '전투 시작');

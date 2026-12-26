@@ -18,7 +18,14 @@ export const AIM_MODES = {
   tile: ['이전 방식 (칸만 지정)', '모든 행동이 칸을 골라요. 밀려나도 정한 칸에 그대로 나가요.'],
 };
 
-export const AIM_NAME = { area: '범위', unit: '대상', line: '방향', self: '주변' };
+export const AIM_NAME = { area: '범위', unit: '대상', line: '방향', self: '주변', walk: '일반', leap: '도약', dash: '돌진' };
+
+/** 이동 유형마다 기술 설명 뒤에 붙이는 글 */
+export const MOVE_TIP = {
+  walk: '앞이 막히면 멈춘다.',
+  leap: '그 칸에 누가 있으면 그 앞에 떨어진다.',
+  dash: '그 적이 쓰러지면 계속 나아간다.',
+};
 
 const AIM_TIP = {
   area: '칸을 지정. 실행할 때 그 칸이 사거리 밖이면 취소',

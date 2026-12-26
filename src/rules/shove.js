@@ -4,10 +4,10 @@ import { hexBeyond, hexCenter, hexNeighbors, hexStep } from '../hex.js';
 import { showForm, spendStage } from './acting.js';
 import { typed } from './aim.js';
 import { deviceDamage } from './damage.js';
-import { pathFrom, reachableTiles } from './paths.js';
+import { reroute } from './paths.js';
 import { triggerWatches } from './predict.js';
 import { planDeviceOf } from './skills.js';
-import { addLog, barrierAt, foesNear, inBounds, key, planOf, record, unitAt, unitLabel } from './state.js';
+import { addLog, barrierAt, foesNear, inBounds, planOf, record, unitAt, unitLabel } from './state.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
 /** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
@@ -84,9 +84,8 @@ export function shove(state, jobs, timing) {
     record(state, 'status', { unitId: v.id, text: '밀려남', by: j.by });
     const p = planOf(state, v);
     if (p?.action !== 'move' || p.timing >= timing) continue;
-    const dest = p.path.at(-1);
-    const tiles = reachableTiles(state, v, p.boost);
-    if (tiles.has(key(dest.x, dest.y))) p.path = pathFrom(tiles, v, dest.x, dest.y);
+    const path = reroute(state, v, p);
+    if (path) p.path = path;
     else {
       p.action = 'none';
       addLog(state, `    ${unitLabel(state, v)}: 밀려나서 이동 실패`);

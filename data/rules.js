@@ -51,7 +51,7 @@ export const RULES = {
   // 모든 캐릭터의 이동 범위 (타일 수). 1 = 인접한 칸으로만 이동
   moveRange: 1,
 
-  // 피해 = max(minDamage, 공격자 damage - 대상 defense)
+  // 피해 = max(minDamage, 공격자 damage + 더해지는 피해)
   minDamage: 1,
   // 공격한 칸에 아군이 있어도 피해를 줄지
   friendlyFire: false,

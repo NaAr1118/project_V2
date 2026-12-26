@@ -15,13 +15,14 @@ import { drawSettings } from './screens/settings-screen.js';
 import { drawTimeline } from './screens/timeline.js';
 import { drawUnitPanels } from './screens/unit-panel.js';
 import { stage } from './stage/index.js';
-import { hit, ui } from './ui/index.js';
+import { hit, machine, MECH, mounted, rewind, ui, whileLocked } from './ui/index.js';
 
 /** 새 게임을 시작할 때 화면 쪽에 남은 것을 비운다 */
 export function resetFrame() {
   resetView();
   resetTokens();
   stage.reset();
+  rewind('deck', 'hud', 'slot-toggle'); // 전장과 계기판이 다시 자리를 잡으며 시작
 }
 
 /**
@@ -29,26 +30,31 @@ export function resetFrame() {
  * held: 시점을 부드럽게 움직이지 않고 바로 맞춤, pointing: 마우스가 전장의 칸을 가리키는 중
  */
 export function drawFrame(mode, dt, { held = false, pointing = false } = {}) {
-  Object.assign(ui, { now: performance.now(), hits: [], clip: null, locked: false, animating: false });
+  Object.assign(ui, { now: performance.now(), frame: ui.frame + 1, hits: [], clip: null, locked: false, animating: false });
   ui.ctx.setTransform(ui.dpr * ui.s, 0, 0, ui.dpr * ui.s, 0, 0);
-  if (app.menu || !app.state) drawMenu(mode);
-  else drawGame(mode, dt, held, pointing);
+  const inMenu = app.menu || !app.state;
+  drawBackdrop();
+  // 메뉴와 전장이 바뀌는 동안에는 나가는 쪽과 들어오는 쪽을 함께 그림
+  const deck = machine('deck', !inMenu, MECH.deck);
+  if (app.state && deck.shown) whileLocked(inMenu, () => drawGame(mode, dt, held, pointing, deck));
+  drawMenu(mode, inMenu);
   drawSettings(mode);
   drawBanner();
 }
 
-function drawGame(mode, dt, held, pointing) {
-  drawBackdrop();
+/** deck: 전장이 올라온 정도. 새 게임은 아래에서 올라와 자리를 잡은 뒤 가까워짐 */
+function drawGame(mode, dt, held, pointing, deck) {
+  const open = !app.menu;
   stage.step(dt);
   const look = stage.boardLook();
   const { rect, focus, area } = boardFrame(mode);
   updateView(rect, focus, mode === 'tall', held, dt, look.zoomTo);
   updateTokens(dt, look.pose);
   hit('board', 0, 0, ui.W, ui.H, { pan: true, cursor: 'grab', onTap: (p) => tapTile(tileAt(p)) });
-  drawBoard(pointing ? tileAt(ui.pointer) : null, look);
+  mounted({ ...deck, live: true }, MECH.deck, 'down', { x: 0, y: 0, w: ui.W, h: ui.H }, () => drawBoard(pointing ? tileAt(ui.pointer) : null, look));
   stage.drawBehind(area);
-  drawHud(mode);
-  drawBottomSlot(mode);
+  drawHud(mode, open);
+  drawBottomSlot(mode, open);
   drawAlert(mode);
   drawLog(mode);
   drawUnitPanels(mode);

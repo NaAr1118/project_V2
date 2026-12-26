@@ -36,7 +36,7 @@ export function applyOverrides(o) {
   for (const [id, vals] of Object.entries(o)) {
     const c = GAME_DATA.characters[id];
     if (!c) continue;
-    const { device, charge, ...rest } = vals; // charge: 이전 버전의 단계당 수치 (지금은 쓰지 않음)
+    const { device, charge, defense, ...rest } = vals; // charge(단계당 수치)·defense(방어): 이전 버전의 값, 지금은 없음
     Object.assign(c, rest);
     // 장치는 설정 창에서 바꿀 수 있는 값만 덮어씀
     if (!device || !c.device) continue;
@@ -89,7 +89,7 @@ function setRelation(type, value) {
 /** [필드, 이름, 최소, 최대] */
 export const SETTING_FIELDS = [
   ['hp', 'HP', 1, 99], ['speed', '속도', 1, GAME_DATA.rules.maxSpeed], ['range0', '최소 사거리', 1, 9], ['range1', '최대 사거리', 1, 9],
-  ['damage', '피해', 0, 99], ['defense', '방어', 0, 99], ['devPower', '장치 위력', 0, 99], ['devCooldown', '장치 재충전', 0, 9],
+  ['damage', '피해', 0, 99], ['devPower', '장치 위력', 0, 99], ['devCooldown', '장치 재충전', 0, 9],
   ['windPower', '턴 충전 위력', 0, 99],
 ];
 
@@ -100,7 +100,7 @@ export function openSettings() {
   const chars = {};
   for (const [id, c] of Object.entries(characters)) {
     chars[id] = {
-      hp: c.hp, speed: c.speed, range0: c.range[0], range1: c.range[1], damage: c.damage, defense: c.defense ?? 0,
+      hp: c.hp, speed: c.speed, range0: c.range[0], range1: c.range[1], damage: c.damage,
       devPower: c.device && (c.device.power ?? 0), devCooldown: c.device && (c.device.cooldown ?? 0),
       windPower: c.device?.windup?.power,
     };
@@ -129,7 +129,7 @@ function readSettings() {
   const { draft } = app;
   const o = { version: SETTINGS_VERSION, turnMode: draft.turnMode, aimMode: draft.aimMode, aiSpecials: draft.aiSpecials, relations: { rival: draft.rival, admire: draft.admire } };
   for (const [id, v] of Object.entries(draft.chars)) {
-    o[id] = { hp: v.hp, speed: v.speed, range: [v.range0, v.range1], damage: v.damage, defense: v.defense };
+    o[id] = { hp: v.hp, speed: v.speed, range: [v.range0, v.range1], damage: v.damage };
     const dev = ORIGINAL_CHARACTERS[id]?.device;
     if (!dev) continue;
     o[id].device = { ...dev, forms: undefined, power: v.devPower, cooldown: v.devCooldown };

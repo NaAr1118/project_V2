@@ -62,9 +62,15 @@ export function attackOf(state, unit) {
 /** 충전으로 [공격]에 더해지는 피해 */
 export const attackBoost = (state, unit) => attackOf(state, unit).damage - stats(state, unit).damage;
 
-/** [이동]의 정의. boost 면 충전 단계에 맞는 강화 이동 (시너지로 더해진 단계는 이동에 쓰지 않음) */
+/**
+ * [이동]의 정의. boost 면 충전 단계에 맞는 강화 이동 (시너지로 더해진 단계는 이동에 쓰지 않음)
+ * type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js
+ */
 export const moveOf = (state, unit, boost = false) =>
-  formOf(state, { name: '이동', range: state.data.rules.moveRange, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0);
+  formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0);
+
+/** 계획한 이동의 정의. 걷는 중이면 출발할 때의 것 (충전은 첫 칸에서 이미 사라짐) */
+export const planMoveOf = (state, unit, plan = planOf(state, unit)) => plan.going ?? moveOf(state, unit, plan.boost);
 
 /** 강화 이동을 고를 수 있는지 */
 export const canBoostMove = (state, unit) => stageOf(state, unit) > 0 && !state.bonus && !!stats(state, unit).moveForms;

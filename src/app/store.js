@@ -7,7 +7,7 @@ export const app = {
   state: null,
   focusId: null, // 확대해서 보고 있는 캐릭터
   lastFocusId: null, // 패널이 닫히는 동안 보여줄 캐릭터
-  targeting: null, // { unitId, action, watchAct, skill } — 범위를 표시하고 대상을 기다리는 중
+  targeting: null, // { unitId, action, watchAct, skill, boost, steps } — 범위를 표시하고 대상을 기다리는 중
   revealing: false, // 확정 ~ 감지 공개 연출 중 (조작 불가)
   menu: false, settings: false, result: false, // 열려 있는 화면
   logOpen: false,

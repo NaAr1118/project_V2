@@ -29,7 +29,7 @@ export function drawEffects(ctx) {
   }
 }
 
-const FIELD_TINT = { ...STYLE_TINT, push: PAL.device, landing: '#ffc27a' };
+const FIELD_TINT = { ...STYLE_TINT, push: PAL.device, ram: '#ffc27a' };
 export const tintOf = (style) => FIELD_TINT[style] ?? PLAIN_TINT;
 
 const POP = {
