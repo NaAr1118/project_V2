@@ -45,11 +45,11 @@ function noteBox(tone, lines, x, y, w) {
 function statRow(u, x, y, w, h = 42) {
   const cells = statCells(u);
   const cw = (w - (cells.length - 1) * 4) / cells.length;
-  cells.forEach(([name, v], i) => {
+  cells.forEach(([name, v, changed], i) => {
     const cx = x + i * (cw + 4);
     well(cx, y, cw, h);
     label(name, cx + cw / 2, y + (h < 40 ? 10 : 12), { size: 11, align: 'center', color: PAL.muted });
-    odometer(`stat-${u.id}-${i}`, v, cx + cw / 2, y + h - (h < 40 ? 12 : 14), h < 40 ? 16.5 : 19, { ready: gaugeOn, order: i, size: 17, title: true, color: PAL.text, max: cw - 4 });
+    odometer(`stat-${u.id}-${i}`, v, cx + cw / 2, y + h - (h < 40 ? 12 : 14), h < 40 ? 16.5 : 19, { ready: gaugeOn, order: i, size: 17, title: true, color: changed ? PAL.charge : PAL.text, max: cw - 4 });
   });
   return h;
 }

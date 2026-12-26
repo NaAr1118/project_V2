@@ -199,10 +199,10 @@ test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으
   assert.equal(GAME_DATA.relations.length, 2);
 });
 
-test('캐릭터 패널의 능력치 칸은 충전 단계와 이동만 보여주고, 적의 공격 거리와 피해는 기술 설명에 남는다', () => {
+test('캐릭터 패널의 능력치 칸은 충전 단계와 속도만 보여주고, 적의 공격 거리와 피해는 기술 설명에 남는다', () => {
   begin();
   const [mine, foe] = ['player', 'enemy'].map((side) => app.state.units.find((u) => u.side === side));
-  assert.deepEqual(statCells(mine), [['충전 단계', '0/2'], ['이동', '1']]);
+  assert.deepEqual(statCells(mine), [['충전 단계', '0/2'], ['속도', '4', false]]);
   mine.stage = 2;
   assert.equal(statCells(mine)[0][1], '2/2');
   assert.match(skillBlocks(foe)[0].text, /피해 \d/);

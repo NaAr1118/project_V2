@@ -5,7 +5,7 @@ import { hexDistance } from '../hex.js';
 import {
   actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
   computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, maxStage, moveOf, planDeviceOf, plannedFx,
-  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, unitAt, unitById, zoneOf,
+  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, zoneOf,
 } from '../rules/index.js';
 import { ACTION_NAME, deviceDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
 import { bonusOf, canCommand, planVisible, windupVisible } from './phase.js';
@@ -113,10 +113,11 @@ export function statusNotes(u) {
   return out;
 }
 
-/** 행동에 따라 달라지지 않는 상태만: [[이름, 값]]. 공격의 사거리·피해는 행동 버튼과 기술 설명, 속도는 행동 시기에서 보여줌 */
+/** 충전 단계와 속도: [[이름, 값, 시너지로 바뀌었는지]]. 공격의 사거리·피해는 행동 버튼과 기술 설명에서 보여줌 */
 export function statCells(u) {
   const { state } = app;
-  const cells = [['이동', `${GAME_DATA.rules.moveRange}`]];
+  const plus = topTiming(state, u) - speedOf(state, u);
+  const cells = [['속도', `${speedOf(state, u)}${plus > 0 ? '+' : ''}${plus || ''}`, plus !== 0]];
   if (state.turnMode === 'stage') cells.unshift(['충전 단계', `${stageOf(state, u)}/${maxStage(state)}`]);
   return cells;
 }
