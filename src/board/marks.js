@@ -12,7 +12,7 @@ function hexPath(c, size) {
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 180) * (60 * i - (view.turned ? 0 : 30));
-    ctx.lineTo(c.x + r * Math.cos(a), c.y + r * Math.sin(a));
+    ctx.lineTo(c.x + r * Math.cos(a), c.y + r * Math.sin(a) * view.tilt);
   }
   ctx.closePath();
 }

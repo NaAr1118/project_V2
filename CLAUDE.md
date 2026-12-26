@@ -31,6 +31,9 @@
     - Claude 제안(미확정): 이동·충전·감시도 '행동'으로 세지만 그것만으로는 나오지 않음, 빗나가면 없음, 누르면 넘김, 설정 fx.closeup(all·big·off), 캐릭터 8명의 생김새. 원화가 생기면 figures.js 의 drawFigure 에서 교체.
   - 뺀 것: 모든 공격에 나오는 확대 카메라, 결과 미리보기(숨긴 계획과 충돌), 다시보기, 매번 나오는 컷신. 전장 확대는 승부를 낸 순간에만.
   - 연출 설정(fx: speed·closeup·strong·sound)은 캐릭터 설정과 따로 저장하고 바로 적용. ui.reduced 면 이동·흔들림·조각 없이 순서만 유지.
+- **전투 연출 비교 시험판(이 브랜치만, 확정 아님)**: 사용자가 두 방식을 나눠 해 보고 고르기로 함. `src/app/look.js` 의 look.style, index.html 의 battle-style(주소에 `?style=limbus` 도 됨). `npm run build:single` 이 dist/war.html·dist/limbus.html 을 만듦.
+  - war 워 게임형(사용자 지정): 장기말 + 캐릭터별 고유 문양(stage/emblems.js), 명령할 때 캐릭터 모습(stage/portrait.js, Live2D 대신 임시 움직임), 특수 연출은 다른 화면(closeup.js 전체 화면, duet.js 시너지 장면). 말의 모습은 fx.piece(crest 문양만 · sd 문양+SD, SD는 Claude 제안).
+  - limbus 림버스 컴퍼니형(사용자 지정): 캐릭터가 전장에 서 있고(stage/units.js·field-figure.js) 이동·공격도 전장 안에서. scene.js 의 field: look(카메라)·ready(준비 자세)·call(자막). 전장을 기울임(view.tilt).
 - 장치는 최종 기획에서 별도 행동이 아니라 일반 행동에 붙는 개념이 될 예정(사용자).
 - UI는 HTML로 짜지 않음(사용자 지정): 메뉴·HUD·패널·설정·결과까지 전부 캔버스 하나에 직접 그리고 입력도 캔버스에서 처리. HTML 요소·CSS로 화면을 추가하지 말 것. 놋쇠·무쇠·톱니 스팀펑크 스타일(Claude 제안).
 - 반응형(사용자 지정): 배치는 pickLayout이 wide(데스크톱·태블릿 가로)·tall(세로)·short(휴대폰 가로) 중에서 고르고 UI 배율 ui.s를 정함. 좌표는 CSS 픽셀이 아니라 UI 단위. 노치는 ui.safe. Claude 제안: tall은 맵을 90도 돌려 아군이 아래, 좌우 패널 대신 아래 패널 하나. short는 행동 시기 버튼이 오른쪽 아래.

@@ -42,7 +42,7 @@ export function drawCutin() {
   const opts = { size, title: true };
   const tw = Math.min(textWidth(c.name, opts), W * 0.62);
   const x0 = W / 2 - (r * 2 + 16 + tw) / 2 + slide;
-  medallion(s.symbol, sideColor(u.side), x0 + r, cy, r);
+  medallion(u.character, s.symbol, sideColor(u.side), x0 + r, cy, r);
   label(s.name, x0 + r * 2 + 18, cy - size * 0.62, { size: size * 0.42, bold: 800, color: PAL.soft });
   label(c.name, x0 + r * 2 + 16, cy + size * 0.2, { ...opts, color: PAL.gold, stroke: PAL.ink, strokeWidth: 6, max: W * 0.62 });
   ctx.restore();

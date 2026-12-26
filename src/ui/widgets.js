@@ -113,7 +113,14 @@ export function scrollAt(p) {
 }
 
 /** 톱니 테두리의 둥근 얼굴 자리: 가운데에 기호 */
-export function medallion(symbol, color, cx, cy, r) {
+/** 캐릭터 표시를 그리는 방법. 연출이 문양이나 얼굴로 바꿔 넣음 (stage/index.js). 비어 있으면 글자 */
+export const markArt = { draw: null };
+export function charMark(character, symbol, x, y, size, opts) {
+  if (ui.measuring) return;
+  if (markArt.draw) markArt.draw(character, x, y, size);
+  else label(symbol, x, y, { size, title: 'always', align: 'center', ...opts });
+}
+export function medallion(character, symbol, color, cx, cy, r) {
   if (ui.measuring) return;
   const { ctx } = ui;
   gearPath(ctx, cx, cy, r, 14, 0, 0.1);
@@ -131,5 +138,5 @@ export function medallion(symbol, color, cx, cy, r) {
   ctx.strokeStyle = PAL.ink;
   ctx.lineWidth = 2;
   ctx.stroke();
-  label(symbol, cx, cy, { size: r * 0.88, title: true, align: 'center', stroke: 'rgba(0,0,0,.5)', strokeWidth: 3 });
+  charMark(character, symbol, cx, cy, r * 0.88, { stroke: 'rgba(0,0,0,.5)', strokeWidth: 3 });
 }

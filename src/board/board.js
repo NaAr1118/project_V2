@@ -10,7 +10,8 @@ import { drawToken } from './token-view.js';
 
 /**
  * hover: 마우스가 올라간 칸
- * show : 연출이 전장에 더하는 것 (stage/index.js 의 boardLook). { spot: 지금 행동하는 캐릭터 id 들 (연출 중이 아니면 null), shake: 흔들린 거리, drawEffects }
+ * show : 연출이 전장에 더하는 것 (stage/index.js 의 boardLook). { spot: 지금 행동하는 캐릭터 id 들 (연출 중이 아니면 null), shake: 흔들린 거리, drawEffects,
+ *        drawUnit·depth: 말 대신 그릴 것과 그 순서, veil: 전장을 어둡게 하는 정도 }
  */
 export function drawBoard(hover, show) {
   const { state } = app;
@@ -28,9 +29,13 @@ export function drawBoard(hover, show) {
     hexMark(x, y, 4, { fill: tint(color, 1.02 * lit), stroke: tint(color, 1.3 * lit), width: 0.8 });
   }
   drawPlans(!!show.spot);
+  if (show.veil) {
+    ctx.fillStyle = `rgba(6,4,3,${show.veil})`;
+    ctx.fillRect(-20, -20, ui.W + 40, ui.H + 40);
+  }
   // 지금 행동하는 캐릭터를 맨 위에
-  const front = (u) => (show.spot?.includes(u.id) ? 1 : 0);
-  for (const u of [...state.units].sort((a, b) => front(a) - front(b))) drawToken(u, show.spot);
+  const front = show.depth ?? ((u) => (show.spot?.includes(u.id) ? 1 : 0));
+  for (const u of [...state.units].sort((a, b) => front(a) - front(b))) (show.drawUnit ?? drawToken)(u, show.spot);
   drawTags();
   show.drawEffects(ctx);
   ctx.restore();

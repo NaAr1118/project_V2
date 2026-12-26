@@ -12,7 +12,8 @@ export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
   charge: 260, cutin: 760, // 1단계 기술의 기 모으기, 2단계 기술의 이름 장면
   strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
-  closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
+  closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, duet: 1900, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
+  fieldWind: 300, fieldSolo: 620, fieldBig: 900, // 림버스 컴퍼니형의 준비 자세: 보통, 혼자 행동, 2단계 기술
   knock: 170, after: 420, fall: 430, final: 700,
 };
 
@@ -22,6 +23,9 @@ export const SCENE_MS = {
  * styleOf: 캐릭터 id → 공격 모양 (data/characters.js 의 strike)
  * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음
  * finale : 이번 일로 승부가 났는지
+ * field  : 림버스 컴퍼니형. 전장을 떠나지 않고 카메라가 다가감 (look·ready·call)
+ * duet   : 시너지를 두 캐릭터의 장면으로 보여줌
+ * ms     : 바꿔 쓸 길이 (SCENE_MS)
  * 반환값 { cues: [{ at, type, ... }], length }  — at 은 시작부터의 시간(ms), 시간 순서
  *
  * 일의 종류 (type). 화면에 보여주는 방법은 cues.js 에 같은 이름으로 있음
@@ -30,10 +34,12 @@ export const SCENE_MS = {
  *   cutin { unitId, name, ms } 기술 이름 장면      pulse { kind, x, y, radius } 구역 표시
  *   path { unitId, cells, ms, leap, slide } 이동   act { unitId, from, to, style, self, ms } 공격 동작
  *   impact { x, y, style, radius … } 닿은 순간      hit { unitId, damage, from } 피해         miss { x, y } 빗나감
+ *   look { cells, ids, zoom } 다가가 볼 칸들과 나오는 캐릭터 (cells 가 null 이면 물러남)   ready { unitId, to, style, wind, ms } 준비 자세
+ *   call { unitId, name, big, ms } 장면 자막          duet { ids, lines, ms } 시너지 장면
  *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
-export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off' } = {}) {
-  const M = SCENE_MS;
+export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off', field = false, duet = false, ms: pace = {} } = {}) {
+  const M = { ...SCENE_MS, ...pace };
   const cues = [];
   const pos = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, { x: u.x, y: u.y }]));
   const hp = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, u.hp]));
@@ -54,6 +60,13 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   }
 
   // ---------- 충전 · 시너지 · 감시 구역 ----------
+  const synergies = parts.before.filter((e) => e.type === 'synergy');
+  const pair = [...new Set(synergies.map((e) => e.unitId))].slice(0, 2);
+  if (duet && closeup !== 'off' && pair.length === 2) {
+    add(t, 'duet', { ids: pair, lines: Object.fromEntries(pair.map((id) => [id, synergies.filter((e) => e.unitId === id).map((e) => e.text)])), ms: M.duet });
+    t += M.duet;
+    parts.before = parts.before.filter((e) => e.type !== 'synergy');
+  }
   if (parts.before.length) {
     for (const e of parts.before) {
       if (e.type === 'status' || e.type === 'synergy') pop(t, e);
@@ -168,7 +181,22 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     add(t, 'spot', { ids: [a.id] });
     const cast = castOf(a, landing);
     let shot = null;
-    if (cast) {
+    if (field) {
+      // 전장 안에서 다가감: 준비 자세 → 공격. 혼자 행동하거나 2단계 기술이면 더 가까이, 더 오래
+      const big = a.skill?.stage >= 2;
+      const seen = a.device && !a.device.self ? [a.device] : a.hits.length ? a.hits.map((h) => pos[h.victimId]) : a.misses;
+      const wait = big ? M.fieldBig : cast ? M.fieldSolo : M.fieldWind;
+      const others = [...a.hits.map((h) => h.victimId), ...a.heals.map((e) => e.unitId), ...[...a.notes, ...a.shoves].map((e) => e.unitId)];
+      add(t, 'look', { cells: [{ ...pos[a.id] }, ...seen.map(({ x, y }) => ({ x, y }))], ids: [...new Set([a.id, ...others])], zoom: closeup === 'off' ? 1 : cast ? 2.6 : 1.9 });
+      if (a.skill) {
+        add(t, 'stage', { unitId: a.id, stage: 0 });
+        add(t, 'glow', { unitId: a.id, ms: wait });
+        if (!cast) add(t, 'pop', { unitId: a.id, kind: 'skill', text: a.skill.name });
+      }
+      if (cast) add(t, 'call', { unitId: a.id, name: a.skill?.name ?? null, big, ms: wait + M.strike + M.closeRest });
+      if (!landing) add(t, 'ready', { unitId: a.id, to: { x: target.x, y: target.y }, style: a.device ? a.device.kind : styleOf(a.id), wind: wait + (a.lunge ? M.step * 1.2 : 0), ms: M.strike });
+      t += wait;
+    } else if (cast) {
       if (a.skill) add(t, 'stage', { unitId: a.id, stage: 0 });
       const big = a.skill?.stage >= 2;
       add(t, 'close', { unitId: a.id, name: a.skill?.name ?? null, big, cast, style: a.device ? a.device.kind : styleOf(a.id) });
@@ -208,12 +236,14 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     }
     for (const e of a.notes) pop(t, e);
     shoves(t, a.shoves);
-    t += (shot ? M.closeRest : M.rest) + (a.shoves.length ? 90 : 0);
+    t += (shot || (field && cast) ? M.closeRest : M.rest) + (a.shoves.length ? 90 : 0);
     if (shot) {
       shot.cue.ms = t - shot.t0;
       t += M.closeOut;
     }
   }
+
+  if (field && acts.length) add(t, 'look', { cells: null });
 
   // ---------- 결과: 밀려남·기절, 쓰러짐 ----------
   if (parts.after.length) {

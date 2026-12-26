@@ -10,6 +10,7 @@
 import { GAME_DATA } from '../data/index.js';
 import { restoreGame, startGame } from './app/flow.js';
 import { loadFx } from './app/fx.js';
+import { setLook } from './app/look.js';
 import { applyOverrides, loadOverrides } from './app/settings.js';
 import { app } from './app/store.js';
 import { openMenu } from './app/windows.js';
@@ -88,6 +89,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 300));
 document.fonts?.addEventListener?.('loadingdone', () => { forgetTextSizes(); redraw(); });
 resize();
 
+setLook(new URLSearchParams(location.search).get('style') ?? document.querySelector('meta[name=battle-style]')?.content);
 loadFx();
 applyOverrides(loadOverrides());
 

@@ -2,6 +2,7 @@
 // 보이는 값(위치·체력·단계)은 말(board/tokens.js)에 바로 적고, 움직임은 pose.js, 전장 위 효과는 effects.js 에 맡깁니다.
 
 import { fx } from '../app/fx.js';
+import { onField } from '../app/look.js';
 import { app, sideColor } from '../app/store.js';
 import { tokenOf } from '../board/tokens.js';
 import { unitById } from '../rules/index.js';
@@ -10,7 +11,8 @@ import { PAL, ui } from '../ui/index.js';
 import { time } from './clock.js';
 import { showCutin } from './cutin.js';
 import { effect, popText, tintOf } from './effects.js';
-import { addMove, fallToken, flashToken, toward } from './pose.js';
+import { motionAct, motionFall, motionHurt, motionWalk } from './field-figure.js';
+import { addMove, cellGap, fallToken, flashToken, toward } from './pose.js';
 import { startShake } from './shake.js';
 import { isMelee, STYLE_SOUND } from './styles.js';
 
@@ -38,6 +40,18 @@ const CUES = {
     playSound(c.big ? 'whistle' : 'leap');
   },
 
+  duet(c, tk, playing) {
+    playing.duet = { ...c, t0: time.clock };
+    playSound('whistle');
+  },
+  // 림버스 컴퍼니형: 전장 안의 장면
+  look(c, tk, playing) { playing.look = c.cells ? c : null; },
+  call(c, tk, playing) {
+    playing.call = { ...c, t0: time.clock, sum: 0, hits: 0 };
+    playSound(c.big ? 'whistle' : 'leap');
+  },
+  ready(c, tk) { motionAct(c.unitId, c.style, tk, c.to, c.wind, c.ms); },
+
   // ---------- 알림 ----------
   pop(c, tk) {
     popText(tk.x, tk.y, c.kind, c.text);
@@ -60,6 +74,7 @@ const CUES = {
 
   // ---------- 움직임 ----------
   path(c, tk) {
+    if (!c.slide) motionWalk(c.unitId, c.cells, c.ms);
     const end = c.cells.at(-1);
     Object.assign(tk, { x: end.x, y: end.y });
     addMove(tk, { kind: 'path', ms: c.ms, cells: c.cells, leap: c.leap });
@@ -70,7 +85,11 @@ const CUES = {
     const melee = isMelee(c.style) || c.style === 'push';
     const [to] = c.to;
     const inPlace = c.self || sameCell(to, c.from);
-    if (inPlace) addMove(tk, { kind: 'spin', ms: c.ms + 180 });
+    motionAct(c.unitId, c.style, c.from, to, 60, c.ms);
+    if (onField()) {
+      // 다가가서 때리는 캐릭터는 상대 앞까지 달려갔다 돌아옴
+      if (melee && !inPlace) addMove(tk, { kind: 'rush', ms: c.ms, back: 560, dist: Math.max(0.35, cellGap(c.from, to) - 1.05), ...toward(c.from, to) });
+    } else if (inPlace) addMove(tk, { kind: 'spin', ms: c.ms + 180 });
     else addMove(tk, { kind: melee ? 'lunge' : 'recoil', ms: c.ms, back: 220, ...toward(c.from, to) });
     if (!melee && !inPlace) for (const p of c.to) effect(c.ms, 'flight', { style: c.style, from: c.from, x: p.x, y: p.y });
     playSound(STYLE_SOUND[c.style] ?? 'swing');
@@ -86,7 +105,9 @@ const CUES = {
     if (c.stop) time.hold = c.stop;
     if (c.shake) startShake(c.shake);
   },
-  hit(c, tk) {
+  hit(c, tk, playing) {
+    motionHurt(c.unitId, c.from, tk);
+    if (playing.call) { playing.call.sum += c.damage; playing.call.hits++; }
     tk.hp = Math.max(0, tk.hp - c.damage);
     if (!calm()) flashToken(tk);
     if (!sameCell(c.from, tk)) addMove(tk, { kind: 'jolt', ms: 260, ...toward(c.from, tk) });
@@ -112,6 +133,7 @@ const CUES = {
     startShake(c.shake);
   },
   fall(c, tk) {
+    motionFall(c.unitId, c.ms);
     fallToken(tk, c.ms);
     flourish(800, 'wreck', { x: tk.x, y: tk.y, color: sideColor(unitById(app.state, c.unitId).side), seed: time.clock + c.unitId });
     playSound('fall');

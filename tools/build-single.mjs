@@ -38,4 +38,10 @@ html = html.replace(
 
 mkdirSync(resolve(root, 'dist'), { recursive: true });
 writeFileSync(resolve(root, 'dist/game.html'), html);
-console.log('dist/game.html 생성 완료');
+// 연출 방식별 시험판
+for (const [style, name] of [['war', '워 게임형'], ['limbus', '림버스 컴퍼니형']]) {
+  const page = html.replace('name="battle-style" content="war"', `name="battle-style" content="${style}"`)
+    .replace('<title>헥사 택틱스</title>', `<title>헥사 택틱스 · ${name} 연출</title>`);
+  writeFileSync(resolve(root, `dist/${style}.html`), page);
+}
+console.log('dist/game.html, dist/war.html, dist/limbus.html 생성 완료');

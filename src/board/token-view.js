@@ -35,7 +35,7 @@ const circle = (x, y, r) => {
 };
 
 /** 지금 행동하는 중 / 추가 행동·대응을 고를 수 있음 / 감지됨 */
-function drawHalo(u, tk, c, r, spot) {
+export function drawHalo(u, tk, c, r, spot) {
   const { state } = app;
   const { ctx } = ui;
   const alive = tk.hp > 0;
@@ -79,7 +79,7 @@ function drawBody(u, tk, c, r) {
   }
 }
 
-function drawHp(u, tk, c, r) {
+export function drawHp(u, tk, c, r) {
   const { ctx } = ui;
   const full = stats(app.state, u).hp;
   const ratio = tk.hp / full;
@@ -99,7 +99,7 @@ function drawHp(u, tk, c, r) {
 }
 
 /** 준비됨·감시 표식·충전·기절 */
-function drawBadges(u, tk, c, r) {
+export function drawBadges(u, tk, c, r) {
   const { state } = app;
   const { ctx } = ui;
   const p = planOf(state, u);

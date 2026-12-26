@@ -29,6 +29,13 @@ export function toward(a, b) {
   return { dx: (q.cx - p.cx) / d, dy: (q.cy - p.cy) / d };
 }
 
+/** 두 칸 가운데 사이의 거리 (HEX 의 배수) */
+export function cellGap(a, b) {
+  const p = hexCenter(a.x, a.y, 1);
+  const q = hexCenter(b.x, b.y, 1);
+  return Math.hypot(q.cx - p.cx, q.cy - p.cy);
+}
+
 /** 지금 시각의 위치·기울기를 정한다 */
 export function poseToken(tk) {
   const act = actOf(tk);
@@ -51,6 +58,9 @@ export function poseToken(tk) {
     } else if (m.kind === 'lunge') {
       // 뒤로 물러났다가 달려들고, 때린 뒤 돌아옴
       push(el > m.ms ? 0.62 * (1 - easeOut((el - m.ms) / m.back)) : t < 0.45 ? -0.24 * easeOut(t / 0.45) : mixNum(-0.24, 0.62, ((t - 0.45) / 0.55) ** 2));
+    } else if (m.kind === 'rush') {
+      const home = clamp((el - m.ms - 300) / (m.back - 300), 0, 1);
+      push(m.dist * (el > m.ms ? 1 - easeInOut(home) : easeOut(clamp(t / 0.7, 0, 1))));
     } else if (m.kind === 'recoil') push(-0.26 * (el > m.ms ? 1 - easeOut((el - m.ms) / m.back) : easeOut(t)));
     else if (m.kind === 'spin') tk.scale = 1 + 0.2 * Math.sin(Math.PI * t);
     else if (m.kind === 'jolt') push(0.3 * (1 - t) ** 2 * Math.cos(t * 9));

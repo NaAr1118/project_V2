@@ -2,7 +2,9 @@
 
 import { GAME_DATA } from '../../data/index.js';
 import { startGame } from '../app/flow.js';
+import { fx, FX_PIECES, setFx } from '../app/fx.js';
 import { resultText } from '../app/hud-text.js';
+import { look, LOOK_STYLES } from '../app/look.js';
 import { AIM_MODES, TURN_MODES } from '../app/names.js';
 import { openSettings, setMenuMode } from '../app/settings.js';
 import { app, human } from '../app/store.js';
@@ -32,6 +34,8 @@ export function drawMenu(mode) {
     const size = Math.min(tw / 6, mode === 'short' ? 40 : 62);
     label('헥사 택틱스', tx + tw / 2, y + size * 0.6, { size, title: true, align: 'center', color: PAL.gold, stroke: '#3b210a', strokeWidth: 9 });
     y += size * 1.2 + 4;
+    label(`연출 시험판 · ${LOOK_STYLES[look.style]}`, tx + tw / 2, y + 8, { size: 16, bold: 800, align: 'center', color: PAL.brassHi });
+    y += 24;
     return y + para('증기와 톱니의 도시. 놋쇠 까마귀단의 네 사람이 시계탑에 맞선다', tx, y, tw, { size: 14, align: 'center', color: PAL.soft }) - y0;
   };
   const maps = (tx, y, tw) => {
@@ -57,7 +61,8 @@ export function drawMenu(mode) {
     const y0 = y;
     const { turnMode, aimMode } = GAME_DATA.rules;
     const inner = (yy) => {
-      let h = chooser('m-turn', '전투 구조', TURN_MODES, turnMode, TURN_MODES[turnMode][1], tx + 16, yy, tw - 32, (v) => setMenuMode('turnMode', v)) + 12;
+      let h = look.style === 'war' ? chooser('m-piece', '말의 모습', FX_PIECES, fx.piece, '전장에 서 있는 말. 전투 중에도 설정에서 바꿀 수 있어요.', tx + 16, yy, tw - 32, (v) => setFx('piece', v)) + 12 : 0;
+      h += chooser('m-turn', '전투 구조', TURN_MODES, turnMode, TURN_MODES[turnMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('turnMode', v)) + 12;
       h += chooser('m-aim', '지정 방식', AIM_MODES, aimMode, AIM_MODES[aimMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('aimMode', v));
       return h;
     };

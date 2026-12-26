@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { setFx } from '../src/app/fx.js';
+import { setLook } from '../src/app/look.js';
 import { chooseAction, cancelCommand, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
 import { confirmTurn, startGame } from '../src/app/flow.js';
 import { battleOrder, planning } from '../src/app/phase.js';
@@ -71,8 +72,10 @@ test('화면 요소는 HTML 이 아니라 캔버스 하나에 그린다', () => 
   assert.deepEqual([...body.matchAll(/<([a-z]+)/g)].map((m) => m[1]), ['canvas', 'script']);
 });
 
-for (const [name, size] of Object.entries(SCREENS)) {
-  test(`${name}: 모든 화면의 버튼이 안전 영역 안에 있다`, () => {
+for (const style of ['war', 'limbus']) for (const [name, size] of Object.entries(SCREENS)) {
+  test(`${style} ${name}: 모든 화면의 버튼이 안전 영역 안에 있다`, () => {
+    setLook(style);
+    setFx('piece', 'sd');
     openMenu();
     draw(size);
     checkButtons(size, '메뉴');
@@ -104,7 +107,8 @@ for (const [name, size] of Object.entries(SCREENS)) {
     checkButtons(size, '행동 시기');
   });
 
-  test(`${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
+  test(`${style} ${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
+    setLook(style);
     for (const map of ['field', 'skirmish']) {
       begin(map);
       const { rect } = draw(size);
@@ -118,6 +122,8 @@ for (const [name, size] of Object.entries(SCREENS)) {
     }
   });
 }
+
+test('다음 시험은 워 게임형으로', () => { setLook('war'); setFx('piece', 'crest'); });
 
 test('시너지가 걸리면 행동 시기 표에 늘어난 속도 칸까지 나오고 버튼도 화면 안에 있다', () => {
   for (const [name, size] of Object.entries(SCREENS)) {
@@ -212,7 +218,8 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
   assert.equal(app.state.plans[u.id].action, 'none');
 });
 
-test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다', (t) => {
+for (const style of ['war', 'limbus']) test(`${style}: 전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다`, (t) => {
+  setLook(style);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   app.onEvents = stage.play;
   try {
@@ -248,6 +255,7 @@ test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막�
     app.onEvents = (done) => done();
     setFx('speed', 1);
     setFx('strong', true);
+    setLook('war');
     t.mock.timers.reset();
   }
 });
@@ -280,6 +288,26 @@ test('클로즈업: 모든 캐릭터가 그려지고, 누르면 넘어가며, �
   assert.equal(closeShot(), null);
   setFx('closeup', 'all');
   resetFrame();
+});
+
+test('림버스 컴퍼니형: 서 있는 캐릭터의 몸을 눌러도 그 캐릭터가 골라진다', () => {
+  setLook('limbus');
+  try {
+    begin();
+    draw(SCREENS['아이폰 세로']);
+    for (const u of app.state.units) {
+      const p = tilePoint(u.x, u.y);
+      const at = stage.pick(p);
+      assert.deepEqual([at.x, at.y], [u.x, u.y]);
+    }
+    const front = app.state.units[0];
+    Object.assign(front, { x: 1, y: 1 });
+    resetFrame();
+    draw(SCREENS['아이폰 세로']);
+    const p = tilePoint(front.x, front.y);
+    const at = stage.pick({ x: p.x, y: p.y - 40 });
+    assert.deepEqual([at.x, at.y], [front.x, front.y]);
+  } finally { setLook('war'); }
 });
 
 test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것도 보여주지 않는 연출)', (t) => {

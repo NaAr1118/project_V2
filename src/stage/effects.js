@@ -1,5 +1,6 @@
 // 전장 위의 효과: 숫자, 날아가는 것, 불꽃, 충격파. 연출 시계(time.clock)를 따라 나타났다 사라집니다.
 
+import { onField } from '../app/look.js';
 import { HEX, px, tilePoint, toScreen } from '../board/camera.js';
 import { wire } from '../board/marks.js';
 import { tokenOf } from '../board/tokens.js';
@@ -36,22 +37,25 @@ const POP = {
   dmg: ['#fff', '#b3141a', 27], miss: ['#e6dccb', PAL.ink, 17], heal: ['#8dffb8', '#0b4d2a', 25], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17], skill: ['#ffe2b0', '#5a2a06', 18],
 };
 const dot = (ctx, x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, 7); ctx.fillStyle = color; ctx.fill(); };
-const tokenAt = (id) => { const tk = tokenOf(id); return toScreen(tk.cx, tk.cy); };
+/** 캐릭터의 몸 가운데. 서 있는 캐릭터는 칸보다 위 */
+const rise = () => (onField() ? px(HEX * 0.95) : 0);
+const bodyPoint = (x, y) => { const p = tilePoint(x, y); return { x: p.x, y: p.y - rise() }; };
+const tokenAt = (id) => { const tk = tokenOf(id); const p = toScreen(tk.cx, tk.cy); return { x: p.x, y: p.y - rise() }; };
 
 /** 종류별 그리기: (효과, 진행 0~1, ctx) */
 const DRAW = {
   pop(e, t, ctx) {
-    const at = tilePoint(e.x, e.y);
+    const at = bodyPoint(e.x, e.y);
     const [color, stroke, size] = POP[e.tone];
     const big = e.tone === 'dmg' && !ui.reduced ? 1 + 0.55 * (1 - easeOut(clamp(t / 0.14, 0, 1))) : 1; // 숫자가 튀어나옴
     const fs = Math.max(size * 0.8, px(size)) * big;
     ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
     const w = textWidth(e.text, { size: fs, title: 'always' });
-    label(e.text, clamp(at.x, w / 2 + 6, ui.W - w / 2 - 6), at.y - px(HEX * 0.6) - e.lane * Math.max(size * 0.8, px(size)) * 1.1 - (ui.reduced ? 0 : px(24) * easeOut(t)), { size: fs, title: 'always', align: 'center', color, stroke, strokeWidth: 5 });
+    label(e.text, clamp(at.x, w / 2 + 6, ui.W - w / 2 - 6), at.y - px(HEX * (onField() ? 1 : 0.6)) - e.lane * Math.max(size * 0.8, px(size)) * 1.1 - (ui.reduced ? 0 : px(24) * easeOut(t)), { size: fs, title: 'always', align: 'center', color, stroke, strokeWidth: 5 });
   },
   flight(e, t, ctx) {
-    const a = tilePoint(e.from.x, e.from.y);
-    const b = tilePoint(e.x, e.y);
+    const a = bodyPoint(e.from.x, e.from.y);
+    const b = bodyPoint(e.x, e.y);
     const color = tintOf(e.style);
     if (ui.reduced) { ctx.globalAlpha = 1 - t; wire(a, b, color, 6); return; }
     const at = (k, side = 0) => { const n = { x: -(b.y - a.y), y: b.x - a.x }; return { x: mixNum(a.x, b.x, k) + n.x * side, y: mixNum(a.y, b.y, k) + n.y * side }; };
@@ -89,8 +93,8 @@ const DRAW = {
     }
   },
   burst(e, t, ctx) {
-    let at = tilePoint(e.x, e.y);
-    if (e.mid) { const [p, q] = e.mid.map((m) => tilePoint(m.x, m.y)); at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; }
+    let at = bodyPoint(e.x, e.y);
+    if (e.mid) { const [p, q] = e.mid.map((m) => bodyPoint(m.x, m.y)); at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; }
     const k = easeOut(t);
     ctx.globalAlpha = 1 - t * t;
     if (t < 0.4 && !e.small) {
@@ -170,7 +174,7 @@ const DRAW = {
   },
   /** 쓰러짐: 흩어지는 톱니와 증기 */
   wreck(e, t, ctx) {
-    const c = tilePoint(e.x, e.y);
+    const c = bodyPoint(e.x, e.y);
     ctx.globalAlpha = 1 - t * t;
     for (let i = 0; i < 6; i++) dot(ctx, c.x + px(HEX * 0.7) * (speck(e.seed, i) - 0.5) * (1 + t), c.y - px(HEX) * t * (0.4 + speck(e.seed, i + 5)), px(7 + 13 * t), `rgba(225,215,200,${(0.4 * (1 - t)).toFixed(3)})`);
     for (let i = 0; i < 8; i++) {

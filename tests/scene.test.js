@@ -40,7 +40,7 @@ test('모든 전투 구조에서 연출을 끝까지 재생하면 위치와 체�
               while (g.phase === 'execute') {
                 const before = shown(g);
                 runNextTick(g);
-                const scene = buildScene(g.events, before, { styleOf: styleOf(g), finale: !!g.winner, closeup: ['all', 'big', 'off'][g.turn % 3] });
+                const scene = buildScene(g.events, before, { styleOf: styleOf(g), finale: !!g.winner, closeup: ['all', 'big', 'off'][g.turn % 3], field: map.id === 'field', duet: true });
                 assert.deepEqual(replay(before, scene), shown(g), `${mode} ${aim} ${map.id} ${g.turn}턴`);
                 assert.ok(scene.cues.every((c, i) => c.at >= (scene.cues[i - 1]?.at ?? 0) && c.at <= scene.length));
                 const falls = scene.cues.filter((c) => c.type === 'fall').map((c) => c.unitId).sort();
@@ -100,6 +100,22 @@ test('클로즈업: 그 시기에 혼자 행동하거나 2단계 기술을 쓸 �
   assert.ok(shot([mark('actions'), skill(2), hit(1, 2, 3)], 'big'));
   const off = buildScene([mark('actions'), skill(2), hit(1, 2, 3)], duel, { closeup: 'off' });
   assert.ok(at(off, 'close') == null && at(off, 'cutin') != null, '끄면 이름 장면');
+});
+
+test('림버스 컴퍼니형: 전장을 떠나지 않고 다가가서 준비 자세 뒤에 공격한다', () => {
+  const s = buildScene([mark('actions'), hit(1, 3, 2), mark('after')], duel, { field: true, closeup: 'all' });
+  assert.equal(at(s, 'close'), undefined);
+  assert.ok(at(s, 'look') < at(s, 'act', 1) && at(s, 'ready', 1) < at(s, 'act', 1));
+  assert.deepEqual(s.cues.find((c) => c.type === 'look').ids, [1, 3]);
+  assert.equal(s.cues.filter((c) => c.type === 'look').at(-1).cells, null, '끝나면 물러남');
+});
+
+test('워 게임형: 시너지는 두 캐릭터의 장면으로 나오고, 끄면 글로만 나온다', () => {
+  const ev = [1, 2].map((unitId) => ({ type: 'synergy', unitId, text: `피해 +${unitId}` }));
+  const s = buildScene(ev, duel, { duet: true, closeup: 'all' });
+  assert.deepEqual(s.cues.find((c) => c.type === 'duet').ids, [1, 2]);
+  assert.equal(at(s, 'pop'), undefined);
+  assert.equal(at(buildScene(ev, duel, { duet: true, closeup: 'off' }), 'duet'), undefined);
 });
 
 test('아무 일도 없으면 기다리지 않는다', () => {

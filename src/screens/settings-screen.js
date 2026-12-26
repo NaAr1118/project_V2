@@ -1,13 +1,14 @@
 // 설정 화면.
 
 import { GAME_DATA } from '../../data/index.js';
-import { fx, FX_CLOSEUPS, FX_SPEEDS, nextCloseup, nextSpeed, setFx } from '../app/fx.js';
+import { fx, FX_CLOSEUPS, FX_PIECES, FX_SPEEDS, nextCloseup, nextSpeed, setFx } from '../app/fx.js';
+import { look } from '../app/look.js';
 import { AIM_MODES, deviceDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
 import {
   applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watcherDevice,
 } from '../app/settings.js';
 import { aiSide, app, human, sideColor } from '../app/store.js';
-import { blockAll, button, fillRect, label, PAL, para, plate, resetScroll, scrollArea, ui, well } from '../ui/index.js';
+import { blockAll, button, charMark, fillRect, label, PAL, para, plate, resetScroll, scrollArea, ui, well } from '../ui/index.js';
 import { chooser, dim, toggle } from './parts.js';
 
 export function drawSettings(mode) {
@@ -85,7 +86,7 @@ function settingsBody(x, y, w) {
         ctx.arc(bx + bw / 2, by + bh * 0.36, 13, 0, 7);
         ctx.fillStyle = sideColor(foe ? aiSide() : human());
         ctx.fill();
-        label(c.symbol, bx + bw / 2, by + bh * 0.36, { size: 14, title: 'always', align: 'center' });
+        charMark(id, c.symbol, bx + bw / 2, by + bh * 0.36, 14);
         label(c.role ?? c.name, bx + bw / 2, by + bh * 0.8, { size: 11.5, bold: 800, align: 'center', color: PAL.soft, max: bw - 6 });
       },
     });
@@ -122,8 +123,10 @@ function battleFx(x, y, w) {
     draw(cx, cy + 22, cw);
   };
   cell(0, '속도', (cx, cy, full) => button('fx-pace', cx, cy, full, 46, { text: `×${fx.speed} ${FX_SPEEDS[fx.speed]}`, size: 16, onTap: nextSpeed }));
-  cell(1, '캐릭터 클로즈업', (cx, cy, full) => button('fx-close', cx, cy, full, 46, { text: FX_CLOSEUPS[fx.closeup], size: full < 190 ? 13 : 16, onTap: nextCloseup }));
+  cell(1, '특수 연출', (cx, cy, full) => button('fx-close', cx, cy, full, 46, { text: FX_CLOSEUPS[fx.closeup], size: full < 190 ? 13 : 16, onTap: nextCloseup }));
   cell(2, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
   cell(3, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
-  return 150 + y - y0;
+  if (look.style !== 'war') return 150 + y - y0;
+  cell(4, '말의 모습', (cx, cy) => button('fx-piece', cx, cy, w, 46, { text: FX_PIECES[fx.piece], size: 16, onTap: () => setFx('piece', fx.piece === 'sd' ? 'crest' : 'sd') }));
+  return 228 + y - y0;
 }

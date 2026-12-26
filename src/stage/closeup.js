@@ -10,10 +10,11 @@ import {
   bigGear, blockAll, clamp, easeOut, fillRect, hpColor, label, mixNum, PAL, speck, textWidth, tint, ui,
 } from '../ui/index.js';
 import { actPose, chestOf, drawFigure, hurtPose, strikePose } from './figures.js';
-import { closeShot, skipShot } from './player.js';
+import { closeShot, sinceShot, skipShot } from './player.js';
 import { isMelee, PLAIN_TINT, STYLE_TINT } from './styles.js';
 
 const span = (t, from, ms) => clamp((t - from) / ms, 0, 1);
+const GATE_MS = 170; // 무쇠 문이 닫히거나 열리는 시간
 const smooth = (t) => t * t * (3 - 2 * t);
 
 /**
@@ -26,12 +27,13 @@ function viewOf(shot, u) {
   const dir = u.side === human() ? 1 : -1;
   const flashy = fx.strong;
   const since = t - hitAt;
-  const bh = Math.min(H * (H < 460 ? 0.84 : 0.62), W * 1.18);
-  const cy = clamp(H * 0.46, safe.t + bh / 2 + 14, H - bh / 2 - 14);
-  const size = Math.min(bh * 0.6, W * 0.56); // 키 100 의 길이
+  // 전장을 떠나 다른 화면으로 넘어감: 화면 전체
+  const bh = H - safe.t;
+  const cy = safe.t + bh / 2;
+  const size = Math.min(bh * 0.6, W * 0.6); // 키 100 의 길이
   const foes = cast.filter((c) => c.id !== u.id);
   const gap = Math.min(W * (foes.length > 1 ? 0.28 : 0.25), size * 0.8);
-  const ground = cy + bh * 0.36;
+  const ground = cy + Math.min(bh * 0.36, size * 0.85);
   const home = W / 2 - gap * dir;
   // 카메라
   const back = foes.length ? smooth(span(t, actAt - 60, 210)) : 0; // 상대가 보이게 물러남
@@ -47,11 +49,12 @@ function viewOf(shot, u) {
   });
   return {
     u, shot, t, since, dir, flashy, bh, cy, size, ground, home, back, rows,
-    open: easeOut(span(t, 0, 200)) * (1 - span(t, ms - 130, 130)), // 무대가 열린 정도
+    open: t < GATE_MS ? 0 : 1, // 문이 닫힌 뒤에 무대로 바뀜
+    gate: t < GATE_MS ? easeOut(t / GATE_MS) : t < ms - GATE_MS ? 1 - span(t, GATE_MS + 60, GATE_MS) : easeOut(span(t, ms - GATE_MS, GATE_MS)), // 문이 닫힌 정도
     melee: isMelee(shot.style) || shot.style === 'push',
     color: STYLE_TINT[shot.style] ?? PLAIN_TINT,
     blow: span(t, actAt, hitAt - actAt), // 때리는 동작의 진행
-    zoom: mixNum(Math.min(2, (bh * 0.86) / size) + 0.08 * span(t, 0, actAt), 1, back) + punch + 0.03 * span(since, 0, 900),
+    zoom: mixNum(Math.min(2, (bh * 0.9) / size) + 0.08 * span(t, 0, actAt), 1, back) + punch + 0.03 * span(since, 0, 900),
     lookX: mixNum(home + size * 0.07 * dir, W / 2, back),
     lookY: mixNum(ground - chestOf(u.character, size) * 1.12, cy, back),
     jolt: flashy && since >= 0 ? 9 * (1 - span(since, 0, 300)) ** 2 : 0,
@@ -60,13 +63,16 @@ function viewOf(shot, u) {
 }
 
 export function drawCloseup() {
+  const after = sinceShot();
+  if (after != null && after < GATE_MS) return drawGate(1 - after / GATE_MS);
   const shot = closeShot();
   const u = shot && unitById(app.state, shot.unitId);
   if (!u) return;
   const { W, H, ctx } = ui;
   const v = viewOf(shot, u);
   blockAll('close-skip', { onTap: skipShot });
-  fillRect(0, 0, W, H, `rgba(8,5,3,${(0.66 * v.open).toFixed(3)})`);
+  if (!v.open) return drawGate(v.gate);
+  fillRect(0, 0, W, H, '#0d0a08');
   ctx.save();
   // 띠 안: 카메라에 맞춰 움직임
   ctx.save();
@@ -81,10 +87,6 @@ export function drawCloseup() {
   drawImpact(v, drawActor(v));
   ctx.restore();
   // 테두리와 글
-  bandPath(v);
-  ctx.strokeStyle = PAL.brassHi;
-  ctx.lineWidth = 3;
-  ctx.stroke();
   ctx.save();
   ctx.globalAlpha *= v.open;
   drawTitle(v);
@@ -93,9 +95,27 @@ export function drawCloseup() {
   drawTotal(v);
   ctx.restore();
   ctx.restore();
+  drawGate(v.gate);
 }
 
-const SLANT = 12;
+/** 위아래에서 닫히는 무쇠 문: 전장과 무대 사이를 넘어감 */
+function drawGate(k) {
+  if (k <= 0.01) return;
+  const { W, H, ctx } = ui;
+  const h = (H / 2) * k;
+  for (const top of [true, false]) {
+    const y = top ? h - H / 2 : H - h;
+    const g = ctx.createLinearGradient(0, y, 0, y + H / 2);
+    g.addColorStop(top ? 0 : 1, '#1b1714');
+    g.addColorStop(top ? 1 : 0, '#4a3d32');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y, W, H / 2);
+    fillRect(0, top ? y + H / 2 - 7 : y, W, 7, PAL.brass);
+    for (let x = 24; x < W; x += 48) fillRect(x - 3, top ? y + H / 2 - 22 : y + 15, 6, 6, PAL.brassLo);
+  }
+}
+
+const SLANT = 0;
 /** 비스듬한 띠 모양의 무대 */
 function bandPath({ cy, bh, open }) {
   const { W, ctx } = ui;
@@ -130,7 +150,7 @@ function drawFloor({ t, since, dir, flashy, bh, cy, size, ground, blow }) {
   floor.addColorStop(0, '#4a3826');
   floor.addColorStop(1, '#15100c');
   ctx.fillStyle = floor;
-  ctx.fillRect(-W, ground - size * 0.06, W * 3, size);
+  ctx.fillRect(-W, ground - size * 0.06, W * 3, ui.H);
   ctx.fillStyle = PAL.brassLo;
   ctx.fillRect(-W, ground - size * 0.06, W * 3, 3);
   const rush = blow * (1 - span(since, 60, 260));

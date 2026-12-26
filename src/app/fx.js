@@ -6,15 +6,17 @@ import { app } from './store.js';
 const FX_KEY = 'tbs-battle-fx';
 export const FX_SPEEDS = { 1: '보통', 1.5: '빠르게', 2.5: '아주 빠르게' };
 export const FX_CLOSEUPS = { all: '혼자 행동 + 2단계 기술', big: '2단계 기술만', off: '끔' };
+export const FX_PIECES = { crest: '문양 장기말', sd: '문양 + SD 캐릭터' };
 
-/** speed: 배속, closeup: 클로즈업을 보여줄 때, strong: 흔들림·번쩍임·순간 정지·확대, sound: 효과음 */
-export const fx = { speed: 1, closeup: 'all', strong: true, sound: true };
+/** piece: 워 게임형에서 말의 모습, speed: 배속, closeup: 클로즈업을 보여줄 때, strong: 흔들림·번쩍임·순간 정지·확대, sound: 효과음 */
+export const fx = { speed: 1, closeup: 'all', piece: 'crest', strong: true, sound: true };
 
 export function loadFx() {
   try {
     const o = JSON.parse(localStorage.getItem(FX_KEY)) ?? {};
     if (FX_SPEEDS[o.speed]) fx.speed = o.speed;
     if (FX_CLOSEUPS[o.closeup]) fx.closeup = o.closeup;
+    if (FX_PIECES[o.piece]) fx.piece = o.piece;
     for (const f of ['strong', 'sound']) if (typeof o[f] === 'boolean') fx[f] = o[f];
   } catch { /* 저장 불가 환경 */ }
   setSound(fx.sound);
