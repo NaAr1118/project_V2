@@ -4,13 +4,14 @@
 import { GAME_DATA } from '../data/index.js';
 import { ui, hitAt, scrollAt, forgetTextSizes, clamp } from './ui.js';
 import {
-  app, applyOverrides, loadOverrides, startGame, restoreGame, openMenu, tapTile, cancelCommand, confirmTurn, setTimeline,
+  app, applyOverrides, loadOverrides, startGame, restoreGame, openMenu, tapTile, cancelCommand, confirmTurn, setTimeline, loadFx,
 } from './app.js';
-import { addEffects, resetBoard, updateView, drawBoard, tileAt, tilePoint } from './board.js';
+import { playEvents, stepScene, resetBoard, updateView, drawBoard, tileAt, tilePoint } from './board.js';
 import {
   pickLayout, boardFrame, drawBackdrop, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog,
-  drawBanner, drawMenu, drawResult, drawSettings,
+  drawBanner, drawCutin, drawMenu, drawResult, drawSettings,
 } from './screens.js';
+import { unlockSound } from './sound.js';
 
 const canvas = document.getElementById('game');
 ui.ctx = canvas.getContext('2d', { alpha: false });
@@ -62,6 +63,7 @@ function frame(now) {
   if (app.menu || !app.state) drawMenu(mode);
   else {
     drawBackdrop();
+    stepScene(dt);
     const { rect, focus } = boardFrame(mode);
     updateView(rect, focus, mode === 'tall', snapView || !!press?.pan, dt);
     snapView = false;
@@ -74,6 +76,7 @@ function frame(now) {
     drawLog(mode);
     drawUnitPanels(mode);
     drawTimeline(mode);
+    drawCutin();
     drawResult(mode);
   }
   drawSettings(mode);
@@ -102,6 +105,7 @@ const pointOf = (e) => {
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus({ preventScroll: true });
+  unlockSound();
   if (press || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const p = pointOf(e);
   ui.pointer = e.pointerType === 'mouse' ? p : null;
@@ -154,6 +158,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
+  unlockSound(); // 터치는 손을 뗄 때부터 소리가 허용됨
   if (!press || e.pointerId !== press.pid) return;
   const { id, moved, repeated, hit: from, timer } = press;
   clearTimeout(timer);
@@ -196,6 +201,7 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  unlockSound();
   if (e.key === 'Escape' && app.settings) {
     app.settings = false;
     return redraw();
@@ -212,7 +218,7 @@ window.addEventListener('keydown', (e) => {
 // ---------- 시작 ----------
 
 app.onChange = redraw;
-app.onEvents = addEffects;
+app.onEvents = (done) => { playEvents(done); redraw(); };
 app.onNewGame = () => {
   resetBoard();
   ui.scrolls.delete('log');
@@ -232,6 +238,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 300));
 document.fonts?.addEventListener?.('loadingdone', () => { forgetTextSizes(); redraw(); });
 resize();
 
+loadFx();
 applyOverrides(loadOverrides());
 
 // Claude 미리보기에서 새 버전이 올라와도 진행 중인 게임을 이어가기 위한 처리

@@ -59,6 +59,6 @@ export const RULES = {
   // 이 턴 수가 지나면 무승부 (0 = 제한 없음)
   maxTurns: 30,
 
-  // 전투 단계에서 속도 한 단계씩 넘어가는 시간(ms)
-  tickDelayMs: 700,
+  // 한 시기의 연출이 끝나고 다음 시기로 넘어가기까지 쉬는 시간(ms)
+  tickDelayMs: 180,
 };

@@ -1,4 +1,4 @@
-// 전장 그리기: 타일, 캐릭터 말, 계획 표시, 타격 효과. 세로 화면에서는 맵을 왼쪽으로 90도 돌려
+// 전장 그리기: 타일, 캐릭터 말, 계획 표시, 전투 연출 재생. 세로 화면에서는 맵을 왼쪽으로 90도 돌려
 // 아군이 아래, 적이 위에 오게 합니다 (글자는 똑바로).
 
 import { GAME_DATA } from '../data/index.js';
@@ -7,10 +7,12 @@ import {
   planDeviceOf, pushDest, skillOf, planAim, planLine, aimCell, stageOf, inBounds, attackOf, moveOf, keepsZone,
 } from './game.js';
 import { hexCenter, hexNeighbors, hexDistance } from './hex.js';
-import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, clamp } from './ui.js';
+import { buildScene, isMelee } from './scene.js';
+import { playSound } from './sound.js';
+import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, mixNum, clamp } from './ui.js';
 import {
   app, human, sideColor, planning, responding, bonusOf, windupVisible, planVisible, isReady,
-  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME, whenText, synergyCards, relationsOf,
+  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME, whenText, synergyCards, relationsOf, fx, showCutin,
 } from './app.js';
 
 const HEX = 34; // 맵 좌표에서 헥스 반지름
@@ -20,11 +22,18 @@ const ROLL = Math.PI / 2;
 const view = { k: 1, x: 0, y: 0, turned: false, ready: false };
 const tokens = new Map(); // 캐릭터별 화면에 보이는 위치와 투명도 (실제 위치로 부드럽게 따라감)
 let effects = [];
+// 연출 시계: 배속과 순간 정지·감속이 반영된 시간. 움직임과 효과는 모두 이 시계를 따름
+let clock = 0;
+let hold = 0; // 남은 순간 정지(ms)
+let scene = null; // 재생 중인 연출 { cues, i, t0, length, done, spot, finale }
+let shake = null; // { t0, amp }
 
 export function resetBoard() {
   view.ready = false;
   tokens.clear();
   effects = [];
+  scene = shake = null;
+  hold = 0;
 }
 
 const mapSize = () => {
@@ -55,7 +64,14 @@ export function updateView(rect, focus, turned, held, dt) {
   const fit = Math.min(rect.w / mw, rect.h / mh, 2);
   const goal = { k: fit };
   const u = app.focusId == null ? null : unitById(state, app.focusId);
-  if (u) {
+  if (scene?.finale) {
+    // 승부를 낸 순간: 쓰러진 곳으로 다가감
+    goal.k = fit * 1.3;
+    const { cx, cy } = hexCenter(scene.finale.x, scene.finale.y, HEX);
+    const c = turn(cx, cy);
+    goal.x = rect.x + rect.w / 2 - c.x * goal.k;
+    goal.y = rect.y + rect.h / 2 - c.y * goal.k;
+  } else if (u) {
     goal.k = Math.max(fit, 0.75) * FOCUS_ZOOM;
     const { cx, cy } = hexCenter(u.x, u.y, HEX);
     const c = turn(cx, cy);
@@ -73,16 +89,23 @@ export function updateView(rect, focus, turned, held, dt) {
     ui.animating = true;
   }
   for (const v of state.units) {
-    const at = hexCenter(v.x, v.y, HEX);
-    const shown = v.hp > 0 ? 1 : 0;
     let tk = tokens.get(v.id);
-    if (!tk) tokens.set(v.id, tk = { cx: at.cx, cy: at.cy, a: shown });
-    const t = ui.reduced ? 1 : 1 - Math.exp(-dt / 110);
-    tk.cx += (at.cx - tk.cx) * t;
-    tk.cy += (at.cy - tk.cy) * t;
-    tk.a += (shown - tk.a) * t;
-    if (Math.hypot(at.cx - tk.cx, at.cy - tk.cy) + Math.abs(shown - tk.a) < 0.02) Object.assign(tk, { cx: at.cx, cy: at.cy, a: shown });
-    else ui.animating = true;
+    if (!tk) tokens.set(v.id, tk = newToken(v));
+    if (scene) poseToken(tk);
+    else {
+      syncToken(tk, v);
+      const at = hexCenter(v.x, v.y, HEX);
+      const shown = v.hp > 0 ? 1 : 0;
+      const t = ui.reduced ? 1 : 1 - Math.exp(-dt / 110);
+      tk.cx += (at.cx - tk.cx) * t;
+      tk.cy += (at.cy - tk.cy) * t;
+      tk.a += (shown - tk.a) * t;
+      if (Math.hypot(at.cx - tk.cx, at.cy - tk.cy) + Math.abs(shown - tk.a) < 0.02) Object.assign(tk, { cx: at.cx, cy: at.cy, a: shown });
+      else ui.animating = true;
+    }
+    const lag = ui.reduced ? tk.hp : tk.lag + (tk.hp - tk.lag) * (1 - Math.exp(-dt / 160));
+    tk.lag = Math.abs(lag - tk.hp) < 0.05 ? tk.hp : lag;
+    if (tk.lag !== tk.hp) ui.animating = true;
   }
 }
 
@@ -179,6 +202,16 @@ const tint = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(clamp(parseInt(h
 export function drawBoard(hover) {
   const { state } = app;
   const { ctx } = ui;
+  ctx.save();
+  if (shake) {
+    const t = (ui.now - shake.t0) / 280;
+    if (t >= 1) shake = null;
+    else {
+      const a = shake.amp * (1 - t) ** 2;
+      ctx.translate(a * Math.sin(ui.now / 11), a * Math.cos(ui.now / 14));
+    }
+    ui.animating = true;
+  }
   // 전장 받침
   for (let y = 0; y < state.height; y++) for (let x = 0; x < state.width; x++) hexMark(x, y, -5, { fill: PAL.brassLo });
   for (let y = 0; y < state.height; y++) for (let x = 0; x < state.width; x++) hexMark(x, y, -3, { fill: '#130f0c' });
@@ -191,9 +224,12 @@ export function drawBoard(hover) {
     }
   }
   drawPlans();
-  for (const u of state.units) drawToken(u);
+  // 지금 행동하는 캐릭터를 맨 위에
+  const front = (u) => (scene?.spot.includes(u.id) ? 1 : 0);
+  for (const u of [...state.units].sort((a, b) => front(a) - front(b))) drawToken(u);
   drawTags();
   drawEffects(ctx);
+  ctx.restore();
 }
 
 function drawToken(u) {
@@ -201,20 +237,22 @@ function drawToken(u) {
   const { ctx } = ui;
   const tk = tokens.get(u.id);
   if (!tk || tk.a <= 0.02) return;
-  const c = toScreen(tk.cx, tk.cy);
-  const r = px(HEX * 0.7);
-  const alive = u.hp > 0;
+  const c = toScreen(tk.cx + (tk.ox ?? 0), tk.cy + (tk.oy ?? 0));
+  const ground = c.y;
+  c.y -= px(tk.lift ?? 0);
+  const r = px(HEX * 0.7 * (tk.scale ?? 1));
+  const alive = tk.hp > 0;
   const p = planOf(state, u);
   const mine = u.side === human();
   const color = sideColor(u.side);
   ctx.save();
   ctx.globalAlpha *= tk.a;
   ctx.beginPath();
-  ctx.ellipse(c.x, c.y + r * 0.82, r * 0.95, r * 0.34, 0, 0, 7);
+  ctx.ellipse(c.x, ground + r * 0.82, r * 0.95, r * 0.34, 0, 0, 7);
   ctx.fillStyle = 'rgba(0,0,0,.5)';
   ctx.fill();
   // 지금 행동하는 중 / 추가 행동·대응을 고를 수 있음 / 감지됨
-  const acting = alive && state.currentTick != null && p?.timing === state.currentTick && planVisible(u);
+  const acting = scene ? scene.spot.includes(u.id) : alive && state.currentTick != null && p?.timing === state.currentTick && planVisible(u);
   const canPick = alive && planning() && !!(state.bonus ?? state.response)?.plans[u.id];
   const seen = alive && ((state.phase === 'plan' && state.revealed.includes(u.id)) || !!state.response?.threats.some((t) => t.enemyId === u.id));
   if (acting || canPick || seen) {
@@ -243,23 +281,33 @@ function drawToken(u) {
   ctx.fill();
   ctx.stroke();
   label(stats(state, u).symbol, c.x, c.y - r * 0.04, { size: r * 0.86, title: 'always', align: 'center', stroke: 'rgba(0,0,0,.55)', strokeWidth: px(3) });
+  if (tk.flash > 0) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 1.02, 0, 7);
+    ctx.fillStyle = `rgba(255,244,224,${(0.85 * tk.flash).toFixed(3)})`;
+    ctx.fill();
+  }
   // 체력
-  const ratio = u.hp / stats(state, u).hp;
+  const full = stats(state, u).hp;
+  const ratio = tk.hp / full;
   const bw = r * 1.8;
   const bh = Math.max(4, px(6));
   const by = c.y + r * 0.92;
   ctx.fillStyle = PAL.ink;
   ctx.fillRect(c.x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
+  // 방금 잃은 체력은 밝게 남았다가 줄어듦
+  ctx.fillStyle = '#fff1d6';
+  ctx.fillRect(c.x - bw / 2, by, bw * clamp(tk.lag / full, 0, 1), bh);
   ctx.fillStyle = ratio > 0.5 ? PAL.good : ratio > 0.25 ? '#f2c14e' : '#ff5a4d';
   ctx.fillRect(c.x - bw / 2, by, bw * clamp(ratio, 0, 1), bh);
 
-  if (alive && u.shield?.amount > 0) {
+  if (alive && tk.shield > 0) {
     ctx.beginPath();
     ctx.arc(c.x, c.y, r * 1.22, 0, 7);
     ctx.strokeStyle = '#9fe3ff';
     ctx.lineWidth = px(3);
     ctx.stroke();
-    label(`+${u.shield.amount}`, c.x + bw / 2 + px(3), by + bh / 2, { size: Math.max(10, px(11)), bold: 800, color: '#9fe3ff', stroke: PAL.ink, strokeWidth: 3 });
+    label(`+${tk.shield}`, c.x + bw / 2 + px(3), by + bh / 2, { size: Math.max(10, px(11)), bold: 800, color: '#9fe3ff', stroke: PAL.ink, strokeWidth: 3 });
   }
   if (alive) {
     const badge = (dx, dy, fill, draw, size = 0.36) => {
@@ -273,7 +321,7 @@ function drawToken(u) {
       ctx.stroke();
       draw(b);
     };
-    const stage = stageOf(state, u);
+    const { stage } = tk;
     if (planning() && mine && isReady(u)) badge(0.8, -0.78, PAL.gold, (b) => icon('check', b.x, b.y, r * 0.5, PAL.ink, 0.2));
     if (isMarked(state, u) || state.revealed.includes(u.id)) badge(-0.8, -0.78, PAL.watch, (b) => icon('watch', b.x, b.y, r * 0.52, '#1c0f2e', 0.13));
     if (stage || u.windup || (p?.skill === 'windup' && p.action === 'device' && planVisible(u))) {
@@ -282,7 +330,7 @@ function drawToken(u) {
         if (stage) label(stage, b.x + r * 0.17, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
       }, stage ? 0.42 : 0.36);
     }
-    if (u.stunned) {
+    if (tk.stunned) {
       const fs = Math.max(10, px(11));
       const w = textWidth('기절', { size: fs, bold: 800 }) + fs;
       cutPath(c.x - w / 2, c.y - r * 1.5, w, fs * 1.5, 3);
@@ -338,9 +386,16 @@ function drawPlans() {
     if (!p || !planVisible(u)) continue;
     // 대응을 고르는 동안에는 지금 시기의 행동이 아직 실행 전
     if (!p.response && state.currentTick != null && (p.timing > state.currentTick || (p.timing === state.currentTick && !responding()))) continue;
+    // 전투 중에는 남은 계획을 흐리게만 (지금 벌어지는 일이 먼저 보이게)
+    const dimmed = state.currentTick != null && !responding();
+    const kept = tags.length;
+    ui.ctx.save();
+    if (dimmed) ui.ctx.globalAlpha *= 0.32;
     drawPlan(u, p);
+    ui.ctx.restore();
+    if (dimmed) tags.length = kept;
   }
-  drawSynergies();
+  if (!scene && (state.phase !== 'execute' || responding())) drawSynergies();
   // 전투 중 켜져 있는 예측 (주시자의 시기가 지난 뒤에도 턴 끝까지 유지)
   for (const w of state.watches ?? []) {
     const u = unitById(state, w.watcherId);
@@ -468,65 +523,362 @@ function drawWatch(u, p, armed = false) {
   tag(`◉ 시기 ${whenText(u, p)} 주시`, cellAt(u.x, u.y), 1.2, PAL.watch);
 }
 
-// ---------- 타격 효과 ----------
+// ---------- 연출 재생 (순서표는 scene.js) ----------
 
-/** 이번 시기의 공격·장치 결과를 효과로 바꾼다. */
-export function addEffects() {
+const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u), moves: [] });
+/** 화면에 보이는 값. 연출 중에는 순서표가 바꾸고, 끝나면 실제 값에 맞춤 */
+const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: stageOf(app.state, u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
+const syncToken = (tk, u) => Object.assign(tk, shownOf(u), { ox: 0, oy: 0, lift: 0, scale: 1, flash: 0, moves: [] });
+
+/** 방금 일어난 일(state.events)을 차례로 보여준다. 다 보여주면 done 을 부름 */
+export function playEvents(done) {
   const { state } = app;
-  const t0 = performance.now();
-  const pop = (x, y, kind, text) => {
-    const lane = effects.filter((e) => e.t0 === t0 && e.text && e.x === x && e.y === y).length; // 같은 칸이면 위로 쌓음
-    effects.push({ t0, ms: 1150, kind, text, x, y, lane });
-  };
-  const strike = (a, x, y, color) => effects.push({ t0, ms: 600, kind: 'strike', color, from: { x: a.x, y: a.y }, x, y });
-  for (const e of state.events ?? []) {
-    const by = e.attackerId != null && unitById(state, e.attackerId);
-    if (e.type === 'hit') {
-      const v = unitById(state, e.victimId);
-      strike(by, v.x, v.y, '#ffd24d');
-      pop(v.x, v.y, 'dmg', `-${e.damage}`);
-    } else if (e.type === 'miss') {
-      strike(by, e.x, e.y, '#a79a88');
-      pop(e.x, e.y, 'miss', '빗나감');
-    } else if (e.type === 'device') {
-      strike(by, e.x, e.y, PAL.device);
-      effects.push({ t0, ms: 800, kind: 'pulse', x: e.x, y: e.y });
-    } else if (e.type === 'heal' || e.type === 'status' || e.type === 'synergy') {
-      const u = unitById(state, e.unitId);
-      if (e.type === 'heal') pop(u.x, u.y, 'heal', `+${e.amount}`);
-      else pop(u.x, u.y, e.type, e.text);
+  const units = {};
+  for (const u of state.units) {
+    let tk = tokens.get(u.id);
+    if (!tk) tokens.set(u.id, tk = newToken(u));
+    units[u.id] = { x: tk.x, y: tk.y, hp: tk.hp };
+  }
+  const plan = buildScene(state.events ?? [], units, { styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner });
+  scene = { ...plan, i: 0, t0: clock, done, spot: [], finale: null };
+  if (plan.length && state.phase !== 'plan') playSound('tick');
+}
+export const scenePlaying = () => !!scene;
+
+/** 화면을 그리기 전에 시계를 dt(실제 ms)만큼 돌리고, 그 사이의 일을 차례로 일으킨다 */
+export function stepScene(dt) {
+  if (scene) ui.animating = true;
+  let left = dt * fx.speed;
+  while (left > 0) {
+    if (hold > 0) {
+      const used = Math.min(hold, left);
+      hold -= used;
+      left -= used;
+      continue;
+    }
+    const rate = scene?.finale && !calm() ? 0.5 : 1;
+    // 다음 일이 일어나는 때까지만 돌리고 멈춰서 순간 정지를 지킴
+    const next = !scene ? Infinity : scene.t0 + (scene.i < scene.cues.length ? scene.cues[scene.i].at : scene.length);
+    const run = Math.min(left * rate, Math.max(0, next - clock));
+    clock += run;
+    left -= run / rate;
+    if (!scene || clock < next - 1e-6) break;
+    if (scene.i < scene.cues.length) fire(scene.cues[scene.i++]);
+    else {
+      const { done } = scene;
+      for (const u of app.state.units) {
+        const tk = tokens.get(u.id);
+        if (tk) syncToken(tk, u);
+      }
+      scene = null;
+      done?.();
+      if (!scene) hold = 0;
     }
   }
 }
+/** 흔들림·번쩍임·순간 정지·확대를 쓰지 않음 */
+const calm = () => ui.reduced || !fx.strong;
+
+const effect = (ms, kind, rest) => effects.push({ t0: clock, ms, kind, ...rest });
+function popText(x, y, kind, text) {
+  const lane = effects.filter((e) => e.text && e.x === x && e.y === y && clock - e.t0 < 500).length; // 같은 칸이면 위로 쌓음
+  effect(1150, 'pop', { tone: kind, text, x, y, lane });
+}
+
+const LAUNCH = { shell: 'shell', spark: 'spark', bolt: 'bolt', shot: 'shot', blast: 'lob', delay: 'lob', heal: 'lob', push: 'swing', swing: 'swing', thrust: 'swing', punch: 'swing', bite: 'swing' };
+const TINT = { shell: '#ffb347', spark: '#ff7ad1', bolt: '#7fd8ff', shot: '#ffe9a8', blast: '#ff8a3c', delay: '#b59cff', heal: '#7dffb0', push: PAL.device, landing: '#ffc27a' };
+const tintOf = (style) => TINT[style] ?? '#ffe0b0';
+
+function fire(c) {
+  const tk = tokens.get(c.unitId);
+  if (c.unitId != null && !tk) return;
+  const still = ui.reduced;
+  const move = (m) => { if (!still) tk.moves.push({ t0: clock, ...m }); };
+  switch (c.type) {
+    case 'spot': scene.spot = c.ids; break;
+    case 'pop':
+      popText(tk.x, tk.y, c.kind, c.text);
+      if (c.kind === 'synergy') playSound('note');
+      break;
+    case 'stage': tk.stage = c.stage; break;
+    case 'pulse': effect(700, 'ring', { x: c.x, y: c.y, radius: c.radius, color: c.kind === 'watch' ? PAL.watch : PAL.device }); playSound('note'); break;
+    case 'glow':
+      if (!still) effect(c.ms, 'gather', { unitId: c.unitId, seed: clock });
+      playSound('charge');
+      break;
+    case 'cutin':
+      if (calm()) popText(tk.x, tk.y, 'skill', c.name);
+      else showCutin(c.unitId, c.name, c.ms / fx.speed);
+      playSound('whistle');
+      break;
+    case 'path': {
+      const end = c.cells.at(-1);
+      Object.assign(tk, { x: end.x, y: end.y });
+      move({ kind: 'path', ms: c.ms, cells: c.cells, leap: c.leap });
+      if (c.leap) playSound('leap');
+      else if (!c.slide) playSound('step');
+      break;
+    }
+    case 'act': {
+      const melee = isMelee(c.style) || c.style === 'push';
+      const [to] = c.to;
+      const same = to.x === c.from.x && to.y === c.from.y;
+      if (c.self || same) move({ kind: 'spin', ms: c.ms + 180 });
+      else move({ kind: melee ? 'lunge' : 'recoil', ms: c.ms, back: 220, ...toward(c.from, to) });
+      if (!melee && !c.self && !same) for (const p of c.to) effect(c.ms, 'flight', { style: c.style, from: c.from, x: p.x, y: p.y });
+      playSound(LAUNCH[c.style] ?? 'swing');
+      break;
+    }
+    case 'impact': {
+      const color = tintOf(c.style);
+      if (!still) effect(420, 'burst', { x: c.x, y: c.y, color, n: c.missed ? 5 : 11, seed: clock + c.x * 7 + c.y, small: c.missed });
+      if (c.radius > 0) effect(520, 'ring', { x: c.x, y: c.y, radius: c.radius, color, fill: c.style === 'blast' });
+      if (c.style === 'blast' || c.style === 'landing') playSound('boom');
+      if (calm()) break;
+      if (c.stop) hold = c.stop;
+      if (c.shake) shake = { t0: ui.now, amp: c.shake };
+      break;
+    }
+    case 'hit':
+      tk.hp = Math.max(0, tk.hp - c.damage);
+      if (!calm()) tk.flashAt = clock;
+      if (c.from.x !== tk.x || c.from.y !== tk.y) move({ kind: 'jolt', ms: 260, ...toward(c.from, tk) });
+      popText(tk.x, tk.y, 'dmg', `-${c.damage}`);
+      playSound('hit', c.damage);
+      break;
+    case 'miss': popText(c.x, c.y, 'miss', '빗나감'); playSound('miss'); break;
+    case 'heal':
+      tk.hp += c.amount;
+      popText(tk.x, tk.y, 'heal', `+${c.amount}`);
+      if (!still) effect(700, 'mend', { unitId: c.unitId, seed: clock });
+      playSound('heal');
+      break;
+    case 'crash':
+      move({ kind: 'bump', ms: 240, ...toward(tk, c) });
+      if (!still) effect(420, 'burst', { x: (tk.x + c.x) / 2, y: (tk.y + c.y) / 2, mid: [{ x: tk.x, y: tk.y }, { x: c.x, y: c.y }], color: '#fff3b0', n: 9, seed: clock });
+      playSound('clang');
+      if (calm()) break;
+      hold = Math.max(hold, c.stop);
+      shake = { t0: ui.now, amp: c.shake };
+      break;
+    case 'finale': scene.finale = { x: c.x, y: c.y }; break;
+    case 'fall':
+      tk.fallAt = clock;
+      tk.fallMs = c.ms;
+      if (!still) effect(800, 'wreck', { x: tk.x, y: tk.y, color: sideColor(unitById(app.state, c.unitId).side), seed: clock + c.unitId });
+      playSound('fall');
+      break;
+    default:
+  }
+}
+/** 맵 좌표에서 a → b 방향 */
+function toward(a, b) {
+  const p = hexCenter(a.x, a.y, 1);
+  const q = hexCenter(b.x, b.y, 1);
+  const d = Math.hypot(q.cx - p.cx, q.cy - p.cy) || 1;
+  return { dx: (q.cx - p.cx) / d, dy: (q.cy - p.cy) / d };
+}
+
+/** 지금 시각의 위치·기울기를 정한다 */
+function poseToken(tk) {
+  const at = hexCenter(tk.x, tk.y, HEX);
+  Object.assign(tk, { cx: at.cx, cy: at.cy, ox: 0, oy: 0, lift: 0, scale: 1 });
+  tk.moves = tk.moves.filter((m) => clock < m.t0 + m.ms + (m.back ?? 0));
+  for (const m of tk.moves) {
+    const el = clock - m.t0;
+    const t = clamp(el / m.ms, 0, 1);
+    const push = (d) => { tk.ox += m.dx * d * HEX; tk.oy += m.dy * d * HEX; };
+    if (m.kind === 'path') {
+      const s = (m.leap ? t : easeInOut(t)) * (m.cells.length - 1);
+      const i = Math.min(m.cells.length - 2, Math.floor(s));
+      const a = hexCenter(m.cells[i].x, m.cells[i].y, HEX);
+      const b = hexCenter(m.cells[i + 1].x, m.cells[i + 1].y, HEX);
+      tk.cx = mixNum(a.cx, b.cx, s - i);
+      tk.cy = mixNum(a.cy, b.cy, s - i);
+      if (m.leap) tk.lift = Math.sin(Math.PI * t) * HEX * 0.9;
+      else tk.lift = Math.abs(Math.sin(Math.PI * s)) * HEX * 0.12;
+    } else if (m.kind === 'lunge') {
+      // 뒤로 물러났다가 달려들고, 때린 뒤 돌아옴
+      push(el > m.ms ? 0.62 * (1 - easeOut((el - m.ms) / m.back)) : t < 0.45 ? -0.24 * easeOut(t / 0.45) : mixNum(-0.24, 0.62, ((t - 0.45) / 0.55) ** 2));
+    } else if (m.kind === 'recoil') push(-0.26 * (el > m.ms ? 1 - easeOut((el - m.ms) / m.back) : easeOut(t)));
+    else if (m.kind === 'spin') tk.scale = 1 + 0.2 * Math.sin(Math.PI * t);
+    else if (m.kind === 'jolt') push(0.3 * (1 - t) ** 2 * Math.cos(t * 9));
+    else if (m.kind === 'bump') push(0.42 * Math.sin(Math.PI * Math.min(1, t * 1.6)) * (1 - t));
+  }
+  tk.flash = tk.flashAt == null ? 0 : clamp(1 - (clock - tk.flashAt) / 130, 0, 1);
+  if (tk.fallAt != null) {
+    const t = clamp((clock - tk.fallAt) / tk.fallMs, 0, 1);
+    tk.a = 1 - t;
+    tk.scale = 1 - 0.35 * t;
+  }
+}
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+
+// ---------- 효과 그리기 ----------
 
 const POP = {
-  dmg: ['#fff', '#b3141a', 25], miss: ['#e6dccb', PAL.ink, 16], heal: ['#8dffb8', '#0b4d2a', 24], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17],
+  dmg: ['#fff', '#b3141a', 27], miss: ['#e6dccb', PAL.ink, 17], heal: ['#8dffb8', '#0b4d2a', 25], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17], skill: ['#ffe2b0', '#5a2a06', 18],
 };
+/** 씨앗이 같으면 늘 같은 0~1 값 (조각의 방향·크기) */
+const rnd = (seed, i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+
 function drawEffects(ctx) {
-  effects = effects.filter((e) => ui.now - e.t0 < e.ms);
+  effects = effects.filter((e) => clock - e.t0 < e.ms);
   if (effects.length) ui.animating = true;
   for (const e of effects) {
-    const t = clamp((ui.now - e.t0) / e.ms, 0, 1);
-    const at = cellAt(e.x, e.y);
+    const t = clamp((clock - e.t0) / e.ms, 0, 1);
     ctx.save();
-    if (e.kind === 'strike') {
-      ctx.globalAlpha = 1 - t;
-      wire(cellAt(e.from.x, e.from.y), at, e.color, 9 - 6 * t);
-    } else if (e.kind === 'pulse') {
-      ctx.globalAlpha = 1 - t;
-      hexPath(at, HEX * (ui.reduced ? 1 : 0.6 + 0.7 * easeOut(t)));
-      ctx.strokeStyle = PAL.device;
-      ctx.lineWidth = px(5);
-      ctx.stroke();
-    } else {
-      const [color, stroke, size] = POP[e.kind];
-      const fs = Math.max(size * 0.8, px(size));
-      ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
-      label(e.text, at.x, at.y - px(HEX * 0.6) - e.lane * fs * 1.1 - (ui.reduced ? 0 : px(24) * easeOut(t)), { size: fs, title: 'always', align: 'center', color, stroke, strokeWidth: 5 });
-    }
+    ctx.lineCap = ctx.lineJoin = 'round';
+    DRAW[e.kind](e, t, ctx);
     ctx.restore();
   }
 }
+const dot = (ctx, x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, 7); ctx.fillStyle = color; ctx.fill(); };
+const tokenAt = (id) => { const tk = tokens.get(id); return toScreen(tk.cx, tk.cy); };
+
+const DRAW = {
+  pop(e, t, ctx) {
+    const at = cellAt(e.x, e.y);
+    const [color, stroke, size] = POP[e.tone];
+    const big = e.tone === 'dmg' && !ui.reduced ? 1 + 0.55 * (1 - easeOut(clamp(t / 0.14, 0, 1))) : 1; // 숫자가 튀어나옴
+    const fs = Math.max(size * 0.8, px(size)) * big;
+    ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
+    const w = textWidth(e.text, { size: fs, title: 'always' });
+    label(e.text, clamp(at.x, w / 2 + 6, ui.W - w / 2 - 6), at.y - px(HEX * 0.6) - e.lane * Math.max(size * 0.8, px(size)) * 1.1 - (ui.reduced ? 0 : px(24) * easeOut(t)), { size: fs, title: 'always', align: 'center', color, stroke, strokeWidth: 5 });
+  },
+  flight(e, t, ctx) {
+    const a = cellAt(e.from.x, e.from.y);
+    const b = cellAt(e.x, e.y);
+    const color = tintOf(e.style);
+    if (ui.reduced) { ctx.globalAlpha = 1 - t; wire(a, b, color, 6); return; }
+    const at = (k, side = 0) => { const n = { x: -(b.y - a.y), y: b.x - a.x }; return { x: mixNum(a.x, b.x, k) + n.x * side, y: mixNum(a.y, b.y, k) + n.y * side }; };
+    if (e.style === 'shell') {
+      if (t < 0.5) dot(ctx, at(0.2).x, at(0.2).y, px(15 * (1 - t)), 'rgba(255,214,130,.85)'); // 총구의 불빛
+      for (let i = -3; i <= 3; i++) {
+        const side = i * 0.045;
+        wire(at(Math.max(0, t - 0.22), side * t), at(t, side * t), i % 2 ? color : '#fff0c9', 3.4);
+      }
+    } else if (e.style === 'shot') {
+      wire(at(Math.max(0, t * 1.5 - 0.6)), at(Math.min(1, t * 1.5)), color, 4);
+      wire(at(Math.max(0, t * 1.5 - 0.25)), at(Math.min(1, t * 1.5)), '#fff', 2);
+    } else if (e.style === 'bolt') {
+      const reach = Math.min(1, t * 1.7);
+      for (const [w, col] of [[7, `${color}66`], [2.6, '#f2fdff']]) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        for (let i = 1; i <= 7; i++) {
+          const p = at((i / 7) * reach, i === 7 ? 0 : (rnd(e.t0 + Math.floor(t * 6), i) - 0.5) * 0.15);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = col;
+        ctx.lineWidth = px(w);
+        ctx.stroke();
+      }
+    } else {
+      // 포물선으로 던지는 것: 폭죽, 장치
+      const arc = (k) => { const p = at(k); return { x: p.x, y: p.y - px(HEX * 0.9) * Math.sin(Math.PI * k) }; };
+      for (let i = 5; i >= 0; i--) {
+        const k = t - i * 0.05;
+        if (k < 0) continue;
+        const p = arc(k);
+        dot(ctx, p.x, p.y, px(i ? 5 - i * 0.6 : 7), i ? `${color}66` : '#fff4dc');
+      }
+    }
+  },
+  burst(e, t, ctx) {
+    let at = cellAt(e.x, e.y);
+    if (e.mid) { const [p, q] = e.mid.map((m) => cellAt(m.x, m.y)); at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; }
+    const k = easeOut(t);
+    ctx.globalAlpha = 1 - t * t;
+    if (t < 0.4 && !e.small) {
+      // 맞는 순간의 별 모양 불꽃
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + e.seed;
+        const r = px(HEX) * (i % 2 ? 0.28 : 0.75 + 0.45 * rnd(e.seed, i)) * (1 - t);
+        ctx.lineTo(at.x + Math.cos(a) * r, at.y + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#fff2cf';
+      ctx.fill();
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = px(3);
+      ctx.stroke();
+    }
+    for (let i = 0; i < e.n; i++) {
+      const a = rnd(e.seed, i) * Math.PI * 2;
+      const d = px(HEX) * (0.5 + 0.9 * rnd(e.seed, i + 40)) * k;
+      const x = at.x + Math.cos(a) * d;
+      const y = at.y + Math.sin(a) * d + px(16) * t * t;
+      const len = px(9) * (1 - t);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - Math.cos(a) * len, y - Math.sin(a) * len);
+      ctx.strokeStyle = i % 3 ? e.color : '#fff6df';
+      ctx.lineWidth = px(3.2);
+      ctx.stroke();
+    }
+  },
+  /** 퍼지는 충격의 범위 */
+  ring(e, t, ctx) {
+    ctx.globalAlpha = 1 - t;
+    const size = HEX * (0.6 + e.radius * 1.75);
+    const { x, y } = cellAt(e.x, e.y);
+    const r = px(size) * (ui.reduced ? 1 : easeOut(t));
+    if (e.fill) dot(ctx, x, y, r, `${e.color}55`);
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0.1, r), 0, 7);
+    ctx.strokeStyle = e.color;
+    ctx.lineWidth = px(7 - 4 * t);
+    ctx.stroke();
+    if (!e.fill || ui.reduced) return;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + e.t0;
+      dot(ctx, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8 - px(14) * t, px(9 + 9 * t), 'rgba(235,226,212,.35)'); // 증기
+    }
+  },
+  /** 기를 모음: 바깥에서 모여드는 불씨 */
+  gather(e, t, ctx) {
+    const c = tokenAt(e.unitId);
+    ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, t + 0.1));
+    for (let i = 0; i < 12; i++) {
+      const k = (t * 1.4 + rnd(e.seed, i)) % 1;
+      const a = (i / 12) * Math.PI * 2 + k;
+      const d = px(HEX) * 1.5 * (1 - k);
+      dot(ctx, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, px(1.5 + 2.5 * k), i % 2 ? PAL.charge : '#ffe7b8');
+    }
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, px(HEX * (1.25 - 0.4 * t)), 0, 7);
+    ctx.strokeStyle = PAL.charge;
+    ctx.lineWidth = px(1.5 + 3 * t);
+    ctx.stroke();
+  },
+  /** 수리: 떠오르는 톱니 */
+  mend(e, t, ctx) {
+    const c = tokenAt(e.unitId);
+    ctx.globalAlpha = 1 - t;
+    for (let i = 0; i < 6; i++) {
+      const x = c.x + px(HEX) * (rnd(e.seed, i) - 0.5) * 1.5;
+      const y = c.y + px(HEX) * (0.5 - (0.6 + rnd(e.seed, i + 9)) * easeOut(t));
+      gearPath(ctx, x, y, px(5), 7, t * 4 + i, 0.3);
+      ctx.fillStyle = i % 2 ? '#8dffb8' : '#d9ffe6';
+      ctx.fill();
+    }
+  },
+  /** 쓰러짐: 흩어지는 톱니와 증기 */
+  wreck(e, t, ctx) {
+    const c = cellAt(e.x, e.y);
+    ctx.globalAlpha = 1 - t * t;
+    for (let i = 0; i < 6; i++) dot(ctx, c.x + px(HEX * 0.7) * (rnd(e.seed, i) - 0.5) * (1 + t), c.y - px(HEX) * t * (0.4 + rnd(e.seed, i + 5)), px(7 + 13 * t), `rgba(225,215,200,${(0.4 * (1 - t)).toFixed(3)})`);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd(e.seed, i);
+      const d = px(HEX) * (0.7 + 0.8 * rnd(e.seed, i + 20)) * easeOut(t);
+      gearPath(ctx, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.8 - px(26) * t + px(52) * t * t, px(4 + 4 * rnd(e.seed, i + 30)), 8, t * 8 + i, 0.28);
+      ctx.fillStyle = i % 3 ? PAL.brass : e.color;
+      ctx.fill();
+    }
+  },
+};
 
 /** 메뉴의 맵 미리보기: 칸과 시작 배치 */
 export function drawMiniMap(map, x, y, w, h) {

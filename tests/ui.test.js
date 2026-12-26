@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { ui } from '../src/ui.js';
-import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles } from '../src/app.js';
-import { resetBoard, updateView, drawBoard, tilePoint, tileAt } from '../src/board.js';
-import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings } from '../src/screens.js';
+import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles, battleOrder, setFx, confirmTurn, planning } from '../src/app.js';
+import { planSide } from '../src/ai.js';
+import { resetBoard, updateView, drawBoard, tilePoint, tileAt, playEvents, stepScene, scenePlaying } from '../src/board.js';
+import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings, drawCutin } from '../src/screens.js';
 
 const gradient = { addColorStop() {} };
 const fakeCtx = () => new Proxy({ font: '14px x', globalAlpha: 1 }, {
@@ -37,7 +38,7 @@ function draw([w, h, t, r, b, l]) {
     const { rect, focus } = boardFrame(mode);
     updateView(rect, focus, mode === 'tall', true, 16);
     drawBoard(null);
-    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawResult]) f(mode);
+    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawCutin, drawResult]) f(mode);
   }
   drawSettings(mode);
   return { mode, rect: app.menu ? null : boardFrame(mode).rect };
@@ -190,4 +191,44 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
   tapTile({ x: 11, y: 7 });
   assert.equal(app.targeting, null);
   assert.equal(app.state.plans[u.id].action, 'none');
+});
+
+test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  app.onEvents = playEvents;
+  try {
+    for (const [i, [name, size]] of Object.entries(SCREENS).entries()) {
+      for (const [speed, strong] of [[1, true], [2.5, false]]) {
+        setFx('speed', speed);
+        setFx('strong', strong);
+        begin(i % 2 ? 'skirmish' : 'field');
+        for (const u of app.state.units) if (u.side === 'player') u.stage = i % 3; // 강화 기술과 이름 장면까지
+        let played = 0;
+        for (let step = 0; step < 6000 && !app.result && app.state.turn < 7; step++) {
+          if (planning()) {
+            assert.ok(!scenePlaying());
+            planSide(app.state, 'player');
+            if (app.state.response) for (const p of Object.values(app.state.response.plans)) p.action = 'none';
+            confirmTurn();
+          }
+          t.mock.timers.tick(50);
+          ui.reduced = false;
+          stepScene(50);
+          if (step % 9 === 0) {
+            draw(size);
+            if (scenePlaying() && !app.state.winner) { checkButtons(size, `${name} 전투`); played++; }
+          }
+          if (scenePlaying()) assert.ok(!planning(), '연출 중에는 조작할 수 없음');
+          for (const o of battleOrder()) assert.ok(o.timing >= 1);
+        }
+        assert.ok(played > 3, `${name}: 연출이 재생됨`);
+        assert.ok(app.result || app.state.turn >= 7, `${name}: 멈추지 않고 진행됨`);
+      }
+    }
+  } finally {
+    app.onEvents = (done) => done();
+    setFx('speed', 1);
+    setFx('strong', true);
+    t.mock.timers.reset();
+  }
 });

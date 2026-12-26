@@ -21,6 +21,7 @@ import {
 } from './game.js';
 import { hexDistance } from './hex.js';
 import { planSide } from './ai.js';
+import { setSound, playSound } from './sound.js';
 
 const SETTINGS_KEY = 'tbs-character-overrides';
 const SETTINGS_VERSION = 3;
@@ -71,7 +72,10 @@ export const app = {
   banner: null, toast: null,
   reduced: false, // 움직임 줄이기
   // main.js 가 채움
-  onChange() {}, onEvents() {}, onNewGame() {},
+  // onEvents(done): 방금 일어난 일을 보여주고 끝나면 done 을 부름
+  scene: null, // 연출을 보여주는 동안의 { turn, tick, order } (규칙은 이미 다음으로 넘어가 있으므로 따로 적어 둠)
+  cutin: null, // 2단계 기술의 이름 장면 { unitId, name, t0, ms }
+  onChange() {}, onEvents(done) { done(); }, onNewGame() {},
 };
 let timer = null;
 
@@ -80,6 +84,35 @@ export const aiSide = () => Object.keys(GAME_DATA.rules.sides).find((s) => s !==
 export const sideColor = (side) => GAME_DATA.rules.sides[side]?.color ?? '#888';
 export const TL_OPEN_MS = 550;
 export const TL_CLOSE_MS = 250;
+
+// ---------- 연출 설정 (바꾸면 바로 적용. 캐릭터 설정과 따로 저장) ----------
+
+const FX_KEY = 'tbs-battle-fx';
+export const FX_SPEEDS = { 1: '보통', 1.5: '빠르게', 2.5: '아주 빠르게' };
+/** speed: 배속, strong: 흔들림·번쩍임·순간 정지·확대, sound: 효과음 */
+export const fx = { speed: 1, strong: true, sound: true };
+export function loadFx() {
+  try {
+    const o = JSON.parse(localStorage.getItem(FX_KEY)) ?? {};
+    if (FX_SPEEDS[o.speed]) fx.speed = o.speed;
+    for (const f of ['strong', 'sound']) if (typeof o[f] === 'boolean') fx[f] = o[f];
+  } catch { /* 저장 불가 환경 */ }
+  setSound(fx.sound);
+}
+export function setFx(name, value) {
+  fx[name] = value;
+  setSound(fx.sound);
+  try { localStorage.setItem(FX_KEY, JSON.stringify(fx)); } catch { /* 저장 불가 환경 */ }
+  app.onChange();
+}
+/** 전투 중 배속 버튼: 누를 때마다 다음 배속으로 */
+export function nextSpeed() {
+  const all = Object.keys(FX_SPEEDS).map(Number).sort((a, b) => a - b);
+  setFx('speed', all[(all.indexOf(fx.speed) + 1) % all.length]);
+}
+export function showCutin(unitId, name, ms) {
+  app.cutin = { unitId, name, ms, t0: performance.now() };
+}
 
 // ---------- 저장되는 설정 (캐릭터 값 덮어쓰기) ----------
 
@@ -154,6 +187,7 @@ export function setMenuMode(name, value) {
 export function startGame(mapId) {
   clearTimeout(timer);
   app.revealing = false;
+  app.scene = app.cutin = null;
   app.state = createGame(GAME_DATA, mapId);
   app.focusId = null;
   app.targeting = null;
@@ -169,6 +203,7 @@ export function startGame(mapId) {
 export function restoreGame(saved) {
   app.state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], rivalries: [], scores: {}, fired: [], ...saved, data: GAME_DATA };
   app.menu = false;
+  app.scene = app.cutin = null;
   app.onNewGame();
   changed();
 }
@@ -180,7 +215,7 @@ function changed() {
 
 /** 전투 중 감시 대응을 고르는 중인지 */
 export const responding = () => !!app.state.response;
-export const planning = () => (app.state.phase === 'plan' || responding()) && !app.state.winner && !app.revealing;
+export const planning = () => (app.state.phase === 'plan' || responding()) && !app.state.winner && !app.revealing && !app.scene;
 /** 감지로 상대 행동을 보고 다시 고르는 중인지 */
 export const reselecting = () => app.state.phase === 'plan' && !!app.state.reselect?.sides.includes(human());
 /** 감지로 노려진 아군의 추가 행동을 고르는 중인지 */
@@ -343,14 +378,12 @@ function proceed() {
   if (result === 'detected') return showDetection();
   if (result === 'bonus') {
     app.revealing = true;
-    app.onEvents();
-    changed();
     showBanner('추가 행동');
-    timer = setTimeout(() => {
+    timer = setTimeout(() => play({ turn: app.state.turn, tick: null, order: [] }, () => {
       app.revealing = false;
       if (app.state.winner) showResult();
       else proceed();
-    }, 1300);
+    }), 700);
     return;
   }
   changed();
@@ -361,11 +394,7 @@ function proceed() {
   }
   // 시너지로 바뀐 시기와 피해는 배너가 지나간 뒤에 보여줌
   showBanner(`${GAME_DATA.synergies.rivalry.name}!`);
-  timer = setTimeout(() => {
-    app.onEvents();
-    app.onChange();
-    timer = setTimeout(battleStep, 1000);
-  }, 1000);
+  timer = setTimeout(() => play({ turn: app.state.turn, tick: null, order: null }, () => { timer = setTimeout(battleStep, 400 / fx.speed); }), 1000);
 }
 
 /** 감지 연출: 행동 확정 → 위험 감지 → 공개된 행동을 보며 재선택 또는 추가 행동 (노려진 아군이 없으면 바로 전투) */
@@ -388,25 +417,52 @@ function showDetection() {
   }, 1100);
 }
 
+/** 방금 일어난 일을 연출로 보여주고, 끝나면 next */
+function play(info, next) {
+  app.scene = info;
+  app.onEvents(() => {
+    app.scene = null;
+    next();
+  });
+  changed();
+}
+
+/** 전투 중 행동 시기별 캐릭터 (보여도 되는 것만): [{ timing, unit }] */
+export function battleOrder() {
+  if (app.scene?.order) return app.scene.order;
+  const { state } = app;
+  return aliveUnits(state).map((unit) => ({ timing: planOf(state, unit)?.timing, unit }))
+    .filter(({ timing, unit }) => timing && planOf(state, unit).action !== 'none' && planVisible(unit));
+}
+/** 전투를 보여주는 중인지 (마지막 시기의 연출 중에는 규칙이 이미 다음 턴으로 넘어가 있음) */
+export const battling = () => !!app.scene || app.state.phase === 'execute';
+
 function battleStep() {
   const { state } = app;
+  const tick = state.response || state.resume ? state.currentTick : state.ticks[0] ?? null;
+  const { turn } = state;
+  // 이번 시기에 행동하는 적은 이제 드러남. 대응을 고르려고 멈추면 아직 보여주지 않음
+  const order = aliveUnits(state).filter((u) => planOf(state, u).action !== 'none' && (planVisible(u) || planOf(state, u).timing === tick))
+    .map((unit) => ({ timing: planOf(state, unit).timing, unit }));
   runNextTick(state);
-  app.onEvents();
-  changed();
-  if (state.response && Object.keys(state.response.plans).some((id) => unitById(state, Number(id)).side === human())) {
-    showBanner('적 행동 감지!', true); // 대응을 고르고 확정하면 confirmTurn 에서 이어짐
-  } else if (state.phase === 'execute') {
-    timer = setTimeout(battleStep, GAME_DATA.rules.tickDelayMs);
-  } else if (state.winner) {
-    timer = setTimeout(showResult, 900);
-  } else {
-    showBanner(`${state.turn}턴`);
-  }
+  play({ turn, tick, order: state.response ? null : order }, () => {
+    changed();
+    if (state.response && Object.keys(state.response.plans).some((id) => unitById(state, Number(id)).side === human())) {
+      showBanner('적 행동 감지!', true); // 대응을 고르고 확정하면 confirmTurn 에서 이어짐
+    } else if (state.phase === 'execute') {
+      timer = setTimeout(battleStep, GAME_DATA.rules.tickDelayMs / fx.speed);
+    } else if (state.winner) {
+      timer = setTimeout(showResult, 500);
+    } else {
+      showBanner(`${state.turn}턴`);
+    }
+  });
 }
 
 function showResult() {
   setTimeline(false);
   app.result = true;
+  playSound(app.state.winner === human() ? 'win' : 'lose');
   app.onChange();
 }
 
@@ -787,6 +843,7 @@ export function actionList(u) {
 /** 상단에 보일 단계 이름과 곁들이는 글 */
 export function phaseText() {
   const { state } = app;
+  if (app.scene) return ['전투 진행 중', app.scene.tick ? `시기 ${app.scene.tick}` : ''];
   if (state.winner) return ['전투 종료', ''];
   if (responding()) return ['대응 선택', `시기 ${state.currentTick}`];
   if (state.phase === 'execute') return ['전투 진행 중', `시기 ${state.currentTick ?? '…'}`];
@@ -819,7 +876,7 @@ export function alertInfo() {
   const { state } = app;
   const extra = choosingBonus();
   const swap = responding();
-  if (!(extra || swap || reselecting()) || app.revealing || app.targeting || app.focusId != null || state.winner) return null;
+  if (!(extra || swap || reselecting()) || app.scene || app.revealing || app.targeting || app.focusId != null || state.winner) return null;
   const swapped = swap && Object.values(state.response.plans).some((p) => p.action !== 'none');
   const items = (swap ? state.response.threats.map((t) => t.enemyId) : state.revealed).map((id) => {
     const e = unitById(state, id);

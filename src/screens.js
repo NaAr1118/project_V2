@@ -16,7 +16,7 @@ import {
   planLines, statusNotes, statCells, skillBlocks, actionList, actionTitle, phaseText, modeText, guideText, confirmLabel,
   alertInfo, knobText, resultText, openMenu, startGame, setMenuMode, TURN_MODES, AIM_MODES, WATCH_MODE_NAME, AIM_NAME,
   openSettings, applySettings, resetSettings, exportSettings, stepDraft, SETTING_FIELDS, watcherDevice, deviceDesc, responding,
-  synergyCards, synergyDesc, relationOptions,
+  synergyCards, synergyDesc, relationOptions, fx, setFx, nextSpeed, FX_SPEEDS, battling, battleOrder,
 } from './app.js';
 import { drawMiniMap } from './board.js';
 
@@ -105,7 +105,7 @@ function turnGauge(cx, cy, r) {
   ctx.fillStyle = '#17110d';
   ctx.fill();
   ctx.stroke();
-  label(app.state.turn, cx, cy - r * 0.12, { size: r * 0.82, title: 'always', align: 'center', color: PAL.gold });
+  label(app.scene?.turn ?? app.state.turn, cx, cy - r * 0.12, { size: r * 0.82, title: 'always', align: 'center', color: PAL.gold });
   label('턴', cx, cy + r * 0.45, { size: Math.max(9, r * 0.32), bold: 800, align: 'center', color: PAL.muted });
 }
 
@@ -170,6 +170,7 @@ export function drawBottomSlot(mode) {
   const { W, H, safe } = ui;
   if (app.state.winner) return;
   const { tl } = app;
+  const battle = battling() && (app.scene || !responding());
   const showButton = !tl.open && !tl.anim;
   const alert = alertInfo();
   if (mode === 'short') {
@@ -183,6 +184,7 @@ export function drawBottomSlot(mode) {
       para(what, safe.l + 10, y + 26, w - 14, { size: 13, bold: 800, color: PAL.gold, align: 'center' });
       button('cancel', safe.l + 5, H - safe.b - 56, w - 4, 46, { iconName: 'close', iconSize: 13, text: '취소', onTap: cancelCommand });
     }
+    if (battle) speedButton(W - safe.r - SIDE_W + 8, H - safe.b - 124, SIDE_W - 16, 44);
     if (showButton) {
       button('tl-toggle', W - safe.r - SIDE_W + 4, H - safe.b - 74, SIDE_W - 8, 64, { primary: true, onTap: () => setTimeline(true), draw: (x, y, w, h) => {
         icon('clock', x + w / 2, y + h * 0.36, 24, '#fff8e6');
@@ -205,6 +207,13 @@ export function drawBottomSlot(mode) {
     if (mode === 'tall') return;
   }
   if (!showButton) return;
+  if (battle) {
+    const w = Math.min(W - safe.l - safe.r - 24, 520);
+    const x = W / 2 - w / 2;
+    button('tl-toggle', x, y, w - 74, 52, { onTap: () => setTimeline(true), draw: orderBar });
+    speedButton(x + w - 66, y, 66, 52);
+    return;
+  }
   if (alert && mode === 'tall') {
     const w = Math.min(W - safe.l - safe.r - 24, 440);
     const x = W / 2 - w / 2;
@@ -215,6 +224,43 @@ export function drawBottomSlot(mode) {
   }
   const w = mode === 'tall' ? 190 : 210;
   button('tl-toggle', W / 2 - w / 2, y, w, 52, { primary: true, iconName: 'clock', iconSize: 22, text: '행동 시기', size: 19, onTap: () => setTimeline(true) });
+}
+
+const speedButton = (x, y, w, h) => button('fx-speed', x, y, w, h, { onTap: nextSpeed, draw: (bx, by, bw, bh) => {
+  label(`×${fx.speed}`, bx + bw / 2, by + bh * 0.38, { size: 17, title: true, align: 'center', color: PAL.gold });
+  label('배속', bx + bw / 2, by + bh * 0.76, { size: 11, bold: 800, align: 'center', color: PAL.soft });
+} });
+
+/** 전투 중의 행동 순서: 왼쪽(높은 시기)부터 실행. 지금 시기를 밝게, 지난 시기를 어둡게 */
+function orderBar(x, y, w, h) {
+  const order = battleOrder();
+  const now = app.scene?.tick ?? app.state.currentTick;
+  const n = Math.max(maxSpeed(app.state), ...order.map((o) => o.timing));
+  const cw = (w - 14) / n;
+  for (let i = 0; i < n; i++) {
+    const timing = n - i;
+    const cx = x + 7 + cw * (i + 0.5);
+    const on = timing === now;
+    const past = now != null && timing > now;
+    if (on) well(cx - cw / 2 + 1, y + 4, cw - 2, h - 8, { cut: 5, fill: '#5a4120', edge: PAL.gold });
+    label(timing, cx, y + h * 0.3, { size: on ? 17 : 14, title: 'always', align: 'center', color: on ? PAL.gold : PAL.soft, alpha: past ? 0.35 : 1 });
+    const here = order.filter((o) => o.timing === timing);
+    const r = Math.min(6.5, cw * 0.19);
+    const gap = here.length > 1 ? Math.min(r * 2 + 1, (cw - 4 - r * 2) / (here.length - 1)) : 0;
+    ui.ctx.save();
+    if (past) ui.ctx.globalAlpha *= 0.3;
+    here.forEach(({ unit }, j) => {
+      const dx = cx + (j - (here.length - 1) / 2) * gap;
+      ui.ctx.beginPath();
+      ui.ctx.arc(dx, y + h * 0.7, r, 0, 7);
+      ui.ctx.fillStyle = sideColor(unit.side);
+      ui.ctx.fill();
+      ui.ctx.strokeStyle = '#fff';
+      ui.ctx.lineWidth = 1;
+      ui.ctx.stroke();
+    });
+    ui.ctx.restore();
+  }
 }
 
 // ---------- 감지·대응 안내판 ----------
@@ -729,6 +775,47 @@ export function drawBanner() {
   label(m.text, W / 2, ui.safe.t + 39, { size: 14, bold: 800, align: 'center', color: PAL.gold, max: w - 28 });
 }
 
+/** 2단계 기술을 쓰기 직전: 캐릭터와 기술 이름이 지나가는 띠 */
+export function drawCutin() {
+  const c = app.cutin;
+  const u = c && unitById(app.state, c.unitId);
+  if (!u) return;
+  const t = (ui.now - c.t0) / c.ms;
+  if (t >= 1) { app.cutin = null; return; }
+  ui.animating = true;
+  const { W, H, ctx } = ui;
+  const mine = u.side === human();
+  const size = Math.min(40, W * 0.085);
+  const bh = size * 2.7;
+  const cy = H * 0.4;
+  const open = easeOut(clamp(t / 0.16, 0, 1)) * (t > 0.84 ? (1 - t) / 0.16 : 1);
+  const slide = (1 - easeOut(clamp(t / 0.28, 0, 1))) * W * 0.5 * (mine ? -1 : 1) + (t - 0.5) * 22 * (mine ? 1 : -1);
+  ctx.save();
+  ctx.beginPath();
+  const half = (bh / 2) * open;
+  ctx.moveTo(0, cy - half + 10);
+  ctx.lineTo(W, cy - half - 10);
+  ctx.lineTo(W, cy + half - 10);
+  ctx.lineTo(0, cy + half + 10);
+  ctx.closePath();
+  ctx.fillStyle = mine ? 'rgba(20,34,62,.95)' : 'rgba(66,20,18,.95)';
+  ctx.fill();
+  ctx.strokeStyle = PAL.brassHi;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.clip();
+  bigGear(mine ? W * 0.1 : W * 0.9, cy, bh * 0.95, 16, ui.now / 900, mine ? '#4d74b8' : '#b8574a', 0.35);
+  const r = size * 0.95;
+  const s = stats(app.state, u);
+  const opts = { size, title: true };
+  const tw = Math.min(textWidth(c.name, opts), W * 0.62);
+  const x0 = W / 2 - (r * 2 + 16 + tw) / 2 + slide;
+  portrait(u, x0 + r, cy, r);
+  label(s.name, x0 + r * 2 + 18, cy - size * 0.62, { size: size * 0.42, bold: 800, color: PAL.soft });
+  label(c.name, x0 + r * 2 + 16, cy + size * 0.2, { ...opts, color: PAL.gold, stroke: PAL.ink, strokeWidth: 6, max: W * 0.62 });
+  ctx.restore();
+}
+
 // ---------- 메뉴 ----------
 
 function dim(alpha) {
@@ -884,6 +971,11 @@ function settingsBody(x, y, w) {
   const pick = (f) => (v) => { draft[f] = v; app.onChange(); };
   y += para('적용하면 새 게임이 시작되고, 이 브라우저에만 저장돼요. 마음에 드는 값은 "설정 내보내기"로 복사해 Claude에게 붙여 넣으면 게임 파일에 반영해 드려요.', x, y, w, { size: 13, color: PAL.soft }) + 14;
 
+  // 전투 연출: 누르면 바로 적용
+  y += battleFx(x, y, w) + 16;
+  fillRect(x, y, w, 1, PAL.brassLo);
+  y += 14;
+
   // 규칙: 넓으면 두 칸
   const cols = w > 640 ? 2 : 1;
   const cw = (w - (cols - 1) * 24) / cols;
@@ -944,6 +1036,24 @@ function settingsBody(x, y, w) {
     label(vals[f], fx + fw / 2, fy + 41, { size: 20, title: true, align: 'center', max: fw - 104 });
   });
   return y + Math.ceil(fields.length / fc) * 72 + 4 - y0;
+}
+
+function battleFx(x, y, w) {
+  const y0 = y;
+  label('전투 연출 (바로 적용)', x + 2, y + 10, { size: 19, title: true, color: PAL.brassHi });
+  y += 30;
+  const cols = w > 640 ? 3 : 2;
+  const cw = (w - (cols - 1) * 14) / cols;
+  const cell = (i, name, draw) => {
+    const [cx, cy] = cols === 3 ? [x + i * (cw + 14), y] : i ? [x + (i - 1) * (cw + 14), y + 78] : [x, y];
+    const full = cols === 3 || i ? cw : w;
+    label(name, cx + 2, cy + 9, { size: 13, bold: 800, color: PAL.brassHi, max: full });
+    draw(cx, cy + 22, full);
+  };
+  cell(0, '속도', (cx, cy, full) => button('fx-pace', cx, cy, full, 46, { text: `×${fx.speed} ${FX_SPEEDS[fx.speed]}`, size: 16, onTap: nextSpeed }));
+  cell(1, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
+  cell(2, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
+  return (cols === 3 ? 72 : 150) + y - y0;
 }
 
 function toggle(id, x, y, w, on, onTap) {
