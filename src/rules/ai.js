@@ -8,12 +8,14 @@
 // - 충전 행동 구조: 공격할 적이 없으면 두 턴에 한 번은 다가가는 대신 충전 (감시 구역 안에서는 하지 않음)
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
-import {
-  aliveUnits, planAttack, planDevice, planMove, reachableTiles, setTiming, stats, speedOf, attackReaches, canCharge,
-  deviceOf, deviceReady, deviceTiles, unitAt, isMarked, inWatchZone, heavyOf, canChargeUp, chargeBlocked, planCharge,
-  skillOf, attackAim, skillAim, attackOf, canBoostMove,
-} from './game.js';
-import { hexDistance } from './hex.js';
+import { hexDistance } from '../hex.js';
+import { attackAim, attackReaches, deviceReady, deviceTiles, skillAim } from './aim.js';
+import { canCharge } from './damage.js';
+import { reachableTiles } from './paths.js';
+import { canChargeUp, planAttack, planCharge, planDevice, planMove, setTiming } from './plan.js';
+import { attackOf, canBoostMove, deviceOf, heavyOf, skillOf } from './skills.js';
+import { aliveUnits, cellOf, speedOf, stats, unitAt } from './state.js';
+import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
 const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피할 수 있음
@@ -45,7 +47,7 @@ export function planSide(state, side) {
     let best = null;
     for (const [k] of reachableTiles(state, u, boost)) {
       if (taken.has(k)) continue;
-      const [x, y] = k.split(',').map(Number);
+      const { x, y } = cellOf(k);
       const d = hexDistance({ x, y }, target);
       const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
       const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0);
@@ -61,13 +63,14 @@ export function planSide(state, side) {
 /** 빈 옆 칸으로 비킨다 */
 function planDodge(state, u, taken) {
   const spots = [...reachableTiles(state, u).keys()].filter((k) => {
-    const [x, y] = k.split(',').map(Number);
+    const { x, y } = cellOf(k);
     return !unitAt(state, x, y) && !taken.has(k);
   });
   if (!spots.length) return false;
   const k = spots[(state.turn + u.id) % spots.length];
   taken.add(k);
-  return planMove(state, u, ...k.split(',').map(Number));
+  const { x, y } = cellOf(k);
+  return planMove(state, u, x, y);
 }
 
 /** 수리·범위 공격 장치를 쓸 만하면 계획하고 true */

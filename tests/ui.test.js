@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { ui } from '../src/ui.js';
 import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles, battleOrder, setFx, confirmTurn, planning } from '../src/app.js';
-import { planSide } from '../src/ai.js';
+import { planSide } from '../src/rules/index.js';
 import { resetBoard, updateView, drawBoard, tilePoint, tileAt, playEvents, stepScene, scenePlaying, closeShot, skipShot } from '../src/board.js';
 import { drawCloseup } from '../src/closeup.js';
 import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings, drawCutin } from '../src/screens.js';

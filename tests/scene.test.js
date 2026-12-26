@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
-import { createGame, startBattle, runNextTick, unitById, stats } from '../src/game.js';
-import { planSide } from '../src/ai.js';
+import { createGame, startBattle, runNextTick, unitById, stats } from '../src/rules/index.js';
+import { planSide } from '../src/rules/index.js';
 import { buildScene } from '../src/scene.js';
 
 const shown = (g) => Object.fromEntries(g.units.map((u) => [u.id, { x: u.x, y: u.y, hp: u.hp }]));

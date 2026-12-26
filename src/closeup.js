@@ -3,7 +3,7 @@
 //
 // 흐름: 행동하는 캐릭터에게 다가감(이름) → 준비 자세 → 카메라가 물러나며 상대가 보임 → 맞음 + 피해량
 
-import { unitById, stats } from './game.js';
+import { unitById, stats } from './rules/index.js';
 import { ui, PAL, label, textWidth, bigGear, blockAll, fillRect, clamp, mixNum, easeOut } from './ui.js';
 import { app, human, sideColor, fx } from './app.js';
 import { closeShot, skipShot } from './board.js';

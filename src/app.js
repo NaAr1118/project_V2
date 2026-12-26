@@ -9,19 +9,16 @@
 // 전투 시작을 눌렀을 때 '감지'가 발동하면 그 적의 행동을 보여주고 계획 단계로 돌아와 다시 고름
 
 import { GAME_DATA } from '../data/index.js';
-import {
-  createGame, key, aliveUnits, unitAt, unitById, stats, sideName,
-  planOf, planMove, planAttack, clearPlan, reachableTiles, attackableTiles,
-  computeDamage, runNextTick,
-  deviceOf, deviceReady, deviceTiles, planDevice, chargeOf, chargeBonus, speedOf, WATCH_ACTS, watchPenalty,
-  isSurveil, zoneOf, isMarked, confirmPlans, canPlan, editPlanOf, canStillAct,
-  heavyOf, pushOf, planDeviceOf, skillOf, attackAim, skillAim, aimCell, canCharge,
-  planCharge, stageOf, maxStage, canChargeUp, chargeBlocked, attackBoost, attackOf, moveOf, canBoostMove, keepsZone,
-  rivalPairs, rolePairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, actingAt, signed,
-} from './game.js';
 import { hexDistance } from './hex.js';
-import { planSide } from './ai.js';
-import { setSound, playSound } from './sound.js';
+import {
+  actingAt, actualTiming, aimCell, aliveUnits, attackableTiles, attackAim, attackBoost, attackOf, canBoostMove,
+  canCharge, canChargeUp, canPlan, canStillAct, chargeBlocked, chargeBonus, chargeOf, clearPlan, computeDamage,
+  confirmPlans, createGame, deviceOf, deviceReady, deviceTiles, editPlanOf, heavyOf, isMarked, isSurveil, isWatchDev,
+  keepsZone, key, maxStage, moveOf, planAttack, planCharge, planDevice, planDeviceOf, planMove, plannedFx, planOf,
+  planSide, pushOf, reachableTiles, rivalPairs, rivalScore, rolePairs, runNextTick, sharedTargets, sideName, signed,
+  skillAim, skillOf, speedOf, stageOf, stats, topTiming, unitAt, unitById, WATCH_ACTS, watchPenalty, zoneOf,
+} from './rules/index.js';
+import { playSound, setSound } from './sound.js';
 
 const SETTINGS_KEY = 'tbs-character-overrides';
 const SETTINGS_VERSION = 3;
@@ -52,7 +49,6 @@ const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
 export const WATCH_ACT_NAME = { move: '진입', attack: '공격', device: '장치' };
 const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
 export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
-export const isWatchDev = (dev) => dev?.kind === 'watch';
 
 /** 화면 전체가 함께 쓰는 상태 */
 export const app = {

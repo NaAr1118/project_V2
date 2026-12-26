@@ -5,20 +5,23 @@
 //   short : 휴대폰 가로 — HUD를 양옆 기둥으로 보내고 전장이 높이를 모두 씀
 
 import { GAME_DATA } from '../data/index.js';
-import { unitById, stats, sideName, planOf, speedOf, maxSpeed, setTiming, zoneOf, aliveUnits, actualTiming, topTiming } from './game.js';
 import {
-  ui, PAL, ease, glow, clamp, mixNum, easeOut, label, para, textWidth, measure, plate, well, chip, icon, button,
-  hit, blockAll, scrollArea, resetScroll, bigGear, gearPath, fillRect, cutPath,
-} from './ui.js';
-import {
-  app, human, aiSide, sideColor, planning, planVisible, isReady, canCommand, canSetTiming,
-  focusUnit, closeFocus, chooseAction, cancelCommand, confirmTurn, setTimeline, timelineBusy, TL_OPEN_MS, TL_CLOSE_MS,
-  planLines, statusNotes, statCells, skillBlocks, actionList, actionTitle, phaseText, modeText, guideText, confirmLabel,
-  alertInfo, knobText, resultText, openMenu, startGame, setMenuMode, TURN_MODES, AIM_MODES, WATCH_MODE_NAME, AIM_NAME,
-  openSettings, applySettings, resetSettings, exportSettings, stepDraft, SETTING_FIELDS, watcherDevice, deviceDesc, responding,
-  synergyCards, synergyDesc, relationOptions, fx, setFx, nextSpeed, FX_SPEEDS, nextCloseup, FX_CLOSEUPS, battling, battleOrder,
+  actionList, actionTitle, AIM_MODES, AIM_NAME, aiSide, alertInfo, app, applySettings, battleOrder, battling,
+  cancelCommand, canCommand, canSetTiming, chooseAction, closeFocus, confirmLabel, confirmTurn, deviceDesc,
+  exportSettings, focusUnit, fx, FX_CLOSEUPS, FX_SPEEDS, guideText, human, isReady, knobText, modeText, nextCloseup,
+  nextSpeed, openMenu, openSettings, phaseText, planLines, planning, planVisible, relationOptions, resetSettings,
+  responding, resultText, setFx, setMenuMode, setTimeline, SETTING_FIELDS, sideColor, skillBlocks, startGame,
+  statCells, statusNotes, stepDraft, synergyCards, synergyDesc, timelineBusy, TL_CLOSE_MS, TL_OPEN_MS, TURN_MODES,
+  WATCH_MODE_NAME, watcherDevice,
 } from './app.js';
 import { drawMiniMap } from './board.js';
+import {
+  actualTiming, aliveUnits, maxSpeed, planOf, setTiming, sideName, speedOf, stats, topTiming, unitById,
+} from './rules/index.js';
+import {
+  bigGear, blockAll, button, chip, clamp, cutPath, ease, easeOut, fillRect, gearPath, hit, icon, label, measure,
+  mixNum, PAL, para, plate, resetScroll, scrollArea, textWidth, ui, well,
+} from './ui.js';
 
 const AIM_COLOR = { area: '#ffb35c', unit: '#ff9ec4', line: '#8fd0ff', self: '#c9ee6e' };
 const HUD_H = 58;

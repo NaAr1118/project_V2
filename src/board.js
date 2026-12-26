@@ -3,17 +3,17 @@
 
 import { GAME_DATA } from '../data/index.js';
 import {
-  aliveUnits, unitById, stats, planOf, deviceOf, isSurveil, zoneOf, isMarked, chargeOf,
-  planDeviceOf, pushDest, skillOf, planAim, planLine, aimCell, stageOf, inBounds, attackOf, moveOf, keepsZone,
-} from './game.js';
-import { hexCenter, hexNeighbors, hexDistance } from './hex.js';
+  app, bonusOf, fx, human, isReady, planning, planVisible, rangeTiles, relationsOf, responding, showCutin, sideColor,
+  synergyCards, targetTiles, WATCH_ACT_NAME, whenText, windupVisible,
+} from './app.js';
+import { hexCenter, hexDistance, hexNeighbors } from './hex.js';
+import {
+  aimCell, aliveUnits, attackOf, chargeOf, deviceOf, inBounds, isMarked, isSurveil, isWatchDev, keepsZone, moveOf,
+  planAim, planDeviceOf, planLine, planOf, pushDest, skillOf, stageOf, stats, unitById,
+} from './rules/index.js';
 import { buildScene, isMelee } from './scene.js';
 import { playSound } from './sound.js';
-import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, mixNum, clamp } from './ui.js';
-import {
-  app, human, sideColor, planning, responding, bonusOf, windupVisible, planVisible, isReady,
-  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME, whenText, synergyCards, relationsOf, fx, showCutin,
-} from './app.js';
+import { clamp, cutPath, easeOut, gearPath, glow, icon, label, mixNum, PAL, textWidth, ui } from './ui.js';
 
 const HEX = 34; // 맵 좌표에서 헥스 반지름
 const FOCUS_ZOOM = 1.5;
