@@ -163,6 +163,21 @@ test('충전한 캐릭터의 바뀐 기술 버튼과 범위 표시가 화면 안
   }
 });
 
+test('칸만 지정하는 방식에서도 길을 뚫는 강화 공격의 계획이 그려진다', () => {
+  const { aimMode } = GAME_DATA.rules;
+  GAME_DATA.rules.aimMode = 'tile';
+  try {
+    begin();
+    const u = app.state.units.find((v) => v.character === 'sweeper');
+    u.stage = 1;
+    focusUnit(u);
+    chooseAction('attack');
+    tapTile({ x: u.x + 1, y: u.y });
+    assert.equal(app.state.plans[u.id].action, 'attack');
+    draw(SCREENS['노트북']);
+  } finally { GAME_DATA.rules.aimMode = aimMode; }
+});
+
 test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으로 되돌릴 수 있다', () => {
   applyOverrides({ relations: { rival: 'none', admire: 'mender>watcher' } });
   assert.deepEqual(GAME_DATA.relations, [{ type: 'admire', from: 'mender', to: 'watcher' }]);

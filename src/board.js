@@ -464,7 +464,7 @@ function drawPlan(u, p) {
   if (aim === 'line') for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 8, { stroke: col, width: 1.5, dash: [3, 3] });
   if (!self) wire(from, t, col, 3, attack ? [7, 6] : [3, 6]);
   if (aim !== 'self') hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });
-  if (attack && dev.pierce) for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 6, { fill: `${col}2e`, stroke: col, width: 2 });
+  if (attack && dev.pierce && p.dir != null) for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 6, { fill: `${col}2e`, stroke: col, width: 2 });
   const spread = aim === 'self' ? 1 : dev.splashRadius ?? (dev.splash || dev.kind === 'blast' ? 1 : 0);
   if (spread) drawAround(cell, spread, col);
   if (attack) {

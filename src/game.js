@@ -1289,7 +1289,7 @@ function resolveBonus(state) {
 /** 캐릭터가 pos 에 있을 때 원래 행동의 목표 칸이 여전히 범위 안인지 */
 export function canStillAct(state, unit, pos) {
   const p = planOf(state, unit);
-  if (p.action === 'none') return true;
+  if (['none', 'charge'].includes(p.action)) return true; // 위치와 무관
   const at = { ...unit, x: pos.x, y: pos.y };
   if (p.action === 'move') {
     const dest = p.path.at(-1);

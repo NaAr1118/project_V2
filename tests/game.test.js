@@ -948,6 +948,24 @@ test('턴 충전: 추가 이동 뒤에도 목표 칸이 사거리 안이면 발�
   }
 });
 
+test('추가 이동: 원래 행동이 충전이면 옮긴 자리에서 그대로 충전', () => {
+  for (const aimMode of ['typed', 'tile']) {
+    const { g, put } = typedGame('stage', 'detectMove');
+    g.aimMode = aimMode;
+    const s = put('sweeper', 2, 4);
+    const e = put('guard', 3, 4);
+    g.zones.push({ watcherId: byChar(g, 'watcher').id, side: 'player', effect: 'detectMove', timing: 1, x: 3, y: 4, radius: 1, marked: [e.id] });
+    assert.ok(planAttack(g, e, s.x, s.y));
+    assert.ok(planCharge(g, s));
+    assert.equal(confirmPlans(g), 'detected');
+    assert.ok(planMove(g, s, 1, 4));
+    assert.equal(confirmPlans(g), 'bonus');
+    assert.equal(planOf(g, s).action, 'charge');
+    runAll(g);
+    assert.equal(s.stage, 1);
+  }
+});
+
 test('노려짐: 대상 지정은 지목된 아군만, 방향 지정은 길 위의 아군 모두', () => {
   const { g, put } = typedGame('push', 'detectMove');
   const w = byChar(g, 'watcher');
