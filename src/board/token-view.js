@@ -116,7 +116,7 @@ export function drawBadges(u, tk, c, r) {
   const { stage } = tk;
   if (planning() && u.side === human() && isReady(u)) badge(0.8, -0.78, PAL.gold, (b) => icon('check', b.x, b.y, r * 0.5, PAL.ink, 0.2));
   if (isMarked(state, u) || state.revealed.includes(u.id)) badge(-0.8, -0.78, PAL.watch, (b) => icon('watch', b.x, b.y, r * 0.52, '#1c0f2e', 0.13));
-  if (stage || u.windup || (p?.skill === 'windup' && p.action === 'device' && planVisible(u))) {
+  if (stage || u.windup || (p?.skill === 'windup' && p.action === 'skill' && planVisible(u))) {
     badge(0.86, 0.5, '#ff9d4d', (b) => {
       icon('charge', b.x - (stage ? r * 0.13 : 0), b.y, r * 0.44, '#2b1200', 0.04);
       if (stage) label(stage, b.x + r * 0.17, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });

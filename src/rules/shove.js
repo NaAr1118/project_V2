@@ -3,11 +3,11 @@
 import { hexBeyond, hexCenter, hexNeighbors, hexStep } from '../hex.js';
 import { showForm, spendStage } from './acting.js';
 import { typed } from './aim.js';
-import { deviceDamage } from './damage.js';
-import { pathFrom, reachableTiles } from './paths.js';
+import { skillDamage } from './damage.js';
+import { reroute } from './paths.js';
 import { triggerWatches } from './predict.js';
-import { planDeviceOf } from './skills.js';
-import { addLog, barrierAt, foesNear, inBounds, key, planOf, record, unitAt, unitLabel } from './state.js';
+import { planSkillOf } from './skills.js';
+import { addLog, barrierAt, foesNear, inBounds, planOf, record, unitAt, unitLabel } from './state.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
 /** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
@@ -17,8 +17,8 @@ export function pushDest(state, from, target) {
 }
 
 /**
- * 같은 시기의 밀치기: 이동이 끝난 뒤, 공격·장치보다 먼저 처리 (같은 시기의 공격은 밀려난 위치를 맞힘).
- * 밀려난 적의 공격·장치는 새 위치에서 유형별 규칙을 따르고(settleAims), 이동은 도착 칸에 닿지 않게 되면 실패한다.
+ * 같은 시기의 밀치기: 이동이 끝난 뒤, 공격·기술보다 먼저 처리 (같은 시기의 공격은 밀려난 위치를 맞힘).
+ * 밀려난 적의 공격·기술은 새 위치에서 유형별 규칙을 따르고(settleAims), 이동은 도착 칸에 닿지 않게 되면 실패한다.
  * 밀려날 칸에 다른 캐릭터·장막이 있으면 충돌: 위치는 그대로이고 밀려나던 쪽이 기절한다.
  * 기절(unit.stunned)은 이번 턴 끝까지이고, 아직 행동 전이면 예정 행동이 취소된다 (맵 끝은 밀리지 않기만 함).
  */
@@ -27,15 +27,15 @@ export function resolvePushes(state, pushers, timing, extraHits, after) {
   for (const a of pushers) {
     const { target } = planOf(state, a);
     const suppressed = isBasicOnly(state, a);
-    if (triggerWatches(state, a, 'device', null, extraHits).cancel) continue;
-    const def = planDeviceOf(state, a);
+    if (triggerWatches(state, a, 'skill', null, extraHits).cancel) continue;
+    const def = planSkillOf(state, a);
     const { name, power = 0, aim, stun } = def; // 피해는 충전했을 때만
     addLog(state, `  ${unitLabel(state, a)}: [${name}]`);
     if (!suppressed) showForm(state, a, def);
     spendStage(state, a);
-    record(state, 'device', { attackerId: a.id, kind: 'push', self: aim === 'self', x: target.x, y: target.y });
+    record(state, 'cast', { attackerId: a.id, kind: 'push', self: aim === 'self', x: target.x, y: target.y });
     if (suppressed) {
-      logBasicOnly(state, a, '장치 효과 없음');
+      logBasicOnly(state, a, '기술 효과 없음');
       continue;
     }
     const v = unitAt(state, target.x, target.y);
@@ -43,7 +43,7 @@ export function resolvePushes(state, pushers, timing, extraHits, after) {
     if (!victims.length) addLog(state, '    밀어낼 적이 없음');
     for (const e of victims) {
       jobs.push({ v: e, to: pushDest(state, a, e), by: a.id });
-      if (power) extraHits.push({ a, victim: e, damage: deviceDamage(state, a, e, power) });
+      if (power) extraHits.push({ a, victim: e, damage: skillDamage(state, a, e, power) });
       if (stun) after.stuns.push({ v: e, by: a.id });
     }
   }
@@ -84,9 +84,8 @@ export function shove(state, jobs, timing) {
     record(state, 'status', { unitId: v.id, text: '밀려남', by: j.by });
     const p = planOf(state, v);
     if (p?.action !== 'move' || p.timing >= timing) continue;
-    const dest = p.path.at(-1);
-    const tiles = reachableTiles(state, v, p.boost);
-    if (tiles.has(key(dest.x, dest.y))) p.path = pathFrom(tiles, v, dest.x, dest.y);
+    const path = reroute(state, v, p);
+    if (path) p.path = path;
     else {
       p.action = 'none';
       addLog(state, `    ${unitLabel(state, v)}: 밀려나서 이동 실패`);

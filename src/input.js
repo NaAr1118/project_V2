@@ -5,7 +5,7 @@ import { confirmTurn } from './app/flow.js';
 import { app } from './app/store.js';
 import { setTimeline } from './app/windows.js';
 import { unlockSound } from './sound.js';
-import { clamp, hitAt, scrollAt, ui } from './ui/index.js';
+import { clamp, hitAt, pressDown, pressUp, scrollAt, ui } from './ui/index.js';
 
 const REPEAT_WAIT = 420; // 누르고 있으면 반복하는 버튼(설정의 - / +)이 반복을 시작할 때까지
 const REPEAT_EVERY = 90;
@@ -35,6 +35,7 @@ export function listen(canvas, redraw) {
   };
   const release = () => {
     clearTimeout(press.timer);
+    pressUp(press.id);
     press = null;
     ui.pressId = null;
   };
@@ -53,6 +54,7 @@ export function listen(canvas, redraw) {
     const scroll = h.onDown ? null : scrollAt(p);
     press = { pid: e.pointerId, id: h.id, hit: h, start: p, last: p, moved: false, slop: (e.pointerType === 'mouse' ? 6 : 10) / ui.s, scroll, scrollY: scroll?.y };
     ui.pressId = h.id;
+    pressDown(h.id);
     h.onDown?.(p);
     if (h.repeat) press.timer = setTimeout(repeatPress, REPEAT_WAIT);
     redraw();
@@ -133,6 +135,7 @@ function repeatPress() {
   const h = ui.hits.findLast((x) => x.id === press.id);
   if (!h?.onTap) return;
   press.repeated = true;
+  pressDown(h.id);
   h.onTap(press.last);
   press.timer = setTimeout(repeatPress, REPEAT_EVERY);
 }
@@ -145,6 +148,7 @@ function dragTo(p) {
     if (Math.hypot(dx, dy) < press.slop) return;
     press.moved = true;
     ui.pressId = null;
+    pressUp(press.id);
     if (press.hit.pan && app.state) {
       const target = app.focusId != null ? app.zoomPan : app.pan;
       press.pan = { target, x: target.x, y: target.y };

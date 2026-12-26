@@ -1,13 +1,13 @@
 // 주시자의 감시 구역.
 //
-// device.mode 가 respond·basic·detect 계열이면 '감시'. 예측(predict.js)과 달리 턴이 지나도 남는다.
+// skill.mode 가 respond·basic·detect 계열이면 '감시'. 예측(predict.js)과 달리 턴이 지나도 남는다.
 //   - 주시자의 시기부터 켜지고, 주시자가 이동·공격을 하는 시기에 꺼짐. 대기·충전하면 유지
 //   - 감시를 다시 쓰면 그 시기부터 새 위치로 옮겨 감 (그 전까지는 이전 위치에서 유효)
 //   - 주시자가 쓰러지면 사라짐
 // 효과
 //   respond — 구역 안의 적이 아군을 노리는 행동을 하려는 순간, 아직 행동하지 않은 그 아군이 예정 행동을 즉시 수행하는
-//            다른 행동으로 바꿀 수 있음 (respond.js). 구역 안의 적에게는 고유 효과 device.aura 가 늘 적용됨
-//   basic  — 구역 안의 적은 기본 행동만: 충전 보너스와 장치의 부가 효과가 빠짐
+//            다른 행동으로 바꿀 수 있음 (respond.js). 구역 안의 적에게는 고유 효과 skill.aura 가 늘 적용됨
+//   basic  — 구역 안의 적은 기본 행동만: 충전 보너스와 기술의 부가 효과가 빠짐
 //   detect — 턴이 끝날 때 구역 안에 있던 적에게 표식(zone.marked). 다음 턴에 양쪽이 행동을 확정하면
 //            표식 붙은 적의 행동이 공개되고, 감지한 쪽은 행동 선택 단계로 돌아가 다시 고름 (detect.js)
 //   detectMove·detectAct — 공개까지는 detect 와 같고, 보상이 다름: 공개된 행동에 노려진 아군만 전투 시작 전에
@@ -15,7 +15,7 @@
 
 import { hexDistance } from '../hex.js';
 import { settleAims, showForm, spendStage } from './acting.js';
-import { isDetect, isSurveying, moveOf, skillOf } from './skills.js';
+import { isDetect, isSurveying, planMoveOf, skillOf } from './skills.js';
 import { addLog, aliveUnits, planOf, record, unitById, unitLabel } from './state.js';
 
 /** 예측·감시 구역이 덮는 칸인지 */
@@ -42,7 +42,7 @@ export const chargeBlocked = (state, unit) => inFoeZone(state, unit, (z) => z.au
 export const exposedByZone = (state, unit) => inFoeZone(state, unit, (z) => z.exposes);
 
 /** 감시를 유지한 채 하는 강화 이동인지 */
-export const keepsZone = (state, u, p = planOf(state, u)) => p.action === 'move' && !!moveOf(state, u, p.boost).keepZone;
+export const keepsZone = (state, u, p = planOf(state, u)) => p.action === 'move' && !!planMoveOf(state, u, p).keepZone;
 
 /** 감시 구역은 같은 때의 다른 모든 행동보다 먼저 켜지고, 옮겨지고, 꺼진다 */
 export function openZones(state, actors, timing) {
@@ -62,7 +62,7 @@ function updateZones(state, actors, timing) {
     if (recast && !suppressed.has(u)) showForm(state, u, dev);
     if (recast) spendStage(state, u);
     if (recast && suppressed.has(u)) {
-      logBasicOnly(state, u, '장치 효과 없음');
+      logBasicOnly(state, u, '기술 효과 없음');
     } else if (recast) {
       state.zones = state.zones.filter((z) => z !== old);
       state.zones.push({
@@ -71,7 +71,7 @@ function updateZones(state, actors, timing) {
         x: p.target.x, y: p.target.y, radius: dev.radius ?? 1, marked: [],
       });
       addLog(state, `  ${unitLabel(state, u)}: [${dev.name}] 감시 구역 ${old ? '이동' : '설정'}`);
-      record(state, 'device', { attackerId: u.id, kind: 'watch', x: p.target.x, y: p.target.y });
+      record(state, 'cast', { attackerId: u.id, kind: 'watch', x: p.target.x, y: p.target.y });
     } else if (old && !['none', 'charge'].includes(p.action) && !keepsZone(state, u)) {
       state.zones = state.zones.filter((z) => z !== old);
       addLog(state, `  ${unitLabel(state, u)}: 다른 행동을 해서 감시 종료`);

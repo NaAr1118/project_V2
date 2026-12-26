@@ -1,17 +1,17 @@
-// 공격과 장치 처리. 같은 시기의 공격·장치는 모두 계산한 뒤 한꺼번에 적용한다 (서로 쓰러뜨릴 수 있음).
-//   1) 예측 판정  2) 한 명씩 누구를 얼마나 맞히는지 계산(strike·useDevice)  3) 피해 → 수리 → 노출·기절·밀려남 적용
+// 공격과 기술 처리. 같은 시기의 공격·기술은 모두 계산한 뒤 한꺼번에 적용한다 (서로 쓰러뜨릴 수 있음).
+//   1) 예측 판정  2) 한 명씩 누구를 얼마나 맞히는지 계산(strike·useSkill)  3) 피해 → 수리 → 노출·기절·밀려남 적용
 
 import { hexDistance, hexNeighbors } from '../hex.js';
 import { showForm, spendStage, startCooldown } from './acting.js';
-import { linePath } from './aim.js';
-import { chargeOf, computeDamage, deviceDamage } from './damage.js';
+import { lineHits } from './aim.js';
+import { chargeOf, computeDamage, skillDamage } from './damage.js';
+import { applyHits } from './hits.js';
 import { triggerWatches } from './predict.js';
 import { delayUnit, knockDest, shove, stunUnit } from './shove.js';
-import { attackOf, baseSkillOf, planDeviceOf } from './skills.js';
+import { attackOf, baseSkillOf, planSkillOf } from './skills.js';
 import {
   addLog, aliveUnits, alliesNear, barrierAt, foesNear, inBounds, planOf, record, stats, unitAt, unitLabel,
 } from './state.js';
-import { scoreRivals } from './synergy.js';
 import { chained } from './threat.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
@@ -29,7 +29,7 @@ export function resolveActions(state, allActors, timing, hits, after) {
   });
   for (const a of actors) {
     if (planOf(state, a).action === 'attack') strike(state, a, reflected.has(a), hits, after);
-    else useDevice(state, a, timing, hits, after);
+    else useSkill(state, a, timing, hits, after);
   }
   applyHits(state, hits);
   applyHeals(state, after.heals);
@@ -48,11 +48,12 @@ function strike(state, a, reflected, hits, after) {
   const plan = planOf(state, a);
   const { target } = plan;
   const basicOnly = isBasicOnly(state, a);
-  const victim = victimAt(state, a, target.x, target.y);
   const atk = attackOf(state, a);
+  const line = plan.dir != null ? lineHits(state, a, plan) : null; // 방향 지정은 아군도 맞음
+  const victim = line ? line[0] : victimAt(state, a, target.x, target.y);
   if (!basicOnly) showForm(state, a, atk);
   if (atk.lunge) lungeTo(state, a, target);
-  const marks = attackMarks(state, a, atk, plan, victim);
+  const marks = attackMarks(state, a, atk, target, victim, line);
   spendStage(state, a);
   if (!marks.length) {
     addLog(state, `  ${unitLabel(state, a)}의 공격이 빗나감${atk.aim === 'self' ? '' : ' (빈 칸)'}`);
@@ -72,23 +73,21 @@ function strike(state, a, reflected, hits, after) {
   }
   // 기본 행동만: 강화로 늘어난 대상과 부가 효과가 빠지고 하나만 맞힘
   for (const { v, ratio } of basicOnly ? marks.slice(0, 1) : marks) {
-    const damage = ratio === 1 ? computeDamage(state, a, v, charge, boost) : deviceDamage(state, a, v, Math.floor(atk.damage * ratio));
+    const damage = ratio === 1 ? computeDamage(state, a, v, charge, boost) : skillDamage(state, a, v, Math.floor(atk.damage * ratio));
     hits.push({ a, victim: v, damage });
     if (basicOnly) continue;
-    if (atk.knock) after.knocks.push({ v, from: { x: a.x, y: a.y }, dir: atk.pierce ? plan.dir : null, by: a.id });
+    if (atk.knock) after.knocks.push({ v, from: { x: a.x, y: a.y }, dir: line ? plan.dir : null, by: a.id });
     if (atk.stun && v === victim) after.stuns.push({ v, by: a.id });
     if (atk.expose) after.exposes.push({ v, by: a.id });
   }
 }
 
-/** 공격이 맞히는 적들: [{ v, ratio }]. victim 은 목표 칸의 적 (없을 수 있음) */
-function attackMarks(state, a, atk, plan, victim) {
+/** 공격이 맞히는 캐릭터들: [{ v, ratio }]. victim 은 목표 칸의 적 (없을 수 있음), line 은 방향의 길에서 맞는 캐릭터들 */
+function attackMarks(state, a, atk, target, victim, line) {
   const all = (list) => list.map((v) => ({ v, ratio: 1 }));
   if (atk.aim === 'self') return all(foesNear(state, a));
-  if (atk.pierce && plan.dir != null) {
-    return all(linePath(state, a, plan.dir, atk.range[1]).map((c) => unitAt(state, c.x, c.y)).filter((v) => v && v.side !== a.side));
-  }
-  const near = atk.splash ? foesNear(state, a, 1, plan.target).filter((v) => v !== victim).map((v) => ({ v, ratio: atk.splash })) : [];
+  if (line) return all(line);
+  const near = atk.splash ? foesNear(state, a, 1, target).filter((v) => v !== victim).map((v) => ({ v, ratio: atk.splash })) : [];
   return victim ? [...all([victim, ...chained(state, a, victim, atk.chain ?? 0)]), ...near] : near;
 }
 
@@ -103,37 +102,37 @@ function lungeTo(state, a, target) {
   Object.assign(a, { x: spot.x, y: spot.y });
 }
 
-// ---------- 장치 ----------
+// ---------- 고유 기술 ----------
 
-function useDevice(state, a, timing, hits, after) {
+function useSkill(state, a, timing, hits, after) {
   const { skill, target } = planOf(state, a);
   const basicOnly = isBasicOnly(state, a);
-  const dev = basicOnly ? baseSkillOf(state, a, skill) : planDeviceOf(state, a);
+  const dev = basicOnly ? baseSkillOf(state, a, skill) : planSkillOf(state, a);
   if (skill === 'fire') a.windup = null;
   else startCooldown(a, dev);
   addLog(state, `  ${unitLabel(state, a)}: [${dev.name}]`);
   if (!basicOnly) showForm(state, a, dev);
   spendStage(state, a);
   const radius = basicOnly ? 0 : dev.aim === 'self' ? 1 : dev.splashRadius ?? (dev.kind === 'blast' ? 1 : 0);
-  record(state, 'device', { attackerId: a.id, kind: dev.kind, self: dev.aim === 'self', x: target.x, y: target.y, radius });
+  record(state, 'cast', { attackerId: a.id, kind: dev.kind, self: dev.aim === 'self', x: target.x, y: target.y, radius });
   if (basicOnly) {
-    // 기본 행동만: blast 는 목표 칸 피해만 남고, 나머지 장치는 효과 자체가 부가 효과라 사라짐
-    logBasicOnly(state, a, dev.kind === 'blast' ? '범위 피해 없음' : '장치 효과 없음');
+    // 기본 행동만: blast 는 목표 칸 피해만 남고, 나머지 기술은 효과 자체가 부가 효과라 사라짐
+    logBasicOnly(state, a, dev.kind === 'blast' ? '범위 피해 없음' : '기술 효과 없음');
     if (dev.kind !== 'blast') return;
   }
-  DEVICE_EFFECTS[dev.kind]?.(state, a, dev, target, { basicOnly, timing, hits, after });
+  SKILL_EFFECTS[dev.kind]?.(state, a, dev, target, { basicOnly, timing, hits, after });
 }
 
-/** 장치 종류(kind)별 효과. 새 종류는 여기에 더함 */
-const DEVICE_EFFECTS = {
+/** 기술 종류(kind)별 효과. 새 종류는 여기에 더함 */
+const SKILL_EFFECTS = {
   /** 목표 칸에 피해, 주변 6칸(splashRadius)의 적에게 splash 비율만큼 피해 */
   blast(state, a, dev, target, { basicOnly, hits, after }) {
     const center = victimAt(state, a, target.x, target.y);
-    if (center) hits.push({ a, victim: center, damage: deviceDamage(state, a, center, dev.power) });
+    if (center) hits.push({ a, victim: center, damage: skillDamage(state, a, center, dev.power) });
     for (const v of basicOnly ? [] : aliveUnits(state)) {
       const d = hexDistance(target, v);
       if (d < 1 || d > (dev.splashRadius ?? 1) || !victimAt(state, a, v.x, v.y)) continue;
-      hits.push({ a, victim: v, damage: deviceDamage(state, a, v, Math.floor(dev.power * (dev.splash ?? 0.5))) });
+      hits.push({ a, victim: v, damage: skillDamage(state, a, v, Math.floor(dev.power * (dev.splash ?? 0.5))) });
       if (dev.knock) after.knocks.push({ v, from: target, by: a.id });
     }
     if (!hits.some((h) => h.a === a)) addLog(state, '    맞은 적 없음');
@@ -159,25 +158,6 @@ const DEVICE_EFFECTS = {
 };
 
 // ---------- 결과 적용 ----------
-
-function applyHits(state, hits) {
-  const standing = aliveUnits(state);
-  for (const h of hits) {
-    const { victim } = h;
-    const blocked = Math.min(victim.shield?.amount ?? 0, h.damage);
-    if (blocked) {
-      victim.shield.amount -= blocked;
-      h.damage -= blocked;
-      addLog(state, `  ${unitLabel(state, victim)}: 보호막이 ${blocked} 막음`);
-      record(state, 'status', { unitId: victim.id, text: `보호막 -${blocked}`, by: h.a.id });
-    }
-    victim.hp = Math.max(0, victim.hp - h.damage);
-    record(state, 'hit', { attackerId: h.a.id, victimId: victim.id, damage: h.damage, counter: !!h.counter });
-    const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
-    addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, victim)}: ${h.damage} 피해${how}${victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
-  }
-  scoreRivals(state, hits, standing.filter((v) => v.hp <= 0));
-}
 
 function applyHeals(state, heals) {
   for (const { a, ally, amount: power, shield } of heals) {

@@ -4,7 +4,7 @@
 //   unit — 캐릭터를 지정. 사용자나 대상이 움직여도 따라가고, 실행할 때 대상이 사거리 밖이거나 쓰러졌으면 취소
 //   self — 칸을 고르지 않고 자기 주변 6칸에 적용 (충전으로 바뀐 기술). 취소되지 않음
 //   line — 6방향 중 하나를 지정. 사용자를 따라 움직이고 취소되지 않음.
-//          처음 만나는 상대편에게 막히고, 쓰는 쪽의 아군은 통과
+//          투사체형은 길에서 처음 만나는 캐릭터 하나만, 범위형(pierce)은 길 위의 모두가 맞음. 어느 쪽이든 아군도 맞음
 // 판정은 모두 행동하는 순간의 위치 기준. state.aimMode 가 tile 이면 유형 없이 칸만 보고 취소도 없음(이전 규칙).
 
 import { hexDistance, hexStep } from '../hex.js';
@@ -40,10 +40,20 @@ export function linePath(state, from, dir, length) {
 export const lineDir = (state, pos, x, y, length) =>
   [0, 1, 2, 3, 4, 5].findIndex((dir) => linePath(state, pos, dir, length).some((c) => c.x === x && c.y === y));
 
-/** 방향 공격이 멈추는 칸: 처음 만나는 상대편, 없으면 길의 끝 */
-function lineEnd(state, unit, pos, dir, length) {
-  const path = linePath(state, pos, dir, length);
-  return path.find((c) => { const v = unitAt(state, c.x, c.y); return v && v.side !== unit.side; }) ?? path.at(-1) ?? { x: pos.x, y: pos.y };
+/** pos 에서 dir 방향으로 쓸 때 맞는 캐릭터들 (가까운 순서, 양쪽 편 모두) */
+function lineUnits(state, unit, pos, dir, { range, pierce }) {
+  const met = linePath(state, pos, dir, range[1]).map((c) => unitAt(state, c.x, c.y)).filter((v) => v && v !== unit);
+  return pierce ? met : met.slice(0, 1);
+}
+
+/** 방향 지정 계획에 지금 맞는 캐릭터들 */
+export const lineHits = (state, unit, plan) => lineUnits(state, unit, unit, plan.dir, planSkillOf(state, unit, plan));
+
+/** 방향 공격이 멈추는 칸: 투사체형은 처음 만나는 캐릭터, 없거나 범위형이면 길의 끝 */
+function lineEnd(state, unit, pos, dir, skill) {
+  const [first] = skill.pierce ? [] : lineUnits(state, unit, pos, dir, skill);
+  const { x, y } = first ?? linePath(state, pos, dir, skill.range[1]).at(-1) ?? pos;
+  return { x, y };
 }
 
 /** 방향 지정 계획이 지나는 칸들 (화면 표시용) */
@@ -51,14 +61,14 @@ export const planLine = (state, unit, plan) => linePath(state, unit, plan.dir, p
 
 // ---------- 행동하는 순간의 목표 ----------
 
-/** 지금 위치 기준으로 계획한 공격·장치가 향하는 칸. 사거리를 벗어나는 등 할 수 없으면 null */
+/** 지금 위치 기준으로 계획한 공격·기술이 향하는 칸. 사거리를 벗어나는 등 할 수 없으면 null */
 export function aimCell(state, unit, plan, pos = unit) {
   const skill = planSkillOf(state, unit, plan);
   const aim = skillAim(state, skill);
   if (aim === 'tile') return plan.target;
   if (aim === 'self') return { x: pos.x, y: pos.y };
   const { range } = skill;
-  if (aim === 'line') return lineEnd(state, unit, pos, plan.dir, range[1]);
+  if (aim === 'line') return lineEnd(state, unit, pos, plan.dir, skill);
   let cell = plan.target;
   if (aim === 'unit') {
     const t = unitById(state, plan.targetId);
@@ -68,7 +78,7 @@ export function aimCell(state, unit, plan, pos = unit) {
   return inRange(range, pos, cell) ? { x: cell.x, y: cell.y } : null;
 }
 
-/** pos 에 있을 때 [공격]이 foe 에게 닿는지 (AI·화면용) */
+/** pos 에 있을 때 [공격]이 foe 에게 닿는지 (AI·화면용). 방향 공격은 앞을 막은 캐릭터가 없고, 아군이 적보다 많이 맞지 않아야 함 */
 export function attackReaches(state, unit, foe, pos = unit) {
   const attack = attackOf(state, unit);
   const aim = skillAim(state, attack);
@@ -77,8 +87,8 @@ export function attackReaches(state, unit, foe, pos = unit) {
   if (aim !== 'line') return inRange(range, pos, foe);
   const dir = lineDir(state, pos, foe.x, foe.y, range[1]);
   if (dir < 0) return false;
-  const end = lineEnd(state, unit, pos, dir, range[1]);
-  return end.x === foe.x && end.y === foe.y;
+  const met = lineUnits(state, unit, pos, dir, attack);
+  return met.includes(foe) && met.filter((v) => v.side === unit.side).length < met.filter((v) => v.side !== unit.side).length;
 }
 
 // ---------- 고를 수 있는 칸 ----------
@@ -105,16 +115,16 @@ export const canAttackTile = (state, unit, x, y) => aimable(state, unit, attackA
 /** 공격 가능한 칸 (사거리 안의 모든 칸, 유형에 따라 좁혀짐). */
 export const attackableTiles = (state, unit) => tilesWhere(state, (x, y) => canAttackTile(state, unit, x, y));
 
-/** 장치를 지금 쓸 수 있는지 (재충전이 끝났는지, 발사는 충전이 끝났는지) */
-export function deviceReady(state, unit, skill = defaultSkill(state, unit)) {
+/** 기술을 지금 쓸 수 있는지 (재사용 대기이 끝났는지, 발사는 충전이 끝났는지) */
+export function skillReady(state, unit, skill = defaultSkill(state, unit)) {
   if (!skillOf(state, unit, skill)) return false;
   if (skill === 'fire') return !!unit.windup && (!typed(state) || inRange(heavyOf(state, unit).range, unit, unit.windup));
   if (skill === 'windup') return !state.bonus; // 추가 행동으로는 준비할 수 없음
   return skill === 'push' || (unit.cooldown ?? 0) <= 0;
 }
 
-/** 장치를 쓸 수 있는 칸. 수리(heal)·표적형 예측은 자신과 아군이 있는 칸만, 시기형 예측은 자기 칸만. */
-export function deviceTiles(state, unit, skill = defaultSkill(state, unit)) {
+/** 기술을 쓸 수 있는 칸. 수리(heal)·표적형 예측은 자신과 아군이 있는 칸만, 시기형 예측은 자기 칸만. */
+export function skillTiles(state, unit, skill = defaultSkill(state, unit)) {
   const dev = skillOf(state, unit, skill);
   if (!dev) return [];
   if (skill === 'fire') return unit.windup ? [{ x: unit.windup.x, y: unit.windup.y }] : []; // 준비 때 고정한 칸

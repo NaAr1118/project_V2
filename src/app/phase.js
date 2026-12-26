@@ -1,6 +1,6 @@
 // 지금 무엇을 하는 중인지, 무엇을 할 수 있고 무엇이 보이는지. 상태를 읽기만 합니다.
 
-import { aliveUnits, canPlan, canStillAct, deviceOf, planOf, zoneOf } from '../rules/index.js';
+import { aliveUnits, canPlan, canStillAct, ownSkillOf, planOf, zoneOf } from '../rules/index.js';
 import { app, human } from './store.js';
 
 /** 전투 중 감시 대응을 고르는 중인지 */
@@ -22,7 +22,7 @@ export function bonusOf(u) {
   const main = planOf(state, u);
   const breaks = p.action === 'move' ? !canStillAct(state, u, p.path.at(-1))
     : main.skill === 'fire' ? true // 발사 전에 다른 행동을 하면 충전이 풀림
-    : p.action === 'device' && !p.skill && main.action === 'device' && !main.skill && (deviceOf(state, u).cooldown ?? 0) > 0;
+    : p.action === 'skill' && !p.skill && main.action === 'skill' && !main.skill && (ownSkillOf(state, u).cooldown ?? 0) > 0;
   return { ...p, breaks };
 }
 
@@ -30,7 +30,7 @@ export function bonusOf(u) {
 export const windupVisible = (u) => u.side === human() || !!u.windup?.seen || app.state.revealed.includes(u.id);
 
 /** 전투 중에도 고를 것이 남아 있을 수 있는지 (감시 대응) */
-const canRespondLater = () => app.state.units.some((u) => u.side === human() && deviceOf(app.state, u)?.mode === 'respond');
+const canRespondLater = () => app.state.units.some((u) => u.side === human() && ownSkillOf(app.state, u)?.mode === 'respond');
 
 /** 계획을 화면에 보여도 되는지: 적은 전투가 시작되거나 감지됐을 때만. 감시 대응이 있으면 전투 중에도 차례가 온 적만 */
 export function planVisible(u) {

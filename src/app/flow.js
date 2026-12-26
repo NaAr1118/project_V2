@@ -26,7 +26,7 @@ export function startGame(mapId) {
   app.tl = { open: false, anim: null, t0: 0 };
   app.onNewGame();
   changed();
-  showBanner('1턴');
+  showBanner('1턴', false, 420); // 전장이 올라와 자리를 잡은 뒤
 }
 
 /** 저장해 둔 진행 상태로 이어서 시작 */

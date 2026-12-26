@@ -24,7 +24,7 @@ const STRIKES = {
 STRIKES.shot = STRIKES.bolt;
 STRIKES.bite = STRIKES.punch;
 
-/** 공격·장치의 모양(style) → 이 캐릭터의 자세 이름 */
+/** 공격·기술의 모양(style) → 이 캐릭터의 자세 이름 */
 export function strikePose(character, style) {
   if (style === 'heal' || style === 'watch') return 'raise';
   if (style === 'push') return character === 'disruptor' ? 'swing' : 'thrust';

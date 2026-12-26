@@ -2,25 +2,34 @@
 
 import { GAME_DATA } from '../../data/index.js';
 import { fx, FX_CLOSEUPS, FX_PIECES, FX_SPEEDS, nextCloseup, nextSpeed, setFx } from '../app/fx.js';
-import { AIM_MODES, deviceDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
+import { AIM_MODES, skillDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
 import {
-  applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watcherDevice,
+  applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watchSkill,
 } from '../app/settings.js';
 import { aiSide, app, human, sideColor } from '../app/store.js';
-import { blockAll, button, charMark, fillRect, label, PAL, para, plate, resetScroll, scrollArea, ui, well } from '../ui/index.js';
+import {
+  blockAll, button, charMark, counter, fillRect, flip, label, machine, MECH, mounted, PAL, para, plate, resetScroll, scrollArea, ui, well,
+} from '../ui/index.js';
 import { chooser, dim, toggle } from './parts.js';
 
+/** 설정: 사슬에 매달린 큰 판이 위에서 한 마디씩 내려옴 */
 export function drawSettings(mode) {
-  if (!app.settings) return;
+  const m = machine('settings', app.settings, MECH.chain);
+  if (!m.shown) return;
   const { W, H, safe } = ui;
-  dim(0.78);
-  blockAll('settings');
+  dim(0.78 * Math.min(1, m.go));
+  if (app.settings) blockAll('settings');
   const small = mode !== 'wide';
   const w = Math.min(W - safe.l - safe.r - (small ? 8 : 60), 960);
   const top = safe.t + (small ? 4 : 24);
   const h = H - top - safe.b - (small ? 4 : 24);
   const x = safe.l + (W - safe.l - safe.r - w) / 2;
   const pad = small ? 16 : 26;
+  mounted(m, MECH.chain, 'up', { x, y: top, w, h }, () => settingsPlate(mode, x, top, w, h, pad));
+}
+
+function settingsPlate(mode, x, top, w, h, pad) {
+  const small = mode !== 'wide';
   const close = () => { app.settings = false; app.onChange(); };
   plate(x, top, w, h, { rivets: !small, alpha: 1 });
   label('캐릭터 설정', x + pad, top + 32, { size: 23, title: true, color: PAL.gold });
@@ -55,11 +64,11 @@ function settingsBody(x, y, w) {
   const rules = [
     (rx, ry) => chooser('s-turn', '전투 구조', TURN_MODES, draft.turnMode, TURN_MODES[draft.turnMode][1], rx, ry, cw, pick('turnMode')),
     (rx, ry) => chooser('s-aim', '지정 방식', AIM_MODES, draft.aimMode, AIM_MODES[draft.aimMode][1], rx, ry, cw, pick('aimMode')),
-    (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, deviceDesc({ ...watcherDevice(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
+    (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, skillDesc({ ...watchSkill(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
     (rx, ry) => chooser('s-rival', '라이벌 관계 (과열 경쟁)', relationOptions('rival'), draft.rival, synergyDesc('rivalry'), rx, ry, cw, pick('rival')),
     (rx, ry) => chooser('s-admire', '동경 관계 (본보기)', relationOptions('admire'), draft.admire, synergyDesc('example'), rx, ry, cw, pick('admire')),
     (rx, ry) => {
-      label('적이 장치·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
+      label('적이 고유 기술·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
       toggle('s-ai', rx, ry + 22, cw, draft.aiSpecials, () => pick('aiSpecials')(!draft.aiSpecials));
       return 74;
     },
@@ -91,7 +100,7 @@ function settingsBody(x, y, w) {
     });
   });
   y += Math.ceil(ids.length / per) * 62 + 12;
-  label(GAME_DATA.characters[app.draftId].name, x + 2, y + 10, { size: 19, title: true, color: PAL.brassHi });
+  flip('set-name', app.draftId, y + 10, (id) => label(GAME_DATA.characters[id].name, x + 2, y + 10, { size: 19, title: true, color: PAL.brassHi }));
   y += 30;
 
   // 능력치
@@ -106,7 +115,7 @@ function settingsBody(x, y, w) {
     button(`${f}-minus`, fx, fy + 20, 46, 44, { iconName: 'minus', iconSize: 16, disabled: vals[f] <= lo, repeat: true, onTap: () => stepDraft(f, -1) });
     button(`${f}-plus`, fx + fw - 46, fy + 20, 46, 44, { iconName: 'plus', iconSize: 16, disabled: vals[f] >= hi, repeat: true, onTap: () => stepDraft(f, 1) });
     well(fx + 50, fy + 21, fw - 100, 40, { edge: PAL.brassLo });
-    label(vals[f], fx + fw / 2, fy + 41, { size: 20, title: true, align: 'center', max: fw - 104 });
+    counter(`set-${f}`, vals[f], fx + fw / 2, fy + 41, fw - 104, 36, (v) => label(v, fx + fw / 2, fy + 41, { size: 20, title: true, align: 'center', max: fw - 104 }));
   });
   return y + Math.ceil(fields.length / fc) * 72 + 4 - y0;
 }

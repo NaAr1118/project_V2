@@ -1,4 +1,4 @@
-// 행동을 실행할 때 공통으로 하는 일: 목표 확정, 강화된 기술 알림, 충전 소모, 재충전.
+// 행동을 실행할 때 공통으로 하는 일: 목표 확정, 강화된 기술 알림, 충전 소모, 재사용 대기.
 
 import { aimCell, typed } from './aim.js';
 import { stageOf, usesSkill } from './skills.js';
@@ -35,5 +35,5 @@ export function spendStage(state, unit) {
   addLog(state, `  ⚡ ${unitLabel(state, unit)}: 충전 ${stage}단계를 써서 강화`);
 }
 
-/** 장치를 썼으니 재충전 시작 (이번 턴 끝에 1 줄어들므로 +1) */
+/** 기술을 썼으니 재사용 대기 시작 (이번 턴 끝에 1 줄어들므로 +1) */
 export const startCooldown = (unit, dev) => { unit.cooldown = (dev.cooldown ?? 0) + 1; };

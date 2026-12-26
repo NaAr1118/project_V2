@@ -2,12 +2,13 @@
 //
 //   캐릭터 선택 → 확대 + 정보 / 행동 패널
 //   → 행동 버튼 → 확대 해제, 범위 표시 (이전 행동은 취소됨)
+//   → 여러 칸을 걷는 이동은 한 칸씩 경로를 고름 (마지막 칸을 다시 누르면 거기까지)
 //   → 범위 안 선택 = 행동 확정(대기 상태) / 범위 밖 선택·우클릭·Esc = 취소
 
 import { hexDistance } from '../hex.js';
 import {
-  attackableTiles, attackAim, attackOf, clearPlan, deviceOf, deviceTiles, isWatchDev, key, planAttack, planCharge,
-  planDevice, planMove, reachableTiles, skillAim, skillOf, tilesWhere, unitAt, unitById,
+  attackableTiles, attackAim, attackOf, clearPlan, ownSkillOf, skillTiles, isWatchDev, key, moveOf, moveTiles, nextSteps, planAttack, planCharge,
+  planSkill, planMove, skillAim, skillOf, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
 import { planning } from './phase.js';
 import { app } from './store.js';
@@ -28,7 +29,7 @@ export function closeFocus() {
 }
 
 /** 행동 버튼: 이전 행동을 취소하고 범위 선택 상태로 */
-export function chooseAction(action, watchAct, skill, boost = false) {
+export function chooseAction(action, watchAct, skill) {
   const { state } = app;
   const u = unitById(state, app.focusId);
   if (!u || !planning()) return;
@@ -39,7 +40,10 @@ export function chooseAction(action, watchAct, skill, boost = false) {
     app.targeting = null;
     return changed();
   }
-  app.targeting = action === 'none' ? null : { unitId: u.id, action, watchAct, skill, boost };
+  const def = action === 'move' ? moveOf(state, u) : null;
+  // steps: 한 칸씩 고르는 중인 경로 (여러 칸을 걷는 이동만)
+  const steps = def?.type === 'walk' && def.range > 1 ? [] : null;
+  app.targeting = action === 'none' ? null : { unitId: u.id, action, watchAct, skill, steps };
   const fixed = app.targeting && fixedTarget(u);
   if (fixed) {
     planTarget(u, fixed);
@@ -53,7 +57,7 @@ export function targetingAim() {
   const { state, targeting } = app;
   const u = unitById(state, targeting.unitId);
   if (targeting.action === 'attack') return attackAim(state, u);
-  return targeting.action === 'device' ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
+  return targeting.action === 'skill' ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
 }
 
 /** 고를 칸이 없어서 바로 확정하는 행동이면 그 칸, 아니면 null */
@@ -62,17 +66,35 @@ function fixedTarget(u) {
   if (targeting.skill === 'fire') return u.windup; // 준비 때 고정한 칸
   if (targetingAim() === 'self') return u;
   // 시기형 예측의 시기는 행동 시기 노브로 정함
-  const dev = deviceOf(state, u);
-  return targeting.action === 'device' && isWatchDev(dev) && dev.mode === 'timing' ? u : null;
+  const dev = ownSkillOf(state, u);
+  return targeting.action === 'skill' && isWatchDev(dev) && dev.mode === 'timing' ? u : null;
 }
 
 /** 고른 칸으로 계획을 정한다 */
 function planTarget(u, { x, y }) {
   const { state } = app;
-  const { action, watchAct, skill, boost } = app.targeting;
-  if (action === 'move') planMove(state, u, x, y, boost);
-  else if (action === 'device') planDevice(state, u, x, y, { watchAct, skill });
+  const { action, watchAct, skill } = app.targeting;
+  if (action === 'move') planMove(state, u, x, y);
+  else if (action === 'skill') planSkill(state, u, x, y, { watchAct, skill });
   else planAttack(state, u, x, y);
+}
+
+/** 걸을 칸을 하나 더 고른다. 걸을 수 있는 만큼 골랐으면 확정 */
+function addStep(u, cell) {
+  const { state, targeting } = app;
+  targeting.steps.push(cell);
+  if (targeting.steps.length === moveOf(state, u).range) finishSteps();
+  else changed();
+}
+
+/** 지금까지 고른 칸으로 이동을 확정한다 */
+export function finishSteps() {
+  const { state, targeting } = app;
+  const { steps } = targeting;
+  const { x, y } = steps.at(-1);
+  planMove(state, unitById(state, targeting.unitId), x, y, steps);
+  app.targeting = null;
+  changed();
 }
 
 /** 한 단계 뒤로: 범위 선택 취소 또는 패널 닫기 */
@@ -89,9 +111,10 @@ export function targetTiles() {
   if (!targeting) return new Set();
   const u = unitById(state, targeting.unitId);
   if (targeting.action === 'move') {
-    return new Set([...reachableTiles(state, u, targeting.boost).keys()].filter((k) => k !== key(u.x, u.y)));
+    const cells = targeting.steps ? nextSteps(state, targeting.steps.at(-1) ?? u) : moveTiles(state, u);
+    return new Set(cells.map((c) => key(c.x, c.y)));
   }
-  const tiles = targeting.action === 'device' ? deviceTiles(state, u, targeting.skill) : attackableTiles(state, u);
+  const tiles = targeting.action === 'skill' ? skillTiles(state, u, targeting.skill) : attackableTiles(state, u);
   return new Set(tiles.map((t) => key(t.x, t.y)));
 }
 
@@ -114,7 +137,11 @@ export function tapTile(cell) {
   const { x, y } = cell;
   const clicked = unitAt(state, x, y);
   if (targeting) {
-    if (targetTiles().has(key(x, y))) planTarget(unitById(state, targeting.unitId), cell);
+    const last = targeting.steps?.at(-1);
+    if (last && last.x === x && last.y === y) return finishSteps();
+    const open = targetTiles().has(key(x, y));
+    if (open && targeting.steps) return addStep(unitById(state, targeting.unitId), { x, y });
+    if (open) planTarget(unitById(state, targeting.unitId), cell);
     app.targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
     return changed();
   }

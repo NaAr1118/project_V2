@@ -1,13 +1,13 @@
-// 화면에 쓰는 이름과 설명: 행동, 전투 구조, 지정 방식, 장치, 시너지.
+// 화면에 쓰는 이름과 설명: 행동, 전투 구조, 지정 방식, 기술, 시너지.
 
 import { GAME_DATA } from '../../data/index.js';
 import { isSurveil, isWatchDev, signed, WATCH_ACTS, watchPenalty } from '../rules/index.js';
 import { app } from './store.js';
 
-export const ACTION_NAME = { move: '이동', attack: '공격', device: '장치', charge: '충전', none: '없음' };
+export const ACTION_NAME = { move: '이동', attack: '공격', skill: '기술', charge: '충전', none: '없음' };
 
 export const TURN_MODES = {
-  stage: ['충전 행동', '한 턴 구조예요. 충전은 이동·공격·장치와 같은 행동 하나이고, 쌓은 단계에 따라 이동·공격·장치가 다른 기술로 바뀌어요. 바뀐 기술을 쓰면 충전이 모두 사라져요. 와해꾼이 적을 밀 수 있어요.'],
+  stage: ['충전 행동', '한 턴 구조예요. 충전은 이동·공격과 같은 행동 하나이고, 쌓은 단계에 따라 이동·공격·고유 기술이 다른 기술로 바뀌어요. 바뀐 기술을 쓰면 충전이 모두 사라져요. 와해꾼이 적을 밀 수 있어요.'],
   classic: ['기존 구조', '모든 행동이 한 턴 안에 끝나고, 공격은 시기를 늦출수록 강해져요.'],
   push: ['기존 구조 + 밀치기', '기존 구조에 와해꾼의 밀치기만 더했어요.'],
   windup: ['턴 충전', '큰 기술은 준비 1턴과 발사 1턴으로 나뉘고 목표 칸은 준비 때 고정돼요. 와해꾼이 적을 밀 수 있고, 시기를 늦춰도 공격이 강해지지 않아요.'],
@@ -18,31 +18,42 @@ export const AIM_MODES = {
   tile: ['이전 방식 (칸만 지정)', '모든 행동이 칸을 골라요. 밀려나도 정한 칸에 그대로 나가요.'],
 };
 
-export const AIM_NAME = { area: '범위', unit: '대상', line: '방향', self: '주변' };
+export const AIM_NAME = { area: '범위', unit: '대상', line: '방향', shot: '투사체', sweep: '방향 범위', self: '주변', walk: '일반', leap: '도약', dash: '돌진' };
+
+/** 이동 유형마다 기술 설명 뒤에 붙이는 글 */
+export const MOVE_TIP = {
+  walk: '앞이 막히면 멈춘다.',
+  leap: '그 칸에 누가 있으면 그 앞에 떨어진다.',
+  dash: '그 적이 쓰러지면 계속 나아간다.',
+};
 
 const AIM_TIP = {
   area: '칸을 지정. 실행할 때 그 칸이 사거리 밖이면 취소',
   unit: '캐릭터를 지정. 움직여도 따라가고, 실행할 때 사거리 밖이면 취소',
-  line: '6방향 중 하나. 내가 움직이면 함께 움직이고 취소되지 않음. 처음 만나는 상대편에게 막힘',
+  shot: '6방향 중 하나. 내가 움직이면 함께 움직이고 취소되지 않음. 처음 만나는 캐릭터 하나만 맞고, 아군도 막거나 맞음',
+  sweep: '6방향 중 하나. 내가 움직이면 함께 움직이고 취소되지 않음. 길 위의 모두가 맞고, 아군도 맞음',
 };
 
+/** 화면에 보여줄 지정 방식. 방향 지정 공격은 투사체형(shot)과 범위형(sweep)으로 나눔 */
+export const aimKind = (attack, aim) => (aim !== 'line' ? aim : attack.pierce ? 'sweep' : 'shot');
+
 export const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
-export const WATCH_ACT_NAME = { move: '진입', attack: '공격', device: '장치' };
+export const WATCH_ACT_NAME = { move: '진입', attack: '공격', skill: '기술' };
 export const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
 export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
 
-/** 장치 설명. 예측은 방식(mode)에 따라 설명을 만들어 씀 (설정에서 방식을 바꿀 수 있으므로) */
-export function deviceDesc(dev) {
+/** 기술 설명. 예측은 방식(mode)에 따라 설명을 만들어 씀 (설정에서 방식을 바꿀 수 있으므로) */
+export function skillDesc(dev) {
   if (!isWatchDev(dev)) return dev.description ?? '';
   if (isSurveil(dev)) {
     const effect = dev.mode === 'respond'
       ? `구역 안의 적이 아군을 노리는 순간, 아직 행동하지 않은 그 아군이 행동을 바꿔 바로 수행할 수 있다.${dev.aura === 'noCharge' ? ' 구역 안의 적은 충전할 수 없다.' : ''}${dev.exposes ? ` 구역 안의 적은 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}.` : ''}`
       : dev.mode === 'basic'
-      ? '구역 안의 적은 충전 보너스와 장치의 부가 효과가 빠진다.'
+      ? '구역 안의 적은 충전 보너스와 기술의 부가 효과가 빠진다.'
       : `턴이 끝날 때 구역 안의 적에게 표식. 다음 턴에 양쪽이 행동을 확정하면 표식 붙은 적의 행동이 공개되고, ${{
         detect: '행동 선택 단계로 돌아가 다시 고를 수 있다.',
         detectMove: '그 행동에 노려진 아군은 전투 전에 1칸 추가로 이동할 수 있다. 원래 행동의 범위를 벗어나면 그 행동은 취소된다.',
-        detectAct: '그 행동에 노려진 아군은 전투 전에 이동·공격·장치 중 하나를 추가로 할 수 있다. 원래 행동을 할 수 없게 되면 취소된다.',
+        detectAct: '그 행동에 노려진 아군은 전투 전에 이동·공격·고유 기술 중 하나를 추가로 할 수 있다. 원래 행동을 할 수 없게 되면 취소된다.',
       }[dev.mode]}`;
     return `목표 칸과 주변 ${dev.radius ?? 1}칸을 감시한다. 이동이나 공격을 할 때까지 턴이 지나도 유지. ${effect}`;
   }
@@ -57,7 +68,7 @@ export function deviceDesc(dev) {
 }
 
 /** 좁은 화면의 행동 버튼에 쓰는 한 줄 설명 */
-export function deviceBrief(dev) {
+export function skillBrief(dev) {
   return {
     heal: `${dev.aim === 'self' ? '주변 ' : ''}아군 체력 +${dev.power}${dev.shield ? ` · 보호막 ${dev.shield}` : ''}`,
     blast: `피해 ${dev.power} · 주변 ${Math.round((dev.splash ?? 0) * 100)}%`,

@@ -7,7 +7,7 @@ export const PAL = {
   ink: '#0d0b0a', iron: '#1b1714', iron2: '#2a231d', iron3: '#3a3028', edge: '#57483a',
   brass: '#c9964a', brassHi: '#f3d596', brassLo: '#7a5526', gold: '#ffcf6b',
   text: '#f6ead2', soft: '#d3c3a6', muted: '#a18f76',
-  move: '#6ea8ff', attack: '#ff8f5a', device: '#4fe0c8', watch: '#c99cff', charge: '#ffa95c', synergy: '#c9ee6e', none: '#b9a98e',
+  move: '#6ea8ff', attack: '#ff8f5a', skill: '#4fe0c8', watch: '#c99cff', charge: '#ffa95c', synergy: '#c9ee6e', none: '#b9a98e',
   warn: '#ff9a86', good: '#62d98b',
 };
 
@@ -15,6 +15,7 @@ export const ui = {
   ctx: null, W: 0, H: 0, s: 1, dpr: 1, now: 0,
   safe: { t: 0, r: 0, b: 0, l: 0 },
   hits: [], scrolls: new Map(), clip: null, locked: false,
+  frame: 0, // 그린 화면 수
   measuring: false, // 그리지 않고 높이만 재는 중
   animating: false, // 다음 프레임도 그려야 하는지
   reduced: false,
@@ -27,15 +28,15 @@ export const mixNum = (a, b, t) => a + (b - a) * t;
 export const easeOut = (t) => 1 - (1 - t) ** 3;
 const eased = new Map();
 
-/** id 의 값을 target 까지 ms 동안 부드럽게 움직인 현재 값 */
-export function ease(id, target, ms = 220) {
+/** id 의 값을 target 까지 ms 동안 부드럽게 움직인 현재 값. curve: 움직이는 모양 (motion.js 의 notch 등) */
+export function ease(id, target, ms = 220, curve = easeOut) {
   let e = eased.get(id);
   if (!e || ui.reduced) {
     e = { from: target, to: target, t0: ui.now };
     eased.set(id, e);
     return target;
   }
-  const at = () => mixNum(e.from, e.to, easeOut(clamp((ui.now - e.t0) / ms, 0, 1)));
+  const at = () => mixNum(e.from, e.to, curve(clamp((ui.now - e.t0) / ms, 0, 1)));
   if (e.to !== target) Object.assign(e, { from: at(), to: target, t0: ui.now });
   if (ui.now - e.t0 < ms) ui.animating = true;
   return at();

@@ -29,7 +29,7 @@ export function drawEffects(ctx) {
   }
 }
 
-const FIELD_TINT = { ...STYLE_TINT, push: PAL.device, landing: '#ffc27a' };
+const FIELD_TINT = { ...STYLE_TINT, push: PAL.skill, ram: '#ffc27a' };
 export const tintOf = (style) => FIELD_TINT[style] ?? PLAIN_TINT;
 
 const POP = {
@@ -78,7 +78,7 @@ const DRAW = {
         ctx.stroke();
       }
     } else {
-      // 포물선으로 던지는 것: 폭죽, 장치
+      // 포물선으로 던지는 것: 폭죽, 기술
       const arc = (k) => { const p = at(k); return { x: p.x, y: p.y - px(HEX * 0.9) * Math.sin(Math.PI * k) }; };
       for (let i = 5; i >= 0; i--) {
         const k = t - i * 0.05;
