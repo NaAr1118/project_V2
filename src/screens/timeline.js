@@ -10,7 +10,7 @@ import { knobText } from '../app/unit-text.js';
 import { setTimeline, timelineBusy, TL_CLOSE_MS, TL_OPEN_MS } from '../app/windows.js';
 import { actualTiming, aliveUnits, maxSpeed, planOf, setTiming, sideName, speedOf, stats, topTiming } from '../rules/index.js';
 import {
-  blockAll, button, charMark, chip, clamp, cutPath, ease, easeOut, fillRect, hit, icon, label, measure, mixNum, PAL, para,
+  blockAll, button, charMark, chip, clamp, cutPath, detent, ease, easeOut, fillRect, hit, icon, label, measure, mixNum, PAL, para,
   plate, ui, well,
 } from '../ui/index.js';
 
@@ -23,6 +23,7 @@ export function drawTimeline(mode) {
 
   const { ctx } = ui;
   const box = timelineBox(mode);
+  const was = ui.locked;
   ctx.save();
   if (busy) {
     slideIn(box.h);
@@ -40,7 +41,7 @@ export function drawTimeline(mode) {
   foeRow(box, y);
   if (box.cards.length) synergyLines(box.cards, box.x + box.pad + 4, y + box.rowH + 6, box.w - box.pad * 2 - 8);
   ctx.restore();
-  if (busy) ui.locked = false;
+  ui.locked = was;
 }
 
 /**
@@ -161,7 +162,7 @@ function timingKnob({ mode, rowH, gx, cw, speeds }, u, y) {
     if (!canSetTiming(u)) return;
     if (setTiming(app.state, u, speeds[clamp(Math.floor((pt.x - gx) / cw), 0, speeds.length - 1)])) app.onChange();
   };
-  const x = ease(`knob-${u.id}-${mode}`, gx + at * cw, 110);
+  const x = ease(`knob-${u.id}-${mode}`, gx + at * cw, 170, detent);
   knob(x + 2, y + 3, cw - 4, rowH - 6, knobText(u), sideColor(u.side), ui.pressId === id, can);
   hit(id, gx, y, cw * speeds.length, rowH, can ? { cursor: 'ew-resize', onDown: pull, onDrag: pull } : {});
 }

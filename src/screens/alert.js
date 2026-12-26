@@ -2,7 +2,7 @@
 
 import { confirmTurn } from '../app/flow.js';
 import { alertInfo } from '../app/hud-text.js';
-import { button, hit, measure, PAL, para, plate, scrollArea, ui } from '../ui/index.js';
+import { button, hit, machine, measure, MECH, PAL, para, plate, scrollArea, ui, whileLocked } from '../ui/index.js';
 import { HUD_H } from './layout.js';
 
 const alertWidth = (mode) => (mode === 'short' ? 230 : Math.min(mode === 'wide' ? 760 : 560, ui.W - ui.safe.l - ui.safe.r - 16));
@@ -19,9 +19,26 @@ export function alertHeight(a, mode) {
   return measure(() => alertBody(a, 0, 0, w)) + 24;
 }
 
+let alertShown = null; // 접히는 동안 보여줄 내용
+
+/** 위쪽 경첩에 매달린 판: 제 무게로 떨어져 흔들리다 멈춤 */
 export function drawAlert(mode) {
-  const a = alertInfo();
-  if (!a) return;
+  const now = alertInfo();
+  alertShown = now ?? alertShown;
+  if (!alertShown) return;
+  const m = machine('alert', !!now, MECH.flap);
+  if (!m.shown) return;
+  const { ctx, safe } = ui;
+  const hinge = safe.t + (mode === 'short' ? 6 : HUD_H + 6);
+  ctx.save();
+  ctx.translate(0, hinge);
+  ctx.scale(1, Math.max(0.02, m.go));
+  ctx.translate(0, -hinge);
+  whileLocked(!now, () => alertPlate(alertShown, mode));
+  ctx.restore();
+}
+
+function alertPlate(a, mode) {
   const { W, H, safe } = ui;
   const w = alertWidth(mode);
   if (mode === 'short') {

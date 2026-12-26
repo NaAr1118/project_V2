@@ -223,6 +223,7 @@
 | 클로즈업 화면, 캐릭터 모습과 자세 | `src/stage/closeup.js`, `src/stage/figures.js` |
 | 효과음 | `src/sound.js` |
 | 색, 버튼, 판, 아이콘 같은 UI 부품 | `src/ui/` |
+| 패널·버튼·스위치가 움직이는 방법과 시간 | `src/ui/motion.js` |
 | 화면을 그리는 순서 | `src/frame.js` |
 | 누르기·끌기·키보드 | `src/input.js` |
 | 시작, 화면 크기 맞추기 | `src/main.js` |
