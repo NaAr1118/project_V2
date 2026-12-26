@@ -3,5 +3,6 @@ import { CHARACTERS } from './characters.js';
 import { TERRAIN } from './terrain.js';
 import { RULES } from './rules.js';
 import { MAPS } from './maps.js';
+import { RELATIONS, SYNERGIES } from './synergies.js';
 
-export const GAME_DATA = { characters: CHARACTERS, terrain: TERRAIN, rules: RULES, maps: MAPS };
+export const GAME_DATA = { characters: CHARACTERS, terrain: TERRAIN, rules: RULES, maps: MAPS, relations: RELATIONS, synergies: SYNERGIES };

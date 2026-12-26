@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { GAME_DATA } from '../data/index.js';
 import { ui } from '../src/ui.js';
-import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand } from '../src/app.js';
+import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides } from '../src/app.js';
 import { resetBoard, updateView, drawBoard, tilePoint, tileAt } from '../src/board.js';
 import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings } from '../src/screens.js';
 
@@ -112,6 +113,40 @@ for (const [name, size] of Object.entries(SCREENS)) {
     }
   });
 }
+
+test('시너지가 걸리면 행동 시기 표에 늘어난 속도 칸까지 나오고 버튼도 화면 안에 있다', () => {
+  for (const [name, size] of Object.entries(SCREENS)) {
+    begin();
+    const by = (c) => app.state.units.find((u) => u.character === c);
+    Object.assign(by('sweeper'), { x: 3, y: 2 });
+    Object.assign(by('disruptor'), { x: 5, y: 2 });
+    Object.assign(by('guard'), { x: 4, y: 2 });
+    for (const c of ['sweeper', 'disruptor']) {
+      focusUnit(by(c));
+      chooseAction('attack');
+      tapTile({ x: 4, y: 2 });
+    }
+    focusUnit(by('mender'));
+    chooseAction('charge');
+    assert.deepEqual(synergyCards().map((c) => c.tone), ['on', 'maybe']);
+    focusUnit(by('disruptor'));
+    draw(size);
+    checkButtons(size, `${name} 시너지 정보`);
+    cancelCommand();
+    setTimeline(true);
+    draw(size);
+    checkButtons(size, `${name} 시너지 행동 시기`);
+  }
+});
+
+test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으로 되돌릴 수 있다', () => {
+  applyOverrides({ relations: { rival: 'none', admire: 'mender>watcher' } });
+  assert.deepEqual(GAME_DATA.relations, [{ type: 'admire', from: 'mender', to: 'watcher' }]);
+  begin();
+  assert.equal(synergyCards().length, 1);
+  applyOverrides({ relations: { rival: '없는 값' } });
+  assert.equal(GAME_DATA.relations.length, 2);
+});
 
 test('세로 화면에서는 아군이 아래, 적이 위', () => {
   begin();

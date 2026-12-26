@@ -10,7 +10,7 @@ import { hexCenter, hexNeighbors, hexDistance } from './hex.js';
 import { ui, PAL, label, gearPath, icon, glow, cutPath, textWidth, easeOut, clamp } from './ui.js';
 import {
   app, human, sideColor, planning, responding, bonusOf, windupVisible, planVisible, isReady,
-  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME,
+  targetTiles, rangeTiles, isWatchDev, WATCH_ACT_NAME, whenText, synergyCards, relationsOf,
 } from './app.js';
 
 const HEX = 34; // 맵 좌표에서 헥스 반지름
@@ -298,7 +298,7 @@ function drawPlans() {
   for (const z of state.zones) {
     const p = planOf(state, unitById(state, z.watcherId));
     const ending = p && !['none', 'charge'].includes(p.action) && (state.currentTick == null || p.timing < state.currentTick);
-    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${p.timing + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}`);
+    drawZone(z, z.radius, true, ending && z.side === human() ? `◉ 감시 ~${whenText(unitById(state, z.watcherId), p) + 1}까지` : `◉ 감시 중${z.aura === 'noCharge' && state.turnMode === 'stage' ? ' · 충전 불가' : ''}`);
   }
   // 충전의 목표 칸 (준비 중이거나 충전을 끝낸 캐릭터. 발사 계획은 아래에서 따로 그림)
   for (const u of aliveUnits(state)) {
@@ -332,6 +332,7 @@ function drawPlans() {
     if (!p.response && state.currentTick != null && (p.timing > state.currentTick || (p.timing === state.currentTick && !responding()))) continue;
     drawPlan(u, p);
   }
+  drawSynergies();
   // 전투 중 켜져 있는 예측 (주시자의 시기가 지난 뒤에도 턴 끝까지 유지)
   for (const w of state.watches ?? []) {
     const u = unitById(state, w.watcherId);
@@ -339,9 +340,29 @@ function drawPlans() {
   }
 }
 
+/** 시너지가 걸린 캐릭터, 고른 캐릭터의 관계 */
+function drawSynergies() {
+  const { state } = app;
+  if (state.winner) return;
+  for (const c of synergyCards()) {
+    for (const u of c.lit) {
+      if (u.hp <= 0) continue;
+      hexMark(u.x, u.y, 1, { stroke: PAL.synergy, width: 3, dash: c.tone === 'on' ? [] : [6, 4] });
+      tag(`✦ ${c.name}${c.tone === 'on' ? '' : '?'}`, cellAt(u.x, u.y), 1.12, PAL.synergy);
+    }
+  }
+  const u = app.focusId == null ? null : unitById(state, app.focusId);
+  if (!u) return;
+  for (const r of relationsOf(u)) {
+    const to = cellAt(r.other.x, r.other.y);
+    wire(cellAt(u.x, u.y), to, PAL.synergy, 3, [2, 6]);
+    tag(r.text, to, 1.12, PAL.synergy);
+  }
+}
+
 function drawPlan(u, p) {
   const { state } = app;
-  const when = p.bonus ? '추가' : p.response ? '대응' : p.timing;
+  const when = p.bonus ? '추가' : p.response ? '대응' : whenText(u, p);
   const from = cellAt(u.x, u.y);
   if (p.action === 'move' && p.path.length) {
     const color = u.side === human() ? '#6ea8ff' : '#ff7a6b';
@@ -412,15 +433,15 @@ function drawZone(center, radius, armed, text) {
 function drawWatch(u, p, armed = false) {
   const { state } = app;
   const dev = armed ? deviceOf(state, u) : skillOf(state, u);
-  if (isSurveil(dev)) return drawZone(p.target, dev.radius ?? 1, false, p.bonus ? '◉ 감시 · 추가' : p.response ? '◉ 감시 · 대응' : `◉ 감시 ${p.timing}부터`);
-  if (dev.mode === 'zone') return drawZone(p.target, dev.radius ?? 1, armed, `◉ ${WATCH_ACT_NAME[p.watchAct]} · ${p.timing}~`);
+  if (isSurveil(dev)) return drawZone(p.target, dev.radius ?? 1, false, p.bonus ? '◉ 감시 · 추가' : p.response ? '◉ 감시 · 대응' : `◉ 감시 ${whenText(u, p)}부터`);
+  if (dev.mode === 'zone') return drawZone(p.target, dev.radius ?? 1, armed, `◉ ${WATCH_ACT_NAME[p.watchAct]} · ${whenText(u, p)}~`);
   if (dev.mode === 'target') {
     const ally = unitById(state, p.allyId);
     if (!ally || ally.hp <= 0) return;
     hexMark(ally.x, ally.y, 3, { fill: '#c99cff33', stroke: PAL.watch, width: 2, dash: armed ? [] : [5, 3] });
-    return tag(`◉ 엄호 · ${p.timing}~`, cellAt(ally.x, ally.y), -0.95, PAL.watch);
+    return tag(`◉ 엄호 · ${whenText(u, p)}~`, cellAt(ally.x, ally.y), -0.95, PAL.watch);
   }
-  tag(`◉ 시기 ${p.timing} 주시`, cellAt(u.x, u.y), 1.2, PAL.watch);
+  tag(`◉ 시기 ${whenText(u, p)} 주시`, cellAt(u.x, u.y), 1.2, PAL.watch);
 }
 
 // ---------- 타격 효과 ----------
@@ -446,16 +467,16 @@ export function addEffects() {
     } else if (e.type === 'device') {
       strike(by, e.x, e.y, PAL.device);
       effects.push({ t0, ms: 800, kind: 'pulse', x: e.x, y: e.y });
-    } else if (e.type === 'heal' || e.type === 'status') {
+    } else if (e.type === 'heal' || e.type === 'status' || e.type === 'synergy') {
       const u = unitById(state, e.unitId);
       if (e.type === 'heal') pop(u.x, u.y, 'heal', `+${e.amount}`);
-      else pop(u.x, u.y, 'status', e.text);
+      else pop(u.x, u.y, e.type, e.text);
     }
   }
 }
 
 const POP = {
-  dmg: ['#fff', '#b3141a', 25], miss: ['#e6dccb', PAL.ink, 16], heal: ['#8dffb8', '#0b4d2a', 24], status: ['#7ff0dd', '#032a24', 16],
+  dmg: ['#fff', '#b3141a', 25], miss: ['#e6dccb', PAL.ink, 16], heal: ['#8dffb8', '#0b4d2a', 24], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17],
 };
 function drawEffects(ctx) {
   effects = effects.filter((e) => ui.now - e.t0 < e.ms);

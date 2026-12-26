@@ -6,7 +6,7 @@ export const PAL = {
   ink: '#0d0b0a', iron: '#1b1714', iron2: '#2a231d', iron3: '#3a3028', edge: '#57483a',
   brass: '#c9964a', brassHi: '#f3d596', brassLo: '#7a5526', gold: '#ffcf6b',
   text: '#f6ead2', soft: '#d3c3a6', muted: '#a18f76',
-  move: '#6ea8ff', attack: '#ff8f5a', device: '#4fe0c8', watch: '#c99cff', charge: '#ffa95c', none: '#b9a98e',
+  move: '#6ea8ff', attack: '#ff8f5a', device: '#4fe0c8', watch: '#c99cff', charge: '#ffa95c', synergy: '#c9ee6e', none: '#b9a98e',
   warn: '#ff9a86', good: '#62d98b',
 };
 const FONT_TITLE = "'Black Han Sans', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";

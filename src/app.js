@@ -17,6 +17,7 @@ import {
   isSurveil, zoneOf, isMarked, confirmPlans, canPlan, editPlanOf, canStillAct,
   heavyOf, pushOf, planDeviceOf, skillOf, attackAim, skillAim, aimCell, canCharge,
   planCharge, stageOf, maxStage, canChargeUp, chargeBlocked, attackBoost,
+  rivalPairs, rolePairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, actingAt, signed,
 } from './game.js';
 import { hexDistance } from './hex.js';
 import { planSide } from './ai.js';
@@ -27,6 +28,7 @@ const ORIGINAL_CHARACTERS = JSON.parse(JSON.stringify(GAME_DATA.characters));
 const ORIGINAL_AI_SPECIALS = GAME_DATA.rules.aiSpecials;
 const ORIGINAL_TURN_MODE = GAME_DATA.rules.turnMode;
 const ORIGINAL_AIM_MODE = GAME_DATA.rules.aimMode;
+const ORIGINAL_RELATIONS = GAME_DATA.relations;
 
 export const ACTION_NAME = { move: '이동', attack: '공격', device: '장치', charge: '충전', none: '없음' };
 export const TURN_MODES = {
@@ -108,9 +110,37 @@ export function applyOverrides(o) {
     if (device.charge?.power != null && c.device.charge) c.device.charge.power = device.charge.power;
     if (device.mode) c.device.mode = device.mode;
   }
+  GAME_DATA.relations = ORIGINAL_RELATIONS;
+  for (const [type, value] of Object.entries(o.relations ?? {})) if (relationOptions(type)[value]) setRelation(type, value);
   GAME_DATA.rules.aiSpecials = o.aiSpecials ?? ORIGINAL_AI_SPECIALS;
   GAME_DATA.rules.turnMode = TURN_MODES[o.turnMode] ? o.turnMode : ORIGINAL_TURN_MODE;
   GAME_DATA.rules.aimMode = AIM_MODES[o.aimMode] ? o.aimMode : ORIGINAL_AIM_MODE;
+}
+
+/** 설정에서 고를 수 있는 관계: { 값: 이름 }. 값은 '캐릭터>캐릭터' 또는 'none' */
+export function relationOptions(type) {
+  const ids = [...new Set(GAME_DATA.maps.flatMap((m) => m.units.filter((u) => u.side === human()).map((u) => u.character)))];
+  const name = (id) => GAME_DATA.characters[id].name.split(' ')[0];
+  const out = {};
+  ids.forEach((a, i) => ids.forEach((b, j) => {
+    if (type === 'rival' && i < j) out[`${a}>${b}`] = `${name(a)} ↔ ${name(b)}`;
+    if (type === 'admire' && i !== j) out[`${a}>${b}`] = `${name(a)} → ${name(b)}`;
+  }));
+  return { ...out, none: '없음' };
+}
+/** 지금 관계의 설정 값 (종류마다 첫 번째 관계) */
+function relationValue(type) {
+  const r = GAME_DATA.relations.find((x) => x.type === type);
+  if (!r) return 'none';
+  const [a, b] = r.members ?? [r.from, r.to];
+  const options = relationOptions(type);
+  return options[`${a}>${b}`] ? `${a}>${b}` : `${b}>${a}`;
+}
+function setRelation(type, value) {
+  if (value === relationValue(type)) return;
+  const [a, b] = value.split('>');
+  const others = GAME_DATA.relations.filter((r) => r.type !== type);
+  GAME_DATA.relations = value === 'none' ? others : [...others, type === 'rival' ? { type, members: [a, b] } : { type, from: a, to: b }];
 }
 
 /** 메뉴에서 바꾸면 다음에 시작하는 게임부터 적용 (진행 중인 게임은 시작할 때의 구조를 유지) */
@@ -138,7 +168,7 @@ export function startGame(mapId) {
 
 /** 저장해 둔 진행 상태로 이어서 시작 */
 export function restoreGame(saved) {
-  app.state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], ...saved, data: GAME_DATA };
+  app.state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], rivalries: [], scores: {}, fired: [], ...saved, data: GAME_DATA };
   app.menu = false;
   app.onNewGame();
   changed();
@@ -318,8 +348,18 @@ function proceed() {
     return;
   }
   changed();
-  showBanner('전투 개시');
-  timer = setTimeout(battleStep, 900);
+  if (!app.state.rivalries.length) {
+    showBanner('전투 개시');
+    timer = setTimeout(battleStep, 900);
+    return;
+  }
+  // 시너지로 바뀐 시기와 피해는 배너가 지나간 뒤에 보여줌
+  showBanner(`${GAME_DATA.synergies.rivalry.name}!`);
+  timer = setTimeout(() => {
+    app.onEvents();
+    app.onChange();
+    timer = setTimeout(battleStep, 1000);
+  }, 1000);
 }
 
 /** 감지 연출: 행동 확정 → 위험 감지 → 공개된 행동을 보며 재선택 또는 추가 행동 (노려진 아군이 없으면 바로 전투) */
@@ -404,11 +444,14 @@ const pushText = (u) => (app.state.aimMode === 'typed'
   ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 밀리지 않고 충돌해 기절하고, 그 적의 예정 행동이 취소된다. 피해는 없다.'
   : pushOf(app.state, u).description);
 
+/** 실제로 행동할 시기 (고른 시기가 최대 속도보다 높으면 최대 속도) */
+export const whenText = (u, p) => (p === planOf(app.state, u) ? actualTiming(app.state, u) : p.timing);
+
 /** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
 function deviceLabel(u, p) {
   const { name } = planDeviceOf(app.state, u, p);
   if (p.skill === 'windup') return `충전 준비 [${name}] · 턴 끝에 완료`;
-  return `${{ fire: '발사', push: '밀치기' }[p.skill] ?? '장치'} [${name}] · 시기 ${p.timing}`;
+  return `${{ fire: '발사', push: '밀치기' }[p.skill] ?? '장치'} [${name}] · 시기 ${whenText(u, p)}`;
 }
 
 /** 장치 설명. 예측은 방식(mode)에 따라 설명을 만들어 씀 (설정에서 방식을 바꿀 수 있으므로) */
@@ -449,10 +492,10 @@ function deviceBrief(dev) {
 
 function watchSummary(u, p) {
   const dev = deviceOf(app.state, u);
-  if (isSurveil(dev)) return `시기 ${p.timing}부터 새 구역 감시`;
+  if (isSurveil(dev)) return `시기 ${whenText(u, p)}부터 새 구역 감시`;
   if (dev.mode === 'zone') return `${WATCH_MODE_NAME.zone}: 구역 ${WATCH_ACT_NAME[p.watchAct]} 주시`;
   if (dev.mode === 'target') return `${WATCH_MODE_NAME.target}: ${stats(app.state, unitById(app.state, p.allyId)).name} 엄호`;
-  return `${WATCH_MODE_NAME.timing}: 시기 ${p.timing}에 행동하는 적 주시`;
+  return `${WATCH_MODE_NAME.timing}: 시기 ${whenText(u, p)}에 행동하는 적 주시`;
 }
 
 /** 캐릭터가 하려는 행동: [{ text, warn }] */
@@ -464,13 +507,13 @@ export function planLines(u) {
   if (p && planVisible(u)) {
     if (p.responded) add('감시 대응으로 이미 행동함');
     else if (p.action === 'device') add(deviceLabel(u, p));
-    else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${p.timing}`);
+    else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${whenText(u, p)}`);
     else if (p.action === 'none') {
       add(u.windup ? '대기 · 충전 유지' : zoneOf(state, u) ? '대기 · 감시 유지'
-        : u.side === human() && state.phase === 'plan' ? '아직 행동을 정하지 않음' : `대기 · 시기 ${p.timing}`);
+        : u.side === human() && state.phase === 'plan' ? '아직 행동을 정하지 않음' : `대기 · 시기 ${whenText(u, p)}`);
     } else {
       const ch = chargeOf(state, u);
-      add(`${ACTION_NAME[p.action]} · 시기 ${p.timing}${ch ? ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})` : ''}`);
+      add(`${ACTION_NAME[p.action]} · 시기 ${whenText(u, p)}${ch ? ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})` : ''}`);
     }
     if (p.action === 'charge' && chargeBlocked(state, u)) add('지금은 감시 구역 안이라 충전에 실패해요', true);
     if (p.action === 'device' && !p.skill && isWatchDev(deviceOf(state, u))) add(watchSummary(u, p));
@@ -478,7 +521,7 @@ export function planLines(u) {
       const at = aimCell(state, u, p);
       const v = at && unitAt(state, at.x, at.y);
       const foe = v && v.side !== u.side;
-      add(!at ? '지금은 대상이 사거리 밖' : foe ? `지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, u, v)} 피해`
+      add(!at ? '지금은 대상이 사거리 밖' : foe ? `지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, withPlannedFx(u), v)} 피해`
         : attackAim(state, u) === 'line' ? '지금은 그 방향에 적이 없음' : '지금은 빈 칸');
     }
   } else {
@@ -495,11 +538,79 @@ export function planLines(u) {
   return out;
 }
 
+/** 계획 단계의 예상 피해에 과열 경쟁 효과를 미리 반영 */
+const withPlannedFx = (u) => (app.state.phase === 'plan' ? { ...u, fx: plannedFx(app.state, u) } : u);
+
+/**
+ * 관계와 시너지의 지금 상태: [{ name, ids, tone, text, lit }]
+ * tone: on(발동 중이거나 발동함) · maybe(적의 행동에 달림) · off / lit: 전장에 표시할 캐릭터
+ */
+export function synergyCards() {
+  const { state } = app;
+  const { rivalry, example } = state.data.synergies ?? {};
+  const nm = (u) => stats(state, u).name.split(' ')[0];
+  const mine = (u) => u.side === human();
+  const plan = state.phase === 'plan';
+  const cards = [];
+  for (const pair of rivalPairs(state)) {
+    const [a, b] = pair.units;
+    if (!mine(a)) continue;
+    const live = state.rivalries.find((r) => r.key === pair.key);
+    const targets = plan ? sharedTargets(state, pair) : (live?.targetIds ?? []).map((id) => unitById(state, id));
+    const score = `승점 ${nm(a)} ${rivalScore(state, pair, a)} : ${rivalScore(state, pair, b)} ${nm(b)}`;
+    const each = (u) => {
+      const fx = plannedFx(state, u);
+      return `${nm(u)} 최대 속도 ${speedOf(state, u)}→${topTiming(state, u)}, 피해 ${signed(fx.damage)}`;
+    };
+    const text = !targets.length ? (plan ? '둘이 같은 적을 노리면 발동' : '이번 턴은 발동하지 않음')
+      : plan ? `발동: ${targets.map((t) => stats(state, t).name).join(', ')} · ${each(a)} / ${each(b)}`
+        : `발동 중: ${targets.map((t) => stats(state, t).name).join(', ')}`;
+    cards.push({ name: rivalry.name, ids: [a.id, b.id], tone: targets.length ? 'on' : 'off', text: `${text} · ${score}`, lit: targets });
+  }
+  for (const { model, admirers } of rolePairs(state)) {
+    if (!mine(model)) continue;
+    const p = planOf(state, model);
+    const t = actualTiming(state, model);
+    const who = admirers.map(nm).join(', ');
+    // 상대의 행동은 공개된 것만 따져 봄
+    const blocker = actingAt(state, t).find((u) => u !== model && planVisible(u));
+    let tone = 'off';
+    let text;
+    if (!plan) {
+      if (state.fired.includes(model.id)) tone = 'on';
+      text = tone === 'on' ? `발동함: ${who} 이번 턴 피해 ${signed(example.admirer.damage)}` : '이번 턴은 아직 발동하지 않음';
+    } else if (p.action === 'none') text = `${nm(model)}이(가) 어떤 시기에 혼자 행동하면 발동`;
+    else if (blocker) text = `시기 ${t}에 ${nm(blocker)}도 행동해서 발동하지 않음`;
+    else {
+      tone = 'maybe';
+      const late = admirers.filter((u) => planOf(state, u).action !== 'none' && actualTiming(state, u) > t);
+      text = `시기 ${t}에 적이 행동하지 않으면 발동${['attack', 'device'].includes(p.action) ? ` · ${nm(model)} 충전 ${signed(example.self.stage)}` : ''} · ${
+        late.length ? `${late.map(nm).join(', ')} 피해 ${signed(example.admirer.damage)}은 못 받음 (먼저 행동함)` : `${who} 피해 ${signed(example.admirer.damage)}`}`;
+    }
+    cards.push({ name: example.name, ids: [model.id, ...admirers.map((u) => u.id)], tone, text, lit: tone === 'maybe' ? [model] : [] });
+  }
+  return cards;
+}
+
+/** 이 캐릭터의 관계: [{ other, text }] */
+export function relationsOf(u) {
+  const { state } = app;
+  return [
+    ...rivalPairs(state).filter((p) => p.units.includes(u)).map((p) => {
+      const other = p.units.find((v) => v !== u);
+      return { other, text: `라이벌 ${rivalScore(state, p, u)} : ${rivalScore(state, p, other)}` };
+    }),
+    ...rolePairs(state).flatMap(({ model, admirers }) => admirers.filter((a) => a === u || model === u)
+      .map((a) => (a === u ? { other: model, text: '동경하는 대상' } : { other: a, text: '나를 동경함' }))),
+  ];
+}
+
 /** 캐릭터의 지금 상태 알림: [{ tone, text }] */
 export function statusNotes(u) {
   const { state } = app;
   const out = [];
   if (stageOf(state, u)) out.push({ tone: 'charge', text: `⚡ 충전 ${stageOf(state, u)}단계: 다음 기술 1회가 강해져요. 이동이나 대기로는 사라지지 않아요.` });
+  for (const c of synergyCards()) if (c.ids.includes(u.id)) out.push({ tone: 'synergy', text: `✦ ${c.name}: ${c.text}` });
   if (chargeBlocked(state, u)) out.push({ tone: 'watch', text: '◉ 감시 구역 안: 충전할 수 없음' });
   if (u.windup) {
     out.push({ tone: 'charge', text: `⚡ 충전 중: ${u.side === human() ? '발사할 수 있어요. 이동이나 공격을 하면 풀려요.' : windupVisible(u) ? '이번 턴부터 발사할 수 있고, 목표 칸이 드러났어요.' : '이번 턴부터 발사할 수 있어요. 목표 칸은 알 수 없어요.'}` });
@@ -514,12 +625,21 @@ export function statCells(u) {
   const { state } = app;
   const s = stats(state, u);
   return [
-    ['속도', speedOf(state, u)],
+    ['속도', speedOf(state, u), topTiming(state, u) - speedOf(state, u)],
     ['사거리', attackAim(state, u) === 'line' || s.range[0] === s.range[1] ? s.range[1] : `${s.range[0]}~${s.range[1]}`],
     ['피해', s.damage, attackBoost(state, u)],
     ['방어', s.defense ?? 0],
     ['이동', GAME_DATA.rules.moveRange],
   ];
+}
+
+const RELATION_TITLE = { rivalry: '라이벌', example: '동경' };
+/** 시너지 설명. 수치는 데이터에서 읽음 */
+export function synergyDesc(id) {
+  const s = GAME_DATA.synergies[id];
+  const fx = (e) => `최대 속도 ${signed(e.speed)}, 피해 ${signed(e.damage)}`;
+  if (id === 'rivalry') return `라이벌 둘이 같은 적을 노리면 발동. 승점이 높은 쪽은 ${fx(s.ahead)}, 낮은 쪽은 ${fx(s.behind)} (동점이면 둘 다 낮은 쪽). 라이벌보다 먼저 행동해 그 적을 처치하면 승점 ${s.score}.`;
+  return `동경받는 캐릭터가 그 시기에 적과 아군을 통틀어 혼자 행동하면 발동. 그 행동은 충전 ${s.self.stage}단계 높게 처리하고, 동경하는 캐릭터는 이번 턴 피해 ${signed(s.admirer.damage)}.`;
 }
 
 /** 캐릭터가 가진 기술 설명: [{ title, aim, text, foot }] */
@@ -539,6 +659,10 @@ export function skillBlocks(u) {
   }
   const push = pushOf(state, u);
   if (push) out.push({ title: `밀치기 · ${push.name}`, aim: skillAim(state, push), text: pushText(u) });
+  for (const [id, has] of [['rivalry', rivalPairs(state).filter((p) => p.units.includes(u)).flatMap((p) => p.units.filter((v) => v !== u).map((v) => stats(state, v).name))],
+    ['example', rolePairs(state).flatMap(({ model, admirers }) => (model === u ? admirers.map((a) => `${stats(state, a).name}이(가) 동경함`) : admirers.includes(u) ? [`${stats(state, model).name}을(를) 동경함`] : []))]]) {
+    if (has.length) out.push({ title: `${RELATION_TITLE[id]} · ${GAME_DATA.synergies[id].name}`, text: `${has.join(', ')}. ${synergyDesc(id)}` });
+  }
   return out;
 }
 
@@ -740,7 +864,7 @@ export function openSettings() {
   }
   app.draft = {
     turnMode: rules.turnMode, aimMode: rules.aimMode, aiSpecials: rules.aiSpecials,
-    watchMode: watcherDevice().mode, chars,
+    watchMode: watcherDevice().mode, rival: relationValue('rival'), admire: relationValue('admire'), chars,
   };
   app.draftId ??= Object.keys(chars)[0];
   app.settings = true;
@@ -761,7 +885,7 @@ export function stepDraft(field, delta) {
 /** 저장하고 내보내는 형식 */
 function readSettings() {
   const { draft } = app;
-  const o = { version: SETTINGS_VERSION, turnMode: draft.turnMode, aimMode: draft.aimMode, aiSpecials: draft.aiSpecials };
+  const o = { version: SETTINGS_VERSION, turnMode: draft.turnMode, aimMode: draft.aimMode, aiSpecials: draft.aiSpecials, relations: { rival: draft.rival, admire: draft.admire } };
   for (const [id, v] of Object.entries(draft.chars)) {
     o[id] = { hp: v.hp, speed: v.speed, range: [v.range0, v.range1], damage: v.damage, defense: v.defense, charge: { damage: v.boostAtk } };
     const dev = ORIGINAL_CHARACTERS[id]?.device;
