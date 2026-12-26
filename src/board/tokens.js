@@ -18,7 +18,7 @@ export const tokenOf = (id) => tokens.get(id);
 /** 화면에 보이는 값. 연출 중에는 순서표가 바꾸고, 끝나면 실제 값에 맞춤 */
 const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: stageOf(app.state, u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
 
-const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u), moves: [] });
+const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u) });
 
 /** 캐릭터의 말. 없으면 지금 모습으로 만든다 */
 export function ensureToken(u) {

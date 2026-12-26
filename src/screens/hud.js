@@ -37,7 +37,7 @@ const HUD_BUTTONS = [
 ];
 
 export function drawHud(mode) {
-  const { W, H, safe, ctx } = ui;
+  const { W, safe, ctx } = ui;
   const [phase, sub] = phaseText();
   if (mode === 'short') {
     const cx = safe.l + SIDE_W / 2 + 2;

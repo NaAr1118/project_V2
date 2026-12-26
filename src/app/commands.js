@@ -7,7 +7,7 @@
 import { hexDistance } from '../hex.js';
 import {
   attackableTiles, attackAim, attackOf, clearPlan, deviceOf, deviceTiles, isWatchDev, key, planAttack, planCharge,
-  planDevice, planMove, reachableTiles, skillAim, skillOf, unitAt, unitById,
+  planDevice, planMove, reachableTiles, skillAim, skillOf, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
 import { planning } from './phase.js';
 import { app } from './store.js';
@@ -40,25 +40,39 @@ export function chooseAction(action, watchAct, skill, boost = false) {
     return changed();
   }
   app.targeting = action === 'none' ? null : { unitId: u.id, action, watchAct, skill, boost };
-  // 자기 주변에 쓰는 기술은 고를 칸이 없음 — 바로 확정
-  const aim = action === 'attack' ? attackAim(state, u) : action === 'device' ? skillAim(state, skillOf(state, u, skill)) : null;
-  if (aim === 'self') {
-    if (action === 'attack') planAttack(state, u, u.x, u.y);
-    else planDevice(state, u, u.x, u.y, { skill });
-    app.targeting = null;
-  }
-  // 발사는 준비 때 고정한 칸으로 — 바로 확정
-  if (skill === 'fire') {
-    planDevice(state, u, u.windup.x, u.windup.y, { skill });
-    app.targeting = null;
-  }
-  // 시기형 예측은 고를 칸이 없음 — 바로 확정 (예측 시기는 행동 시기 노브로)
-  const dev = deviceOf(state, u);
-  if (action === 'device' && isWatchDev(dev) && dev.mode === 'timing') {
-    planDevice(state, u, u.x, u.y);
+  const fixed = app.targeting && fixedTarget(u);
+  if (fixed) {
+    planTarget(u, fixed);
     app.targeting = null;
   }
   changed();
+}
+
+/** 지금 고른 기술의 지정 유형. 이동이면 null */
+export function targetingAim() {
+  const { state, targeting } = app;
+  const u = unitById(state, targeting.unitId);
+  if (targeting.action === 'attack') return attackAim(state, u);
+  return targeting.action === 'device' ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
+}
+
+/** 고를 칸이 없어서 바로 확정하는 행동이면 그 칸, 아니면 null */
+function fixedTarget(u) {
+  const { state, targeting } = app;
+  if (targeting.skill === 'fire') return u.windup; // 준비 때 고정한 칸
+  if (targetingAim() === 'self') return u;
+  // 시기형 예측의 시기는 행동 시기 노브로 정함
+  const dev = deviceOf(state, u);
+  return targeting.action === 'device' && isWatchDev(dev) && dev.mode === 'timing' ? u : null;
+}
+
+/** 고른 칸으로 계획을 정한다 */
+function planTarget(u, { x, y }) {
+  const { state } = app;
+  const { action, watchAct, skill, boost } = app.targeting;
+  if (action === 'move') planMove(state, u, x, y, boost);
+  else if (action === 'device') planDevice(state, u, x, y, { watchAct, skill });
+  else planAttack(state, u, x, y);
 }
 
 /** 한 단계 뒤로: 범위 선택 취소 또는 패널 닫기 */
@@ -84,20 +98,13 @@ export function targetTiles() {
 /** 대상 지정을 고를 때 옅게 보여줄 사거리 칸 */
 export function rangeTiles() {
   const { state, targeting } = app;
-  if (!targeting) return [];
+  if (!targeting || targetingAim() !== 'unit') return [];
   const u = unitById(state, targeting.unitId);
-  const attack = targeting.action === 'attack';
-  const dev = targeting.action === 'device' && skillOf(state, u, targeting.skill);
-  if ((attack ? attackAim(state, u) : dev && skillAim(state, dev)) !== 'unit') return [];
-  const [lo, hi] = attack ? attackOf(state, u).range : dev.range;
-  const out = [];
-  for (let y = 0; y < state.height; y++) {
-    for (let x = 0; x < state.width; x++) {
-      const d = hexDistance(u, { x, y });
-      if (d >= lo && d <= hi) out.push({ x, y });
-    }
-  }
-  return out;
+  const [lo, hi] = (targeting.action === 'attack' ? attackOf(state, u) : skillOf(state, u, targeting.skill)).range;
+  return tilesWhere(state, (x, y) => {
+    const d = hexDistance(u, { x, y });
+    return d >= lo && d <= hi;
+  });
 }
 
 /** 전장의 칸을 눌렀을 때 (맵 밖이면 null) */
@@ -107,12 +114,7 @@ export function tapTile(cell) {
   const { x, y } = cell;
   const clicked = unitAt(state, x, y);
   if (targeting) {
-    const u = unitById(state, targeting.unitId);
-    if (targetTiles().has(key(x, y))) {
-      if (targeting.action === 'move') planMove(state, u, x, y, targeting.boost);
-      else if (targeting.action === 'device') planDevice(state, u, x, y, { watchAct: targeting.watchAct, skill: targeting.skill });
-      else planAttack(state, u, x, y);
-    }
+    if (targetTiles().has(key(x, y))) planTarget(unitById(state, targeting.unitId), cell);
     app.targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
     return changed();
   }

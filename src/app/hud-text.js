@@ -1,9 +1,9 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, attackAim, deviceOf, isSurveil, isWatchDev, planOf, sideName, skillAim, skillOf, stageOf,
-  stats, unitAt, unitById,
+  aimCell, aliveUnits, deviceOf, isSurveil, isWatchDev, planOf, sideName, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
+import { targetingAim } from './commands.js';
 import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, isReady, reselecting, responding } from './phase.js';
 import { app, human } from './store.js';
@@ -29,7 +29,7 @@ export function guideText() {
   const u = unitById(state, targeting.unitId);
   const dev = deviceOf(state, u);
   const isDev = targeting.action === 'device';
-  const aim = targeting.action === 'attack' ? attackAim(state, u) : isDev ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
+  const aim = targetingAim();
   let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
   if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '장치를 쓸 적';
   if (aim === 'line') what = isDev ? '장치를 쓸 방향' : '공격할 방향';
