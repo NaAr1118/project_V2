@@ -281,3 +281,30 @@ test('클로즈업: 모든 캐릭터가 그려지고, 누르면 넘어가며, �
   setFx('closeup', 'all');
   resetFrame();
 });
+
+test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것도 보여주지 않는 연출)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const original = { ...stage };
+  Object.assign(stage, {
+    play: (done) => done(),
+    step() {},
+    reset() {},
+    boardLook: () => ({ spot: null, zoomTo: null, pose: null, shake: null, drawEffects() {} }),
+    drawFront() {},
+  });
+  try {
+    begin('skirmish');
+    app.onEvents = stage.play;
+    for (let i = 0; i < 3000 && !app.result; i++) {
+      if (planning()) { planSide(app.state, 'player'); confirmTurn(); }
+      t.mock.timers.tick(200);
+      if (i % 20 === 0) draw(SCREENS['노트북']);
+    }
+    assert.ok(app.state.winner && app.result);
+    draw(SCREENS['노트북']);
+  } finally {
+    Object.assign(stage, original);
+    app.onEvents = () => {};
+    app.result = false;
+  }
+});
