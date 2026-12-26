@@ -3,9 +3,9 @@
 import { GAME_DATA } from '../../data/index.js';
 import { hexDistance } from '../hex.js';
 import {
-  actualTiming, aimCell, aliveUnits, attackAim, attackBoost, attackOf, chargeBlocked, chargeBonus, chargeOf,
-  computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, moveOf, planDeviceOf, plannedFx,
-  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, zoneOf,
+  actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
+  computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, maxStage, moveOf, planDeviceOf, plannedFx,
+  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, unitAt, unitById, zoneOf,
 } from '../rules/index.js';
 import { ACTION_NAME, deviceDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
 import { bonusOf, canCommand, planVisible, windupVisible } from './phase.js';
@@ -113,18 +113,20 @@ export function statusNotes(u) {
   return out;
 }
 
-/** 능력치: [[이름, 값, 더해진 값]] */
+/** 행동에 따라 달라지지 않는 상태만: [[이름, 값]]. 공격의 사거리·피해는 행동 버튼과 기술 설명, 속도는 행동 시기에서 보여줌 */
 export function statCells(u) {
   const { state } = app;
-  const s = stats(state, u);
-  const { range } = attackOf(state, u);
-  return [
-    ['속도', speedOf(state, u), topTiming(state, u) - speedOf(state, u)],
-    ['사거리', attackAim(state, u) === 'self' ? '주변' : attackAim(state, u) === 'line' || range[0] === range[1] ? range[1] : `${range[0]}~${range[1]}`],
-    ['피해', s.damage, attackBoost(state, u)],
-    ['방어', s.defense ?? 0],
-    ['이동', GAME_DATA.rules.moveRange],
-  ];
+  const cells = [['이동', `${GAME_DATA.rules.moveRange}`]];
+  if (state.turnMode === 'stage') cells.unshift(['충전 단계', `${stageOf(state, u)}/${maxStage(state)}`]);
+  return cells;
+}
+
+/** 공격의 거리와 피해 */
+export function attackReach(u) {
+  const { range, damage } = attackOf(app.state, u);
+  const aim = attackAim(app.state, u);
+  const reach = aim === 'self' ? '주변 6칸' : aim === 'line' ? `길이 ${range[1]}칸` : `사거리 ${range[0]}~${range[1]}`;
+  return `${reach} · 피해 ${damage}`;
 }
 
 /** 밀치기 설명. 세 유형에서는 충돌 규칙이 더해짐 */
@@ -146,7 +148,7 @@ export function skillBlocks(u) {
   const { state } = app;
   const s = stats(state, u);
   const out = [];
-  if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: attackAim(state, u), text: '' });
+  if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: attackAim(state, u), text: attackReach(u) });
   if (state.turnMode === 'stage') {
     for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], ['장치', s.device?.forms], ['밀치기', pushOf(state, u)?.forms]]) {
       if (forms) out.push({ title: `⚡ 충전한 ${name}`, text: forms.map((f, i) => `${i + 1}단계 [${f.name}] ${f.description}`).join(' ') });

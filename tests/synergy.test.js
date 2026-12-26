@@ -63,7 +63,7 @@ test('과열 경쟁: 먼저 행동해 처치하면 승점 1, 다음 경쟁에서
 
 test('과열 경쟁: 나중에 행동했거나 동시에 처치하면 승점 없음', () => {
   const late = arena();
-  late.e.hp = 2; // 핀치의 피해 3 - 방어 1 - 경쟁 1 = 1
+  late.e.hp = 3; // 핀치의 피해 3 - 경쟁 1 = 2
   planAttack(late.g, late.s, 4, 2); planAttack(late.g, late.d, 4, 2);
   runAll(late.g);
   assert.equal(late.e.hp, 0);
@@ -130,7 +130,7 @@ test('본보기: 최대로 충전했어도 한 단계 더 높게 처리', () => 
   Object.assign(m, { x: 3, y: 2, stage: 2 }); s.x = 0;
   assert.ok(planAttack(g, m, 3, 2), '충전하면 주변에 쓰는 기술');
   runAll(g);
-  assert.equal(50 - e.hp, 3 + 4 + GAME_DATA.rules.chargeAction.overflow - 1);
+  assert.equal(50 - e.hp, 3 + 4 + GAME_DATA.rules.chargeAction.overflow);
   assert.equal(m.stage, 0, '쌓은 단계는 평소처럼 사라짐');
 });
 

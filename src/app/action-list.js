@@ -9,7 +9,7 @@ import {
 import { aimTip, deviceBrief, deviceDesc, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, reselecting, responding } from './phase.js';
 import { app } from './store.js';
-import { formNote, pushText } from './unit-text.js';
+import { attackReach, formNote, pushText } from './unit-text.js';
 
 export function actionTitle() {
   return responding() ? '대응 행동 · 바로 수행' : choosingBonus() ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택';
@@ -60,8 +60,7 @@ function attackItem(u) {
   if (!attackableTiles(state, u).length) return { ...base, disabled: true, desc: '사거리 안에 적이 없음', brief: '사거리 안에 적 없음' };
   const maxCharge = canCharge(state, u) ? Math.min(GAME_DATA.rules.charge?.maxStage ?? 0, speedOf(state, u) - 1) : 0;
   const tip = choosingBonus() ? ' · 충전 없음' : maxCharge > 0 ? ` · 시기를 낮출수록 충전 (최대 +${chargeBonus(state, maxCharge)})` : '';
-  const reach = aim === 'self' ? '주변 6칸' : aim === 'line' ? `길이 ${atk.range[1]}칸` : `사거리 ${atk.range[0]}~${atk.range[1]}`;
-  const brief = `${reach} · 피해 ${atk.damage}`;
+  const brief = attackReach(u);
   return { ...base, disabled: false, desc: `${atk.form ? `${atk.description} ` : aimTip(aim)}${brief}${tip}`, brief };
 }
 

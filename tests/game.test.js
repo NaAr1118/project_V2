@@ -670,7 +670,7 @@ test('턴 충전: 준비 턴에는 시기가 없고 턴 끝에 완료, 다음 �
   assert.ok(planDevice(g, s, 5, 2));
   assert.ok(setTiming(g, s, 2));
   runAll(g);
-  assert.equal(50 - e.hp, 16 - stats(g, e).defense);
+  assert.equal(50 - e.hp, 16);
   assert.equal(s.windup, null);
 });
 
@@ -684,7 +684,7 @@ test('턴 충전: 중심에서 비켜난 적은 절반 피해, 밀어 넣으면 
     if (push) assert.ok(planDevice(g, p, 4, 2, { skill: 'push' }));
     planDevice(g, s, 5, 2); setTiming(g, s, 4);
     runAll(g);
-    assert.equal(50 - e.hp, (push ? 16 : 8) - stats(g, e).defense);
+    assert.equal(50 - e.hp, (push ? 16 : 8));
   }
 });
 
@@ -1027,7 +1027,7 @@ test('충전 행동: 장치·밀치기·감시도 강화되고, 실행 전에 �
   assert.ok(planDevice(g, p, 5, 4, { skill: 'push' }));
   runAll(g);
   assert.equal(e.x, 7);
-  assert.equal(e.hp, 15, '피해 2 - 방어 2, 최소 1');
+  assert.equal(e.hp, 14, '피해 2');
   assert.equal(p.stage, 0);
   const w = byChar(g, 'watcher');
   w.stage = 1;
@@ -1251,7 +1251,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.ok(planAttack(g, a, 4, 4));
   assert.ok(planAttack(g, u, 5, 4));
   runAll(g);
-  assert.equal(b.hp, 13, '2칸 안의 다른 적에게 이어짐');
+  assert.equal(b.hp, 11, '2칸 안의 다른 적에게 이어짐');
   assert.equal(byChar(g, 'mender').hp, 14, '기절해 공격이 취소됨');
 
   ({ g, put, u } = formGame('mender', 1));
@@ -1260,7 +1260,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.equal(planAttack(g, u, p.x, p.y), false);
   assert.ok(planAttack(g, u, 5, 4));
   runAll(g);
-  assert.deepEqual([h.hp, k.hp], [2, 6]);
+  assert.deepEqual([h.hp, k.hp], [2, 5]);
 
   ({ g, put, u } = formGame('watcher', 1, 2, 4));
   const e = put('golem', 5, 4);
@@ -1268,7 +1268,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.ok(planAttack(g, u, 5, 4));
   assert.ok(planAttack(g, s, 5, 4));
   runAll(g);
-  assert.equal(16 - e.hp, (6 - 2) + (7 - 2 + 2), '주시자가 먼저 맞히면 이후 피해 +2');
+  assert.equal(16 - e.hp, 6 + (7 + 2), '주시자가 먼저 맞히면 이후 피해 +2');
 });
 
 test('강화 공격: 뛰어드는 공격은 대상 옆으로 이동한 뒤 맞힘', () => {

@@ -278,7 +278,7 @@ function reelPos(total, x) {
 }
 
 /**
- * 주행 거리계: 글자마다 바퀴가 따로 있어 0 부터 한 바퀴 넘게 돌고, 왼쪽부터 차례로 걸림. 숫자가 아닌 글자는 그대로
+ * 주행 거리계: 글자마다 바퀴가 따로 있어 0 부터 한 바퀴 넘게 돌고, 왼쪽부터 차례로 걸림. 숫자가 아닌 글자는 그대로 ('/' 뒤의 최대값도)
  * 새로 나타나거나 값이 바뀌면 돈다. ready 가 false 면 0 에서 기다림. order: 옆 칸보다 늦게 도는 순서, h: 창의 높이
  */
 export function odometer(id, text, cx, cy, h, { ready = true, order = 0, max = Infinity, ...opts } = {}) {
@@ -302,13 +302,14 @@ export function odometer(id, text, cx, cy, h, { ready = true, order = 0, max = I
   ctx.clip();
   ctx.translate(cx, cy);
   ctx.scale(k, k);
+  const fixed = text.includes('/') ? text.indexOf('/') : chars.length;
   let x = -full / 2;
   chars.forEach((ch, i) => {
     const w = textWidth(ch, opts);
     const mid = x + w / 2;
     x += w;
     const put = (c, y) => label(c, mid, y, { ...opts, align: 'center' });
-    if (!/\d/.test(ch)) return void put(ch, 0);
+    if (i > fixed || !/\d/.test(ch)) return void put(ch, 0);
     const pos = reelPos(Number(ch) + 10, clamp((t - start(i)) / turn, 0, 1));
     const lo = Math.floor(pos);
     const digit = (n) => ((n % 10) + 10) % 10;

@@ -9,7 +9,6 @@
 //            [공격]은 속도보다 낮은 시기를 고를수록 충전되어 강해짐 (data/rules.js 의 charge)
 // range    : 공격 사거리 [최소, 최대] (헥스 칸 수, 1 = 바로 옆 칸)
 // damage   : 공격 피해량
-// defense  : 받는 피해에서 빼는 값 (없으면 0)
 // aim      : 지정 방식 (공격은 캐릭터에, 장치·밀치기·큰 기술은 각각에 적음. rules.aimMode 가 typed 일 때 사용)
 //            area(범위 지정: 칸을 고름. 실행할 때 그 칸이 사거리 밖이면 취소)
 //            unit(대상 지정: 캐릭터를 고름. 움직여도 따라가고, 실행할 때 사거리 밖이면 취소. 턴 내 충전 없음)
@@ -55,7 +54,7 @@ export const CHARACTERS = {
   // 청소부 — 강한 화력으로 적을 제거
   sweeper: {
     name: '브론웬 크레인', role: '청소부', symbol: '청',
-    hp: 11, speed: 4, range: [1, 2], damage: 7, defense: 1, aim: 'line',
+    hp: 11, speed: 4, range: [1, 2], damage: 7, aim: 'line',
     weapon: '증기압 산탄포', strike: 'shell',
     moveForms: [
       { name: '증기 돌진', range: 2, impact: 3, description: '2칸까지 돌진하고, 도착한 곳 주변의 적에게 3 피해.' },
@@ -82,7 +81,7 @@ export const CHARACTERS = {
   // 와해꾼 — 높은 기동력과 장치로 방해·교란
   disruptor: {
     name: '핀치', role: '와해꾼', symbol: '와',
-    hp: 8, speed: 7, range: [1, 2], damage: 3, defense: 0, aim: 'unit',
+    hp: 8, speed: 7, range: [1, 2], damage: 3, aim: 'unit',
     weapon: '태엽 폭죽과 갈고리 장치', strike: 'spark',
     moveForms: [
       { name: '갈고리 질주', range: 3, description: '한 번에 3칸까지 이동한다.' },
@@ -114,7 +113,7 @@ export const CHARACTERS = {
   // 수선인 — 현장에서 기계 결함·손상을 수리
   mender: {
     name: '오토 브래스웰', role: '수선인', symbol: '수',
-    hp: 14, speed: 3, range: [1, 1], damage: 3, defense: 3, aim: 'unit',
+    hp: 14, speed: 3, range: [1, 1], damage: 3, aim: 'unit',
     weapon: '대형 렌치', strike: 'swing',
     moveForms: [
       { name: '현장 출동', range: 2, landHeal: 3, description: '2칸까지 이동하고, 도착하면 자신과 주변 아군을 3 수리한다.' },
@@ -137,7 +136,7 @@ export const CHARACTERS = {
   // 주시자 — 복잡한 장치로 환경과 변수를 파악·통제
   watcher: {
     name: '이졸데 렌즈', role: '주시자', symbol: '주',
-    hp: 8, speed: 5, range: [2, 4], damage: 4, defense: 0, aim: 'area',
+    hp: 8, speed: 5, range: [2, 4], damage: 4, aim: 'area',
     weapon: '망원 조준경이 달린 전기 투사기', strike: 'bolt',
     moveForms: [
       { name: '이동 관측', range: 2, keepZone: true, description: '감시를 유지한 채 2칸까지 이동한다.' },
@@ -162,7 +161,7 @@ export const CHARACTERS = {
 
   guard: {
     name: '태엽 경비병', role: '경비', symbol: '경',
-    hp: 10, speed: 3, range: [1, 1], damage: 4, defense: 1, aim: 'unit',
+    hp: 10, speed: 3, range: [1, 1], damage: 4, aim: 'unit',
     weapon: '톱니 창', strike: 'thrust',
     moveForms: [
       { name: '태엽 행군', range: 2, description: '2칸까지 이동한다.' },
@@ -184,7 +183,7 @@ export const CHARACTERS = {
   },
   golem: {
     name: '증기 골렘', role: '중장', symbol: '골',
-    hp: 16, speed: 2, range: [1, 1], damage: 6, defense: 2, aim: 'line',
+    hp: 16, speed: 2, range: [1, 1], damage: 6, aim: 'line',
     weapon: '피스톤 주먹', strike: 'punch',
     moveForms: [
       { name: '육중한 돌진', range: 2, impact: 3, description: '2칸까지 돌진하고, 도착한 곳 주변의 적에게 3 피해.' },
@@ -210,7 +209,7 @@ export const CHARACTERS = {
   },
   sniper: {
     name: '조준 인형', role: '저격', symbol: '조',
-    hp: 7, speed: 4, range: [2, 3], damage: 4, defense: 0, aim: 'line',
+    hp: 7, speed: 4, range: [2, 3], damage: 4, aim: 'line',
     weapon: '공기총', strike: 'shot',
     moveForms: [
       { name: '재배치', range: 2, description: '2칸까지 이동한다.' },
@@ -224,7 +223,7 @@ export const CHARACTERS = {
   },
   hound: {
     name: '태엽 사냥개', role: '추적', symbol: '견',
-    hp: 7, speed: 6, range: [1, 1], damage: 3, defense: 0, aim: 'unit',
+    hp: 7, speed: 6, range: [1, 1], damage: 3, aim: 'unit',
     weapon: '강철 이빨', strike: 'bite',
     moveForms: [
       { name: '전력 질주', range: 3, description: '3칸까지 이동한다.' },

@@ -10,6 +10,7 @@ import { battleOrder, planning } from '../src/app/phase.js';
 import { applyOverrides, openSettings } from '../src/app/settings.js';
 import { app } from '../src/app/store.js';
 import { synergyCards } from '../src/app/synergy-text.js';
+import { skillBlocks, statCells } from '../src/app/unit-text.js';
 import { openMenu, setTimeline } from '../src/app/windows.js';
 import { tileAt, tilePoint } from '../src/board/camera.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
@@ -182,6 +183,13 @@ test('칸만 지정하는 방식에서도 길을 뚫는 강화 공격의 계획�
   } finally { GAME_DATA.rules.aimMode = aimMode; }
 });
 
+test('이전에 저장한 설정에 방어가 남아 있어도 적용되지 않는다', () => {
+  applyOverrides({ sweeper: { hp: 20, defense: 5 } });
+  const { sweeper } = GAME_DATA.characters;
+  assert.deepEqual([sweeper.hp, sweeper.defense], [20, undefined]);
+  applyOverrides({});
+});
+
 test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으로 되돌릴 수 있다', () => {
   applyOverrides({ relations: { rival: 'none', admire: 'mender>watcher' } });
   assert.deepEqual(GAME_DATA.relations, [{ type: 'admire', from: 'mender', to: 'watcher' }]);
@@ -189,6 +197,15 @@ test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으
   assert.equal(synergyCards().length, 1);
   applyOverrides({ relations: { rival: '없는 값' } });
   assert.equal(GAME_DATA.relations.length, 2);
+});
+
+test('캐릭터 패널의 능력치 칸은 충전 단계와 이동만 보여주고, 적의 공격 거리와 피해는 기술 설명에 남는다', () => {
+  begin();
+  const [mine, foe] = ['player', 'enemy'].map((side) => app.state.units.find((u) => u.side === side));
+  assert.deepEqual(statCells(mine), [['충전 단계', '0/2'], ['이동', '1']]);
+  mine.stage = 2;
+  assert.equal(statCells(mine)[0][1], '2/2');
+  assert.match(skillBlocks(foe)[0].text, /피해 \d/);
 });
 
 test('세로 화면에서는 아군이 아래, 적이 위', () => {
