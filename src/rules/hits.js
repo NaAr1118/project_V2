@@ -1,4 +1,4 @@
-// 피해를 적용한다: 보호막, 체력, 기록, 승점. 돌진(moves.js)과 공격·장치(strikes.js)가 함께 씀.
+// 피해를 적용한다: 보호막, 체력, 기록, 승점. 돌진(moves.js)과 공격·기술(strikes.js)가 함께 씀.
 
 import { addLog, aliveUnits, record, unitLabel } from './state.js';
 import { scoreRivals } from './synergy.js';
@@ -17,7 +17,7 @@ export function applyHits(state, hits) {
     }
     victim.hp = Math.max(0, victim.hp - h.damage);
     record(state, 'hit', { attackerId: h.a.id, victimId: victim.id, damage: h.damage, counter: !!h.counter });
-    const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
+    const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : h.a.side === victim.side ? ' (아군이 맞음)' : '';
     addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, victim)}: ${h.damage} 피해${how}${victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
   }
   scoreRivals(state, hits, standing.filter((v) => v.hp <= 0));

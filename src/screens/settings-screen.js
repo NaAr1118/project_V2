@@ -2,9 +2,9 @@
 
 import { GAME_DATA } from '../../data/index.js';
 import { fx, FX_CLOSEUPS, FX_PIECES, FX_SPEEDS, nextCloseup, nextSpeed, setFx } from '../app/fx.js';
-import { AIM_MODES, deviceDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
+import { AIM_MODES, skillDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
 import {
-  applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watcherDevice,
+  applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watchSkill,
 } from '../app/settings.js';
 import { aiSide, app, human, sideColor } from '../app/store.js';
 import {
@@ -64,11 +64,11 @@ function settingsBody(x, y, w) {
   const rules = [
     (rx, ry) => chooser('s-turn', '전투 구조', TURN_MODES, draft.turnMode, TURN_MODES[draft.turnMode][1], rx, ry, cw, pick('turnMode')),
     (rx, ry) => chooser('s-aim', '지정 방식', AIM_MODES, draft.aimMode, AIM_MODES[draft.aimMode][1], rx, ry, cw, pick('aimMode')),
-    (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, deviceDesc({ ...watcherDevice(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
+    (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, skillDesc({ ...watchSkill(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
     (rx, ry) => chooser('s-rival', '라이벌 관계 (과열 경쟁)', relationOptions('rival'), draft.rival, synergyDesc('rivalry'), rx, ry, cw, pick('rival')),
     (rx, ry) => chooser('s-admire', '동경 관계 (본보기)', relationOptions('admire'), draft.admire, synergyDesc('example'), rx, ry, cw, pick('admire')),
     (rx, ry) => {
-      label('적이 장치·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
+      label('적이 고유 기술·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
       toggle('s-ai', rx, ry + 22, cw, draft.aiSpecials, () => pick('aiSpecials')(!draft.aiSpecials));
       return 74;
     },

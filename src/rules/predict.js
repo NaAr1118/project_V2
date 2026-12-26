@@ -3,9 +3,9 @@
 // 주시자가 계획 단계에서 적의 행동을 예측해 두면, 주시자의 행동 시기가 왔을 때 예측이 켜지고
 // 그 턴이 끝날 때까지 조건에 맞는 적 '전원'이 대가를 치른다 (같은 시기의 적도 포함 — 동시 처리).
 // 주시자는 누구의 행동 시기도 바꾸지 않는다.
-//   zone   — 지정 구역에서 지정 행동(진입 = 구역 안 칸으로 이동 / 공격 / 장치)을 한 적
+//   zone   — 지정 구역에서 지정 행동(진입 = 구역 안 칸으로 이동 / 공격 / 기술)을 한 적
 //   timing — 주시자와 같은 시기에 행동한 적 (주시자의 시기가 곧 예측 시기)
-//   target — 지정한 아군을 공격·장치로 노린 적
+//   target — 지정한 아군을 공격·기술로 노린 적
 // 빗나감(아무도 걸리지 않음)의 비용은 그 턴의 행동을 예측에 쓴 것 자체 (추가 불이익 없음).
 
 import { spendStage, startCooldown } from './acting.js';
@@ -27,11 +27,11 @@ export function armWatches(state, watchers, timing) {
       x: p.target.x, y: p.target.y, radius: dev.radius ?? 1, act: p.watchAct, allyId: p.allyId, caught: new Set(),
     });
     spendStage(state, u);
-    const what = dev.mode === 'zone' ? `구역 주시 (${{ move: '진입', attack: '공격', device: '장치' }[p.watchAct]})`
+    const what = dev.mode === 'zone' ? `구역 주시 (${{ move: '진입', attack: '공격', skill: '기술' }[p.watchAct]})`
       : dev.mode === 'timing' ? `시기 ${timing} 주시`
         : `${unitLabel(state, unitById(state, p.allyId))} 엄호 주시`;
     addLog(state, `  ${unitLabel(state, u)}: [${dev.name}] ${what}`);
-    record(state, 'device', { attackerId: u.id, kind: 'watch', x: p.target.x, y: p.target.y });
+    record(state, 'cast', { attackerId: u.id, kind: 'watch', x: p.target.x, y: p.target.y });
   }
 }
 

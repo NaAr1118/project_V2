@@ -8,19 +8,31 @@ import { app, human } from './store.js';
 import { showToast } from './windows.js';
 
 const SETTINGS_KEY = 'tbs-character-overrides';
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
+const OLD_HP = { mender: 14, guard: 10, golem: 16 }; // 방어를 없앤 보상으로 올리기 전의 체력
 const ORIGINAL_CHARACTERS = JSON.parse(JSON.stringify(GAME_DATA.characters));
 const ORIGINAL_AI_SPECIALS = GAME_DATA.rules.aiSpecials;
 const ORIGINAL_TURN_MODE = GAME_DATA.rules.turnMode;
 const ORIGINAL_AIM_MODE = GAME_DATA.rules.aimMode;
 const ORIGINAL_RELATIONS = GAME_DATA.relations;
 
-/** 충전 행동·감시 대응이 생기기 전(v3 이전)에 저장된 전투 구조와 주시자 효과는 버리고 새 기본값으로 시작 */
+/**
+ * 이전 버전에서 저장한 값을 지금 형식으로 바꾼다.
+ * v3 이전: 충전 행동·감시 대응이 생기기 전의 전투 구조와 주시자 효과는 버림
+ * v4 이전: 고유 기술의 이름이 device 였고, 고치지 않은 체력은 새 기본값을 따름
+ */
 function migrateOverrides(o) {
   if (o.version === SETTINGS_VERSION) return o;
   const { turnMode, ...rest } = o;
-  for (const c of Object.values(rest)) if (c?.device) delete c.device.mode;
-  return { ...rest, version: SETTINGS_VERSION };
+  for (const [id, c] of Object.entries(rest)) {
+    if (c?.device) {
+      if (!(o.version >= 3)) delete c.device.mode;
+      c.skill = c.device;
+      delete c.device;
+    }
+    if (c?.hp != null && c.hp === OLD_HP[id]) delete c.hp;
+  }
+  return { ...rest, ...(o.version >= 3 && { turnMode }), version: SETTINGS_VERSION };
 }
 
 export function loadOverrides() {
@@ -36,13 +48,13 @@ export function applyOverrides(o) {
   for (const [id, vals] of Object.entries(o)) {
     const c = GAME_DATA.characters[id];
     if (!c) continue;
-    const { device, charge, defense, ...rest } = vals; // charge(단계당 수치)·defense(방어): 이전 버전의 값, 지금은 없음
+    const { skill, device, charge, defense, ...rest } = vals; // device(skill 의 이전 이름)·charge(단계당 수치)·defense(방어): 이전 버전의 값, 지금은 없음
     Object.assign(c, rest);
-    // 장치는 설정 창에서 바꿀 수 있는 값만 덮어씀
-    if (!device || !c.device) continue;
-    if (device.windup?.power != null && c.device.windup) c.device.windup.power = device.windup.power;
-    for (const f of ['power', 'cooldown']) if (device[f] != null) c.device[f] = device[f];
-    if (device.mode) c.device.mode = device.mode;
+    // 기술은 설정 창에서 바꿀 수 있는 값만 덮어씀
+    if (!skill || !c.skill) continue;
+    if (skill.windup?.power != null && c.skill.windup) c.skill.windup.power = skill.windup.power;
+    for (const f of ['power', 'cooldown']) if (skill[f] != null) c.skill[f] = skill[f];
+    if (skill.mode) c.skill.mode = skill.mode;
   }
   GAME_DATA.relations = ORIGINAL_RELATIONS;
   for (const [type, value] of Object.entries(o.relations ?? {})) if (relationOptions(type)[value]) setRelation(type, value);
@@ -89,11 +101,11 @@ function setRelation(type, value) {
 /** [필드, 이름, 최소, 최대] */
 export const SETTING_FIELDS = [
   ['hp', 'HP', 1, 99], ['speed', '속도', 1, GAME_DATA.rules.maxSpeed], ['range0', '최소 사거리', 1, 9], ['range1', '최대 사거리', 1, 9],
-  ['damage', '피해', 0, 99], ['devPower', '장치 위력', 0, 99], ['devCooldown', '장치 재충전', 0, 9],
+  ['damage', '피해', 0, 99], ['skillPower', '기술 위력', 0, 99], ['skillCooldown', '기술 재사용 대기', 0, 9],
   ['windPower', '턴 충전 위력', 0, 99],
 ];
 
-export const watcherDevice = () => Object.values(GAME_DATA.characters).find((c) => isWatchDev(c.device)).device;
+export const watchSkill = () => Object.values(GAME_DATA.characters).find((c) => isWatchDev(c.skill)).skill;
 
 export function openSettings() {
   const { characters, rules } = GAME_DATA;
@@ -101,13 +113,13 @@ export function openSettings() {
   for (const [id, c] of Object.entries(characters)) {
     chars[id] = {
       hp: c.hp, speed: c.speed, range0: c.range[0], range1: c.range[1], damage: c.damage,
-      devPower: c.device && (c.device.power ?? 0), devCooldown: c.device && (c.device.cooldown ?? 0),
-      windPower: c.device?.windup?.power,
+      skillPower: c.skill && (c.skill.power ?? 0), skillCooldown: c.skill && (c.skill.cooldown ?? 0),
+      windPower: c.skill?.windup?.power,
     };
   }
   app.draft = {
     turnMode: rules.turnMode, aimMode: rules.aimMode, aiSpecials: rules.aiSpecials,
-    watchMode: watcherDevice().mode, rival: relationValue('rival'), admire: relationValue('admire'), chars,
+    watchMode: watchSkill().mode, rival: relationValue('rival'), admire: relationValue('admire'), chars,
   };
   app.draftId ??= Object.keys(chars)[0];
   app.settings = true;
@@ -130,11 +142,11 @@ function readSettings() {
   const o = { version: SETTINGS_VERSION, turnMode: draft.turnMode, aimMode: draft.aimMode, aiSpecials: draft.aiSpecials, relations: { rival: draft.rival, admire: draft.admire } };
   for (const [id, v] of Object.entries(draft.chars)) {
     o[id] = { hp: v.hp, speed: v.speed, range: [v.range0, v.range1], damage: v.damage };
-    const dev = ORIGINAL_CHARACTERS[id]?.device;
+    const dev = ORIGINAL_CHARACTERS[id]?.skill;
     if (!dev) continue;
-    o[id].device = { ...dev, forms: undefined, power: v.devPower, cooldown: v.devCooldown };
-    if (dev.windup) o[id].device.windup = { ...dev.windup, power: v.windPower };
-    if (isWatchDev(dev)) o[id].device.mode = draft.watchMode;
+    o[id].skill = { ...dev, forms: undefined, power: v.skillPower, cooldown: v.skillCooldown };
+    if (dev.windup) o[id].skill.windup = { ...dev.windup, power: v.windPower };
+    if (isWatchDev(dev)) o[id].skill.mode = draft.watchMode;
   }
   return o;
 }

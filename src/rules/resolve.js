@@ -1,4 +1,4 @@
-// 같은 때 행동하는 캐릭터들을 함께 처리한다: 충전 → 이동 → 밀치기 → 공격·장치.
+// 같은 때 행동하는 캐릭터들을 함께 처리한다: 충전 → 이동 → 밀치기 → 공격·기술.
 
 import { settleAims } from './acting.js';
 import { typed } from './aim.js';

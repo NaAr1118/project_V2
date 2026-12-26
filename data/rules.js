@@ -13,8 +13,8 @@ export const RULES = {
   // 전투 구조 (플레이 테스트로 비교 중, 메뉴·설정에서 전환)
   //   classic : 기존 구조 — 모든 행동이 한 턴 안에 끝남. 시기를 늦추면 강해지는 턴 내 충전(charge) 있음
   //   push    : classic + 와해꾼의 밀치기
-  //   stage   : 충전 행동 — 충전(chargeAction)이 이동·공격·장치와 같은 행동 하나. 한 턴 구조, 밀치기 있음, 다른 충전 방식 없음
-  //   windup  : 턴 충전 — 큰 기술(device.windup)은 준비 1턴 + 발사 1턴, 밀치기 있음, 턴 내 충전 없음
+  //   stage   : 충전 행동 — 충전(chargeAction)이 이동·공격·기술과 같은 행동 하나. 한 턴 구조, 밀치기 있음, 다른 충전 방식 없음
+  //   windup  : 턴 충전 — 큰 기술(skill.windup)은 준비 1턴 + 발사 1턴, 밀치기 있음, 턴 내 충전 없음
   turnMode: 'stage',
 
   // 행동의 지정 방식 (플레이 테스트로 비교 중, 메뉴·설정에서 전환)
@@ -32,20 +32,20 @@ export const RULES = {
   //   추가 피해 = min(단계, maxStage) × perStage
   charge: { perStage: 1, maxStage: 3 },
 
-  // 주시자의 예측(장치 kind: 'watch')
+  // 주시자의 예측(기술 kind: 'watch')
   //   걸린 적이 치르는 대가: stop(그 행동 취소, 이동이면 제자리) · reflect(공격 피해가 공격자에게 되돌아감)
   //                          expose(노출: 이번 턴 동안 받는 피해 + exposeBonus) · counter(주시자가 즉시 반격)
-  //   penalties: 예측 방식별 기본 대가. 캐릭터의 device.penalty 로 덮어쓸 수 있음
+  //   penalties: 예측 방식별 기본 대가. 캐릭터의 skill.penalty 로 덮어쓸 수 있음
   watch: {
     exposeBonus: 2,
     penalties: {
-      zone: { move: 'stop', attack: 'counter', device: 'expose' },
-      timing: { move: 'stop', attack: 'counter', device: 'expose' },
-      target: { attack: 'reflect', device: 'expose' },
+      zone: { move: 'stop', attack: 'counter', skill: 'expose' },
+      timing: { move: 'stop', attack: 'counter', skill: 'expose' },
+      target: { attack: 'reflect', skill: 'expose' },
     },
   },
 
-  // 적 AI가 장치와 충전 공격을 쓸지 (false = 이동과 기본 공격만)
+  // 적 AI가 기술과 충전 공격을 쓸지 (false = 이동과 기본 공격만)
   aiSpecials: true,
 
   // 모든 캐릭터의 이동 범위 (타일 수). 1 = 인접한 칸으로만 이동

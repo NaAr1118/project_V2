@@ -8,7 +8,7 @@
 
 import { hexStep } from '../hex.js';
 import { showForm, spendStage } from './acting.js';
-import { deviceDamage } from './damage.js';
+import { skillDamage } from './damage.js';
 import { applyHits } from './hits.js';
 import { triggerWatches } from './predict.js';
 import { delayUnit } from './shove.js';
@@ -120,7 +120,7 @@ function dashTogether(state, movers, arrived) {
       const wall = !inBounds(state, r.next.x, r.next.y) || barrierAt(state, r.next.x, r.next.y);
       const v = wall ? null : unitAt(state, r.next.x, r.next.y);
       if (wall) r.left = 0;
-      else if (v && (v.side !== r.u.side || state.data.rules.friendlyFire)) hits.push({ a: r.u, victim: v, damage: deviceDamage(state, r.u, v, r.def.ram) });
+      else if (v && (v.side !== r.u.side || state.data.rules.friendlyFire)) hits.push({ a: r.u, victim: v, damage: skillDamage(state, r.u, v, r.def.ram) });
       if (wall || r.begun || (v && !hits.some((h) => h.a === r.u))) continue;
       setOff(state, r);
       r.begun = true;

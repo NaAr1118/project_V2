@@ -107,14 +107,14 @@ function actionButtons(u, x, y, w, { cols, brief, tight, live, since = 1e9 }) {
       const span = cols > 1 && i + j === list.length - 1 && j === 0 ? w : cw; // 홀로 남은 마지막 버튼은 끝까지
       rising(ui.measuring ? 1e9 : since, i + j, x + j * (cw + gap), y, span, h, () => button(`act-${i + j}`, x + j * (cw + gap), y, span, h, {
         tone, cur: a.cur, disabled: a.disabled,
-        onTap: live ? () => chooseAction(a.act, a.watch, a.skill, a.boost) : undefined,
+        onTap: live ? () => chooseAction(a.act, a.watch, a.skill) : undefined,
         draw: (bx, by, bw) => {
           const ix = bx + (brief ? 22 : 26);
           icon(a.icon, ix, by + (brief ? 24 - up * 1.5 : 25), brief ? 24 : 28, tone);
           const tx = bx + (brief ? 41 : 49);
           const tw = bw - (brief ? 48 : 58);
           const aw = a.aim && AIM_NAME[a.aim] ? textWidth(AIM_NAME[a.aim], { size: 10.5, bold: 800 }) + 14 : 0;
-          const lw = label(brief ? a.title.replace(/^(장치|밀치기|강화 이동): /, '') : a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
+          const lw = label(brief ? a.title.replace(/^(이동|공격): /, '') : a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
           if (aw) chip(AIM_NAME[a.aim], Math.min(tx + lw + 6, tx + tw - aw + 4), by + (brief ? 16 - up : 20), AIM_COLOR[a.aim], { size: 10.5, h: 15 });
           const dim = a.disabled ? PAL.warn : PAL.soft;
           if (brief) {

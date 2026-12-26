@@ -4,10 +4,10 @@ import { GAME_DATA } from '../../data/index.js';
 import { hexDistance } from '../hex.js';
 import {
   actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
-  computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, maxStage, planDeviceOf, planMoveOf, plannedFx,
+  computeDamage, ownSkillOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, lineHits, maxStage, planSkillOf, planMoveOf, plannedFx,
   planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, walkSteps, zoneOf,
 } from '../rules/index.js';
-import { ACTION_NAME, AIM_NAME, deviceDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
+import { ACTION_NAME, aimKind, AIM_NAME, skillDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
 import { bonusOf, canCommand, planVisible, windupVisible } from './phase.js';
 import { app, human } from './store.js';
 import { synergyCards } from './synergy-text.js';
@@ -18,18 +18,18 @@ export const whenText = (u, p) => (p === planOf(app.state, u) ? actualTiming(app
 /** 공격·이동의 이름. 충전으로 바뀐 기술이면 그 이름 */
 const attackName = (u) => { const a = attackOf(app.state, u); return a.form ? `공격 [${a.name}]` : ACTION_NAME.attack; };
 
-const moveName = (u, p) => (p.boost ? `강화 이동 [${planMoveOf(app.state, u, p).name}]` : ACTION_NAME.move);
+const moveName = (u, p) => (p.boost ? `이동 [${planMoveOf(app.state, u, p).name}]` : ACTION_NAME.move);
 export const actionName = (u, p) => (p.action === 'attack' ? attackName(u) : p.action === 'move' ? moveName(u, p) : ACTION_NAME[p.action]);
 
-/** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
-export function deviceLabel(u, p) {
-  const { name } = planDeviceOf(app.state, u, p);
+/** 고유 기술·밀치기의 이름과 시기 (충전 준비는 시기가 없음) */
+export function skillLabel(u, p) {
+  const { name } = planSkillOf(app.state, u, p);
   if (p.skill === 'windup') return `충전 준비 [${name}] · 턴 끝에 완료`;
-  return `${{ fire: '발사', push: '밀치기' }[p.skill] ?? '장치'} [${name}] · 시기 ${whenText(u, p)}`;
+  return `${p.skill === 'fire' ? `발사 [${name}]` : `[${name}]`} · 시기 ${whenText(u, p)}`;
 }
 
 function watchSummary(u, p) {
-  const dev = deviceOf(app.state, u);
+  const dev = ownSkillOf(app.state, u);
   if (isSurveil(dev)) return `시기 ${whenText(u, p)}부터 새 구역 감시`;
   if (dev.mode === 'zone') return `${WATCH_MODE_NAME.zone}: 구역 ${WATCH_ACT_NAME[p.watchAct]} 주시`;
   if (dev.mode === 'target') return `${WATCH_MODE_NAME.target}: ${stats(app.state, unitById(app.state, p.allyId)).name} 엄호`;
@@ -47,7 +47,7 @@ export function planLines(u) {
   const add = (text, warn = false) => own.push({ text, warn });
   if (p && planVisible(u)) {
     if (p.responded) add('감시 대응으로 이미 행동함');
-    else if (p.action === 'device') add(deviceLabel(u, p));
+    else if (p.action === 'skill') add(skillLabel(u, p));
     else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${whenText(u, p)}`);
     else if (p.action === 'none') {
       add(u.windup ? '대기 · 충전 유지' : zoneOf(state, u) ? '대기 · 감시 유지'
@@ -59,16 +59,22 @@ export function planLines(u) {
     const spare = lostSteps(u, p);
     if (spare) add(`시기 ${whenText(u, p)}에 출발하면 ${p.path.length - spare}칸만 걷고 ${spare}칸은 버려져요`, true);
     if (p.action === 'charge' && chargeBlocked(state, u)) add('지금은 감시 구역 안이라 충전에 실패해요', true);
-    if (p.action === 'device' && !p.skill && isWatchDev(deviceOf(state, u))) add(watchSummary(u, p));
+    if (p.action === 'skill' && !p.skill && isWatchDev(ownSkillOf(state, u))) add(watchSummary(u, p));
     if (p.action === 'attack' && attackAim(state, u) === 'self') {
       const near = aliveUnits(state).filter((v) => v.side !== u.side && hexDistance(u, v) === 1);
       add(near.length ? `지금 주변의 적: ${near.map((v) => `${stats(state, v).name} ${computeDamage(state, withPlannedFx(u), v)} 피해`).join(', ')}` : '지금은 주변에 적이 없음');
+    } else if (p.action === 'attack' && attackAim(state, u) === 'line') {
+      const met = lineHits(state, u, p);
+      const hit = (v) => `${stats(state, v).name} ${computeDamage(state, withPlannedFx(u), v)} 피해`;
+      const foes = met.filter((v) => v.side !== u.side);
+      const mates = met.filter((v) => v.side === u.side);
+      add(foes.length ? `지금 맞는 적: ${foes.map(hit).join(', ')}` : '지금은 맞는 적이 없음');
+      if (mates.length) add(`아군도 맞아요: ${mates.map(hit).join(', ')}`, true);
     } else if (p.action === 'attack') {
       const at = aimCell(state, u, p);
       const v = at && unitAt(state, at.x, at.y);
       const foe = v && v.side !== u.side;
-      add(!at ? '지금은 대상이 사거리 밖' : foe ? `지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, withPlannedFx(u), v)} 피해`
-        : attackAim(state, u) === 'line' ? '지금은 그 방향에 적이 없음' : '지금은 빈 칸');
+      add(!at ? '지금은 대상이 사거리 밖' : foe ? `지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, withPlannedFx(u), v)} 피해` : '지금은 빈 칸');
     }
   } else {
     add(`행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`);
@@ -77,7 +83,7 @@ export function planLines(u) {
   const res = state.response?.plans[u.id];
   if (!extra && !res) return own;
   const x = extra ?? res;
-  const what = x.action === 'none' ? (extra ? '아직 고르지 않음' : '바꾸지 않음') : x.action === 'device' ? `[${planDeviceOf(state, u, x).name}]` : actionName(u, x);
+  const what = x.action === 'none' ? (extra ? '아직 고르지 않음' : '바꾸지 않음') : x.action === 'skill' ? `[${planSkillOf(state, u, x).name}]` : actionName(u, x);
   const out = [{ text: `${extra ? '추가' : '대응'} 행동: ${what}` }, { ...own[0], text: `원래 행동: ${own[0].text}` }, ...own.slice(1)];
   if (extra && bonusOf(u)?.breaks && p.action !== 'none') out.push({ text: '추가 행동을 하면 원래 행동이 취소돼요', warn: true });
   if (res && res.action !== 'none') out.push({ text: '원래 행동 대신 대응 행동을 바로 해요', warn: true });
@@ -93,19 +99,19 @@ export function knobText(u) {
   const p = planOf(state, u);
   if (p.responded) return '대응함';
   if (p.action === 'none') return zoneOf(state, u) || u.windup ? '유지' : '대기';
-  if (p.action === 'device') {
-    const dev = deviceOf(state, u);
-    return { fire: '발사', push: '밀치기' }[p.skill] ?? (!isWatchDev(dev) ? '장치' : isSurveil(dev) ? '감시' : '예측');
+  if (p.action === 'skill') {
+    const dev = ownSkillOf(state, u);
+    return { fire: '발사', push: '밀치기' }[p.skill] ?? (!isWatchDev(dev) ? '기술' : isSurveil(dev) ? '감시' : '예측');
   }
   const ch = chargeOf(state, u);
-  return (p.boost ? '강화 이동' : ACTION_NAME[p.action]) + (ch ? `⚡${ch}` : '');
+  return ACTION_NAME[p.action] + (ch ? `⚡${ch}` : '');
 }
 
 /** 캐릭터의 지금 상태 알림: [{ tone, text }] */
 export function statusNotes(u) {
   const { state } = app;
   const out = [];
-  if (stageOf(state, u)) out.push({ tone: 'charge', text: `⚡ 충전 ${stageOf(state, u)}단계: 강화된 행동을 1회 쓰면 모두 사라져요. 평소 이동이나 대기로는 사라지지 않아요.` });
+  if (stageOf(state, u)) out.push({ tone: 'charge', text: `⚡ 충전 ${stageOf(state, u)}단계: 강화된 행동을 1회 쓰면 모두 사라져요. 이동도 강화돼요. 대기로는 사라지지 않아요.` });
   if (u.shield?.amount > 0) out.push({ tone: 'plan', text: `보호막 ${u.shield.amount}: ${u.shield.until}턴 끝까지 피해를 막아요.` });
   if (u.exposed) out.push({ tone: 'watch', text: `노출: 이번 턴 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}` });
   for (const c of synergyCards()) if (c.ids.includes(u.id)) out.push({ tone: 'synergy', text: `✦ ${c.name}: ${c.text}` });
@@ -154,23 +160,23 @@ export function skillBlocks(u) {
   const { state } = app;
   const s = stats(state, u);
   const out = [];
-  if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: attackAim(state, u), text: attackReach(u) });
+  if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: aimKind(attackOf(state, u), attackAim(state, u)), text: attackReach(u) });
   if (state.turnMode === 'stage') {
-    for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], ['장치', s.device?.forms], ['밀치기', pushOf(state, u)?.forms]]) {
+    for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], [s.skill?.name, s.skill?.forms], [pushOf(state, u)?.name, pushOf(state, u)?.forms]]) {
       if (forms) out.push({ title: `⚡ 충전한 ${name}`, text: forms.map((f, i) => `${i + 1}단계 [${f.name}]${f.type ? ` (${AIM_NAME[f.type]}형)` : ''} ${f.description}`).join(' ') });
     }
   }
   const heavy = heavyOf(state, u);
   if (heavy) out.push({ title: `큰 기술 · ${heavy.name}`, aim: skillAim(state, heavy), text: `준비 1턴 뒤 발사. ${heavy.description}` });
-  else if (s.device) {
+  else if (s.skill) {
     out.push({
-      title: `장치 · ${s.device.name}`, aim: skillAim(state, s.device),
-      text: `${isWatchDev(s.device) ? `${WATCH_MODE_NAME[s.device.mode]}. ` : ''}${deviceDesc(s.device)}`,
-      foot: u.cooldown > 0 ? `재충전 중 (${u.cooldown}턴)` : '사용 가능',
+      title: s.skill.name, aim: skillAim(state, s.skill),
+      text: `${isWatchDev(s.skill) ? `${WATCH_MODE_NAME[s.skill.mode]}. ` : ''}${skillDesc(s.skill)}`,
+      foot: u.cooldown > 0 ? `재사용 대기 중 (${u.cooldown}턴)` : '사용 가능',
     });
   }
   const push = pushOf(state, u);
-  if (push) out.push({ title: `밀치기 · ${push.name}`, aim: skillAim(state, push), text: pushText(u) });
+  if (push) out.push({ title: push.name, aim: skillAim(state, push), text: pushText(u) });
   for (const [id, has] of [['rivalry', rivalPairs(state).filter((p) => p.units.includes(u)).flatMap((p) => p.units.filter((v) => v !== u).map((v) => stats(state, v).name))],
     ['example', rolePairs(state).flatMap(({ model, admirers }) => (model === u ? admirers.map((a) => `${stats(state, a).name}이(가) 동경함`) : admirers.includes(u) ? [`${stats(state, model).name}을(를) 동경함`] : []))]]) {
     if (has.length) out.push({ title: `${RELATION_TITLE[id]} · ${GAME_DATA.synergies[id].name}`, text: `${has.join(', ')}. ${synergyDesc(id)}` });

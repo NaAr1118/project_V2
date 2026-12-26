@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
 import {
-  createGame, planMove, planAttack, planDevice, planCharge, setTiming, startBattle, runNextTick, planOf, unitById,
+  createGame, planMove, planAttack, planSkill, planCharge, setTiming, startBattle, runNextTick, planOf, unitById,
   rivalPairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, computeDamage, clearPlan,
 } from '../src/rules/index.js';
 
@@ -75,10 +75,10 @@ test('과열 경쟁: 나중에 행동했거나 동시에 처치하면 승점 없
   assert.deepEqual([score(same.g, same.s), score(same.g, same.d)], [0, 0]);
 });
 
-test('과열 경쟁: 대상은 효과 적용 범위로 본다 (범위 장치의 주변 칸 포함)', () => {
+test('과열 경쟁: 대상은 효과 적용 범위로 본다 (범위 기술의 주변 칸 포함)', () => {
   const { g, s, d, e, golem } = arena();
   Object.assign(golem, { x: 5, y: 3 });
-  assert.ok(planDevice(g, s, 4, 2));
+  assert.ok(planSkill(g, s, 4, 2));
   assert.ok(planAttack(g, d, golem.x, golem.y));
   const near = sharedTargets(g, rivalPairs(g)[0]);
   assert.equal(near.includes(golem), false, '(5,3)은 (4,2)의 옆 칸이 아님');
@@ -173,7 +173,7 @@ test('본보기: 동경받는 주시자의 감시 구역도 한 단계 넓어짐
   GAME_DATA.relations = [{ type: 'admire', from: 'disruptor', to: 'watcher' }];
   try {
     const { g, w } = arena();
-    assert.ok(planDevice(g, w, 2, 0));
+    assert.ok(planSkill(g, w, 2, 0));
     runAll(g);
     assert.equal(g.zones[0].radius, 2);
   } finally { GAME_DATA.relations = kept; }

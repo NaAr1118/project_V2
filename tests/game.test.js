@@ -107,8 +107,8 @@ test('AI끼리 붙여도 게임이 끝난다', () => {
   }
 });
 
-// ---------- 장치 ----------
-import { planDevice, deviceReady } from '../src/rules/index.js';
+// ---------- 기술 ----------
+import { planSkill, skillReady } from '../src/rules/index.js';
 
 const byChar = (g, c) => g.units.find((u) => u.character === c);
 const enemies = (g) => g.units.filter((u) => u.side === 'enemy');
@@ -119,10 +119,10 @@ test('과열 사격: 목표와 주변 적에게 피해', () => {
   const [e1, e2] = enemies(g);
   s.x = 1; s.y = 2; e1.x = 3; e1.y = 2; e2.x = 4; e2.y = 2;
   const h1 = e1.hp; const h2 = e2.hp;
-  assert.ok(planDevice(g, s, 3, 2));
+  assert.ok(planSkill(g, s, 3, 2));
   runAll(g);
   assert.ok(e1.hp < h1 && e2.hp < h2);
-  assert.equal(deviceReady(g, s), false, '재충전 중');
+  assert.equal(skillReady(g, s), false, '재사용 대기 중');
 });
 
 test('교란탄: 아직 행동 전인 적의 시기를 늦춘다', () => {
@@ -130,7 +130,7 @@ test('교란탄: 아직 행동 전인 적의 시기를 늦춘다', () => {
   const d = byChar(g, 'disruptor');
   const e = enemies(g)[0];
   d.x = 2; d.y = 2; e.x = 4; e.y = 2;
-  planDevice(g, d, 4, 2); setTiming(g, d, 7);
+  planSkill(g, d, 4, 2); setTiming(g, d, 7);
   planAttack(g, e, 3, 2); setTiming(g, e, 3); // 시기 3 → -1 이므로 취소
   runAll(g);
   assert.ok(g.log.some((l) => l.includes('취소')));
@@ -141,7 +141,7 @@ test('교란탄: 4 늦춘 시기가 1 이상이면 그 시기에 행동', () => 
   const d = byChar(g, 'disruptor');
   const e = byChar(g, 'hound'); // 속도 6
   e.x = 4; e.y = 2; d.x = 2; d.y = 2;
-  planDevice(g, d, 4, 2); setTiming(g, d, 7);
+  planSkill(g, d, 4, 2); setTiming(g, d, 7);
   planMove(g, e, 5, 2); setTiming(g, e, 5);
   startBattle(g);
   runNextTick(g); // 시기 7: 교란탄
@@ -155,7 +155,7 @@ test('현장 수리: 아군 체력 회복 (최대치 넘지 않음)', () => {
   const m = byChar(g, 'mender');
   const ally = byChar(g, 'sweeper');
   m.x = 2; m.y = 2; ally.x = 3; ally.y = 2; ally.hp = 2;
-  assert.ok(planDevice(g, m, 3, 2));
+  assert.ok(planSkill(g, m, 3, 2));
   runAll(g);
   assert.equal(ally.hp, 7);
 });
@@ -167,12 +167,12 @@ function withChars(patch, id = 'skirmish') {
   return createGame({ ...GAME_DATA, characters: chars }, id);
 }
 
-test('증기 장막(barrier 장치): 그 칸으로 이동할 수 없고 다음 턴 끝에 사라짐', () => {
-  const g = withChars({ watcher: { device: { name: '증기 장막', kind: 'barrier', range: [1, 4], duration: 1, cooldown: 1 } } });
+test('증기 장막(barrier 기술): 그 칸으로 이동할 수 없고 다음 턴 끝에 사라짐', () => {
+  const g = withChars({ watcher: { skill: { name: '증기 장막', kind: 'barrier', range: [1, 4], duration: 1, cooldown: 1 } } });
   const w = byChar(g, 'watcher');
   const e = enemies(g)[0];
   w.x = 0; w.y = 2; e.x = 4; e.y = 2;
-  planDevice(g, w, 3, 2); setTiming(g, w, 5);
+  planSkill(g, w, 3, 2); setTiming(g, w, 5);
   planMove(g, e, 3, 2); setTiming(g, e, 1);
   runAll(g);
   assert.equal(e.x, 4, '장막에 막혀 이동 실패');
@@ -211,7 +211,7 @@ test('충전 공격: 시기를 낮출수록 피해 증가, 최대 단계까지',
   assert.equal(chargeOf(g, s), Math.min(3, GAME_DATA.rules.charge.maxStage));
 });
 
-test('충전 공격: 실제 피해에 반영되고 장치에는 적용되지 않음', () => {
+test('충전 공격: 실제 피해에 반영되고 기술에는 적용되지 않음', () => {
   const g = fresh();
   const s = byChar(g, 'sweeper');
   const e = enemies(g)[0];
@@ -221,7 +221,7 @@ test('충전 공격: 실제 피해에 반영되고 장치에는 적용되지 않
   runAll(g);
   assert.equal(50 - e.hp, expect);
   assert.ok(expect > computeDamage(g, s, e, 0));
-  planDevice(g, s, 3, 2); setTiming(g, s, 1);
+  planSkill(g, s, 3, 2); setTiming(g, s, 1);
   assert.equal(chargeOf(g, s), 0);
 });
 
@@ -233,10 +233,10 @@ test('충전 단계는 계획 시점 기준: 교란탄으로 미뤄져도 늘지
   s.x = 2; s.y = 2; e.x = 3; e.y = 2;
   e.character = 'disruptor'; e.hp = 50;
   planOf(g, e).timing = 7;
-  planDevice(g, e, 2, 2);
+  planSkill(g, e, 2, 2);
   planAttack(g, s, 3, 2); setTiming(g, s, 4); // 충전 0
   // 시기 4 → 0 이면 취소되므로 power 를 1로 낮춤
-  g.data = { ...g.data, characters: { ...g.data.characters, disruptor: { ...g.data.characters.disruptor, device: { ...g.data.characters.disruptor.device, power: 1 } } } };
+  g.data = { ...g.data, characters: { ...g.data.characters, disruptor: { ...g.data.characters.disruptor, skill: { ...g.data.characters.disruptor.skill, power: 1 } } } };
   startBattle(g);
   runNextTick(g);
   assert.equal(planOf(g, s).timing, 3);
@@ -244,14 +244,14 @@ test('충전 단계는 계획 시점 기준: 교란탄으로 미뤄져도 늘지
 });
 
 // ---------- 주시자의 예측 ----------
-const watchDev = (mode, extra = {}) => ({ watcher: { device: { name: '예측', kind: 'watch', mode, range: [0, 4], radius: 1, cooldown: 0, ...extra } } });
+const watchDev = (mode, extra = {}) => ({ watcher: { skill: { name: '예측', kind: 'watch', mode, range: [0, 4], radius: 1, cooldown: 0, ...extra } } });
 
 test('구역형(진입): 구역으로 들어오려던 적 전원이 이동 정지', () => {
   const g = withChars(watchDev('zone'));
   const w = byChar(g, 'watcher');
   const [e1, e2] = enemies(g);
   w.x = 1; w.y = 3; e1.x = 5; e1.y = 2; e2.x = 5; e2.y = 4;
-  assert.ok(planDevice(g, w, 3, 3, { watchAct: 'move' })); setTiming(g, w, 5);
+  assert.ok(planSkill(g, w, 3, 3, { watchAct: 'move' })); setTiming(g, w, 5);
   planMove(g, e1, 4, 2); setTiming(g, e1, 2); // (4,2)는 (3,3) 이웃
   planMove(g, e2, 4, 3); setTiming(g, e2, 3); // (4,3)도 구역
   runAll(g);
@@ -263,7 +263,7 @@ test('구역형: 다른 행동이나 구역 밖은 걸리지 않음', () => {
   const w = byChar(g, 'watcher');
   const e = enemies(g)[0];
   w.x = 1; w.y = 3; e.x = 6; e.y = 2;
-  assert.ok(planDevice(g, w, 3, 3, { watchAct: 'attack' })); setTiming(g, w, 5);
+  assert.ok(planSkill(g, w, 3, 3, { watchAct: 'attack' })); setTiming(g, w, 5);
   planMove(g, e, 5, 2); setTiming(g, e, 2);
   runAll(g);
   assert.equal(e.x, 5);
@@ -274,7 +274,7 @@ test('주시는 주시자의 시기부터 켜짐: 그보다 먼저 행동한 적
   const w = byChar(g, 'watcher');
   const e = enemies(g)[0];
   w.x = 1; w.y = 3; e.x = 5; e.y = 2;
-  assert.ok(planDevice(g, w, 3, 3, { watchAct: 'move' })); setTiming(g, w, 1);
+  assert.ok(planSkill(g, w, 3, 3, { watchAct: 'move' })); setTiming(g, w, 1);
   planMove(g, e, 4, 2); setTiming(g, e, 3);
   runAll(g);
   assert.equal(e.x, 4);
@@ -286,7 +286,7 @@ test('구역형(공격): 구역 안에서 공격한 적에게 주시자가 반�
   const m = byChar(g, 'mender');
   const e = enemies(g)[0];
   w.x = 1; w.y = 2; m.x = 3; m.y = 2; e.x = 4; e.y = 2; e.hp = 50;
-  assert.ok(planDevice(g, w, 4, 2, { watchAct: 'attack' })); setTiming(g, w, 5);
+  assert.ok(planSkill(g, w, 4, 2, { watchAct: 'attack' })); setTiming(g, w, 5);
   planAttack(g, e, 3, 2); setTiming(g, e, 2);
   runAll(g);
   assert.equal(50 - e.hp, computeDamage(g, w, e, 0));
@@ -298,7 +298,7 @@ test('시기형: 주시자와 같은 시기에 행동한 적은 대가, 다른 �
   const w = byChar(g, 'watcher');
   const [e1, e2] = enemies(g);
   w.x = 0; w.y = 0; e1.x = 5; e1.y = 2; e2.x = 5; e2.y = 4;
-  assert.ok(planDevice(g, w, 0, 0)); setTiming(g, w, 2);
+  assert.ok(planSkill(g, w, 0, 0)); setTiming(g, w, 2);
   planMove(g, e1, 4, 2); setTiming(g, e1, 2);
   planMove(g, e2, 4, 4); setTiming(g, e2, 1);
   runAll(g);
@@ -312,8 +312,8 @@ test('표적형: 지정 아군을 노린 공격은 공격자에게 반사', () =
   const m = byChar(g, 'mender');
   const e = enemies(g)[0];
   w.x = 1; w.y = 2; m.x = 3; m.y = 2; e.x = 4; e.y = 2; e.hp = 50;
-  assert.equal(planDevice(g, w, 4, 4), false, '빈 칸은 지정 불가');
-  assert.ok(planDevice(g, w, 3, 2)); setTiming(g, w, 5);
+  assert.equal(planSkill(g, w, 4, 4), false, '빈 칸은 지정 불가');
+  assert.ok(planSkill(g, w, 3, 2)); setTiming(g, w, 5);
   planAttack(g, e, 3, 2); setTiming(g, e, 1);
   const mhp = m.hp;
   runAll(g);
@@ -327,7 +327,7 @@ test('노출: 이번 턴 받는 피해 증가, 턴이 끝나면 풀림', () => {
   const s = byChar(g, 'sweeper');
   const e = enemies(g)[0];
   w.x = 0; w.y = 0; s.x = 2; s.y = 2; e.x = 4; e.y = 2; e.hp = 50;
-  planDevice(g, w, 0, 0); setTiming(g, w, 3);
+  planSkill(g, w, 0, 0); setTiming(g, w, 3);
   planMove(g, e, 3, 2); setTiming(g, e, 3);
   planAttack(g, s, 3, 2); setTiming(g, s, 1);
   const normal = computeDamage(g, s, e);
@@ -350,7 +350,7 @@ function surveil(mode, foe = 'guard') {
 
 test('감시: 턴이 지나도 유지되고, 대기하면 그대로, 이동·공격하면 그 시기에 꺼짐', () => {
   const { g, w } = surveil('basic');
-  assert.ok(planDevice(g, w, 5, 2)); setTiming(g, w, 4);
+  assert.ok(planSkill(g, w, 5, 2)); setTiming(g, w, 4);
   runAll(g);
   assert.equal(zoneOf(g, w).x, 5);
   runAll(g); // 대기
@@ -368,10 +368,10 @@ test('감시 연속 사용: 시기에 따라 두 구역 모두에서 충전이 �
   const f = byChar(g, 'sniper');
   const m = byChar(g, 'mender');
   const d = byChar(g, 'disruptor');
-  planDevice(g, w, 5, 2); runAll(g);
+  planSkill(g, w, 5, 2); runAll(g);
   m.x = 4; m.y = 2; m.hp = 50; d.x = 5; d.y = 6; d.hp = 50;
   f.x = 3; f.y = 6; f.hp = 50;
-  planDevice(g, w, 3, 6); // 거리 4
+  planSkill(g, w, 3, 6); // 거리 4
   setTiming(g, w, 4);
   planAttack(g, e, 4, 2); setTiming(g, e, 5);
   planAttack(g, f, 5, 6); setTiming(g, f, 2);
@@ -385,13 +385,13 @@ test('기본 행동만: 구역 밖에서는 충전이 그대로 적용', () => {
   const { g, w, e } = surveil('basic', 'hound');
   const m = byChar(g, 'mender');
   m.x = 7; m.y = 2; m.hp = 50; e.x = 8;
-  planDevice(g, w, 5, 2);
+  planSkill(g, w, 5, 2);
   planAttack(g, e, 7, 2); setTiming(g, e, 3);
   runAll(g);
   assert.equal(50 - m.hp, computeDamage(g, e, m, 3));
 });
 
-test('기본 행동만: 범위 장치는 목표 칸 피해만, 수리는 효과 없음', () => {
+test('기본 행동만: 범위 기술은 목표 칸 피해만, 수리는 효과 없음', () => {
   const { g, w, e } = surveil('basic', 'golem');
   const guard = byChar(g, 'guard');
   const m = byChar(g, 'mender');
@@ -399,9 +399,9 @@ test('기본 행동만: 범위 장치는 목표 칸 피해만, 수리는 효과 
   m.x = 4; m.y = 2; m.hp = 50; s.x = 3; s.y = 2;
   guard.x = 6; guard.y = 2; guard.hp = 3;
   const shp = s.hp;
-  assert.ok(planDevice(g, w, 5, 2)); setTiming(g, w, 5);
-  assert.ok(planDevice(g, e, 4, 2));
-  assert.ok(planDevice(g, guard, 6, 2));
+  assert.ok(planSkill(g, w, 5, 2)); setTiming(g, w, 5);
+  assert.ok(planSkill(g, e, 4, 2));
+  assert.ok(planSkill(g, guard, 6, 2));
   runAll(g);
   assert.ok(m.hp < 50, '목표 칸 피해는 들어감');
   assert.equal(s.hp, shp, '주변 피해 없음');
@@ -411,7 +411,7 @@ test('기본 행동만: 범위 장치는 목표 칸 피해만, 수리는 효과 
 test('주시자가 쓰러지면 감시 구역도 사라짐', () => {
   const { g, w, e } = surveil('basic', 'hound');
   e.x = 3; w.hp = 1;
-  planDevice(g, w, 2, 2);
+  planSkill(g, w, 2, 2);
   planAttack(g, e, 2, 2); setTiming(g, e, 1);
   runAll(g);
   assert.equal(g.zones.length, 0);
@@ -420,7 +420,7 @@ test('주시자가 쓰러지면 감시 구역도 사라짐', () => {
 /** 감지 표식이 붙은 다음 턴 계획 단계까지 진행 */
 function marked(foe = 'guard', mode = 'detect') {
   const r = surveil(mode, foe);
-  planDevice(r.g, r.w, 5, 2);
+  planSkill(r.g, r.w, 5, 2);
   runAll(r.g);
   assert.ok(isMarked(r.g, r.e));
   return r;
@@ -428,7 +428,7 @@ function marked(foe = 'guard', mode = 'detect') {
 
 test('감지: 구역을 정한 턴에는 표식만 붙고, 표식이 없으면 바로 전투 시작', () => {
   const { g, w, e } = surveil('detect');
-  planDevice(g, w, 5, 2);
+  planSkill(g, w, 5, 2);
   assert.equal(confirmPlans(g), 'battle');
   while (g.phase === 'execute') runNextTick(g);
   assert.ok(isMarked(g, e));
@@ -496,7 +496,7 @@ test('추가 이동: 노려진 아군만, 이동만 가능. 피하면 원래 공
   assert.deepEqual(Object.keys(g.bonus.plans), [String(m.id)]);
   assert.equal(planMove(g, byChar(g, 'sweeper'), 2, 2), false, '노려지지 않은 아군은 불가');
   assert.equal(planAttack(g, m, 5, 2), false, '이동만');
-  assert.equal(planDevice(g, m, 4, 2), false, '이동만');
+  assert.equal(planSkill(g, m, 4, 2), false, '이동만');
   assert.equal(setTiming(g, m, 2), false, '원래 시기는 잠김');
   assert.ok(planMove(g, m, 3, 2));
   assert.equal(planOf(g, m).action, 'attack', '원래 행동은 남아 있음');
@@ -560,12 +560,12 @@ test('추가 행동: 전투 전에 공격하고 원래 공격도 함. 추가 공
   assert.equal(50 - e.hp, both);
 });
 
-test('추가 행동: 재충전이 있는 장치를 먼저 쓰면 원래 장치 행동은 취소', () => {
+test('추가 행동: 재사용 대기이 있는 기술을 먼저 쓰면 원래 기술 행동은 취소', () => {
   const { g, m } = threatened('detectAct');
   m.hp = 3;
-  planDevice(g, m, 4, 2);
+  planSkill(g, m, 4, 2);
   confirmPlans(g);
-  assert.ok(planDevice(g, m, 4, 2));
+  assert.ok(planSkill(g, m, 4, 2));
   confirmPlans(g);
   assert.equal(m.hp, 8);
   assert.equal(planOf(g, m).action, 'none');
@@ -574,9 +574,9 @@ test('추가 행동: 재충전이 있는 장치를 먼저 쓰면 원래 장치 �
 test('추가 행동: 교란탄으로 미뤄도 적의 충전은 늘지 않음', () => {
   const { g, e, m } = threatened('detectAct');
   m.character = 'disruptor';
-  g.data.characters.disruptor.device.power = 2;
+  g.data.characters.disruptor.skill.power = 2;
   confirmPlans(g);
-  assert.ok(planDevice(g, m, 5, 2));
+  assert.ok(planSkill(g, m, 5, 2));
   confirmPlans(g); confirmPlans(g);
   assert.equal(planOf(g, e).timing, 1);
   assert.equal(chargeOf(g, e), 0);
@@ -594,20 +594,20 @@ test('추가 행동으로 마지막 적을 쓰러뜨리면 바로 승리', () =>
   assert.equal(g.phase, 'over');
 });
 
-test('노려짐: 범위 장치의 주변 칸에 있는 아군도 포함', () => {
+test('노려짐: 범위 기술의 주변 칸에 있는 아군도 포함', () => {
   const { g } = marked('golem', 'detectMove');
   const golem = byChar(g, 'golem');
   const a = byChar(g, 'mender');
   const b = byChar(g, 'sweeper');
   a.x = 4; a.y = 2; b.x = 3; b.y = 2;
-  assert.ok(planDevice(g, golem, 4, 2));
+  assert.ok(planSkill(g, golem, 4, 2));
   confirmPlans(g);
   assert.deepEqual(Object.keys(g.bonus.plans).map(Number).sort(), [a.id, b.id].sort());
 });
 
-// ---------- 적 AI의 장치와 충전 ----------
+// ---------- 적 AI의 기술과 충전 ----------
 
-test('적 AI: aiSpecials 면 수리·범위 장치·충전을 쓰고, 끄면 쓰지 않음', () => {
+test('적 AI: aiSpecials 면 수리·범위 기술·충전을 쓰고, 끄면 쓰지 않음', () => {
   const setup = (aiSpecials) => {
     const g = createGame({ ...GAME_DATA, rules: { ...GAME_DATA.rules, aiSpecials } }, 'field');
     const golem = byChar(g, 'golem');
@@ -622,11 +622,11 @@ test('적 AI: aiSpecials 면 수리·범위 장치·충전을 쓰고, 끄면 쓰
     return { g, golem, guard, hound: hounds[0] };
   };
   const on = setup(true);
-  assert.equal(planOf(on.g, on.golem).action, 'device');
-  assert.equal(planOf(on.g, on.guard).action, 'device');
+  assert.equal(planOf(on.g, on.golem).action, 'skill');
+  assert.equal(planOf(on.g, on.guard).action, 'skill');
   const off = setup(false);
   for (const u of enemies(off.g)) {
-    assert.notEqual(planOf(off.g, u).action, 'device');
+    assert.notEqual(planOf(off.g, u).action, 'skill');
     assert.equal(planOf(off.g, u).timing, speedOf(off.g, u));
   }
   on.g.turn = on.hound.id % 2 === 0 ? 1 : 2;
@@ -635,13 +635,13 @@ test('적 AI: aiSpecials 면 수리·범위 장치·충전을 쓰고, 끄면 쓰
 });
 
 // ---------- 턴 충전 구조와 밀치기 ----------
-import { deviceTiles, pushDest } from '../src/rules/index.js';
+import { skillTiles, pushDest } from '../src/rules/index.js';
 
 /** 청소부(3,2)·와해꾼·골렘을 떼어 놓은 전장. foe 는 (x, y)에 HP 50 */
 function windupGame(turnMode = 'windup', mode = 'basic') {
   const data = structuredClone(GAME_DATA);
   data.rules.turnMode = turnMode;
-  data.characters.watcher.device.mode = mode;
+  data.characters.watcher.skill.mode = mode;
   const g = createGame(data, 'field');
   const s = byChar(g, 'sweeper');
   const p = byChar(g, 'disruptor');
@@ -650,7 +650,7 @@ function windupGame(turnMode = 'windup', mode = 'basic') {
   return { g, s, p, e };
 }
 const prepare = (r, x = 5, y = 2) => {
-  assert.ok(planDevice(r.g, r.s, x, y));
+  assert.ok(planSkill(r.g, r.s, x, y));
   assert.equal(planOf(r.g, r.s).skill, 'windup');
   runAll(r.g);
   assert.ok(r.s.windup);
@@ -659,15 +659,15 @@ const prepare = (r, x = 5, y = 2) => {
 test('턴 충전: 준비 턴에는 시기가 없고 턴 끝에 완료, 다음 턴에 고정한 칸으로만 발사', () => {
   const r = windupGame();
   const { g, s, e } = r;
-  planDevice(g, s, 5, 2);
+  planSkill(g, s, 5, 2);
   assert.equal(planOf(g, s).timing, 0);
   assert.equal(setTiming(g, s, 3), false);
   e.x = 5; e.y = 2;
   runAll(g);
   assert.equal(e.hp, 50, '준비 턴에는 피해 없음');
-  assert.deepEqual(deviceTiles(g, s), [{ x: 5, y: 2 }]);
-  assert.equal(planDevice(g, s, 4, 2, { skill: 'fire' }), false, '다시 조준할 수 없음');
-  assert.ok(planDevice(g, s, 5, 2));
+  assert.deepEqual(skillTiles(g, s), [{ x: 5, y: 2 }]);
+  assert.equal(planSkill(g, s, 4, 2, { skill: 'fire' }), false, '다시 조준할 수 없음');
+  assert.ok(planSkill(g, s, 5, 2));
   assert.ok(setTiming(g, s, 2));
   runAll(g);
   assert.equal(50 - e.hp, 16);
@@ -681,8 +681,8 @@ test('턴 충전: 중심에서 비켜난 적은 절반 피해, 밀어 넣으면 
     prepare(r);
     e.x = 4; e.y = 2; p.x = 3; p.y = 2; s.x = 3; s.y = 3; // 적은 중심(5,2)의 옆 칸
     assert.deepEqual(pushDest(g, p, e), { x: 5, y: 2 });
-    if (push) assert.ok(planDevice(g, p, 4, 2, { skill: 'push' }));
-    planDevice(g, s, 5, 2); setTiming(g, s, 4);
+    if (push) assert.ok(planSkill(g, p, 4, 2, { skill: 'push' }));
+    planSkill(g, s, 5, 2); setTiming(g, s, 4);
     runAll(g);
     assert.equal(50 - e.hp, (push ? 16 : 8));
   }
@@ -697,7 +697,7 @@ test('턴 충전: 대기하면 유지, 이동·공격하면 풀림, 준비로 �
   planMove(g, s, 3, 1);
   runAll(g);
   assert.equal(s.windup, null);
-  planDevice(g, s, 4, 1);
+  planSkill(g, s, 4, 1);
   planAttack(g, s, 4, 1);
   assert.equal(planOf(g, s).timing, stats(g, s).speed);
   assert.equal(planOf(g, s).skill, null);
@@ -707,19 +707,19 @@ test('턴 충전: 대기하면 유지, 이동·공격하면 풀림, 준비로 �
 function jam(g, s) {
   const j = g.units.find((u) => u.character === 'disruptor');
   j.side = 'enemy'; j.x = 3; j.y = 4; j.cooldown = 0;
-  assert.ok(planDevice(g, j, s.x, s.y));
+  assert.ok(planSkill(g, j, s.x, s.y));
 }
 
 test('턴 충전: 준비 중 교란탄을 맞으면 그 턴의 준비만 실패, 발사가 취소되면 충전은 남음', () => {
   const a = windupGame();
-  planDevice(a.g, a.s, 5, 2);
+  planSkill(a.g, a.s, 5, 2);
   jam(a.g, a.s);
   runAll(a.g);
   assert.ok(!a.s.windup);
 
   const b = windupGame();
   prepare(b);
-  planDevice(b.g, b.s, 5, 2);
+  planSkill(b.g, b.s, 5, 2);
   jam(b.g, b.s);
   runAll(b.g);
   assert.ok(b.s.windup);
@@ -732,23 +732,23 @@ test('턴 충전: 시기를 늦춰도 공격이 강해지지 않음. 다른 구�
   const c = windupGame('classic');
   planAttack(c.g, c.s, 4, 2); setTiming(c.g, c.s, 1);
   assert.equal(chargeOf(c.g, c.s), 3);
-  assert.equal(planDevice(c.g, c.s, 4, 2, { skill: 'windup' }), false);
+  assert.equal(planSkill(c.g, c.s, 4, 2, { skill: 'windup' }), false);
   c.p.x = 3; c.p.y = 3;
-  assert.equal(planDevice(c.g, c.p, 4, 3, { skill: 'push' }), false);
+  assert.equal(planSkill(c.g, c.p, 4, 3, { skill: 'push' }), false);
   const only = windupGame('push');
-  assert.ok(planDevice(only.g, only.p, 4, 6, { skill: 'push' }));
-  assert.equal(planDevice(only.g, only.s, 4, 2, { skill: 'windup' }), false);
+  assert.ok(planSkill(only.g, only.p, 4, 6, { skill: 'push' }));
+  assert.equal(planSkill(only.g, only.s, 4, 2, { skill: 'windup' }), false);
 });
 
 test('밀치기: 뒤가 막히면 그대로, 밀려난 적의 이동은 닿지 않으면 실패하고 순간이동하지 않음', () => {
   const { g, s, p, e } = windupGame();
   p.x = 3; p.y = 2; s.x = 3; s.y = 4; e.x = 4; e.y = 2;
   const g2 = byChar(g, 'guard'); g2.x = 5; g2.y = 2;
-  planDevice(g, p, 4, 2, { skill: 'push' });
+  planSkill(g, p, 4, 2, { skill: 'push' });
   runAll(g);
   assert.equal(e.x, 4, '막혀서 그대로');
   g2.x = 10; g2.y = 7;
-  planDevice(g, p, 4, 2, { skill: 'push' });
+  planSkill(g, p, 4, 2, { skill: 'push' });
   planMove(g, e, 3, 3); // (5,2)에서는 닿지 않음
   runAll(g);
   assert.deepEqual([e.x, e.y], [5, 2]);
@@ -758,7 +758,7 @@ test('감지: 충전해 둔 목표 칸이 공개되고 충전이 끝날 때까�
   const { g, e } = windupGame('windup', 'detect');
   const w = byChar(g, 'watcher');
   w.x = 5; w.y = 6; e.windup = { x: 7, y: 6, seen: false };
-  planDevice(g, w, 8, 6);
+  planSkill(g, w, 8, 6);
   runAll(g);
   assert.equal(e.windup.seen, false);
   assert.equal(confirmPlans(g), 'detected');
@@ -773,7 +773,7 @@ test('추가 이동: 발사 전에 움직이면 충전이 풀리고 발사도 �
   w.x = 3; w.y = 4; e.x = 4; e.y = 2;
   g.zones.push({ watcherId: w.id, side: 'player', effect: 'detectMove', timing: 1, x: 4, y: 2, radius: 1, marked: [e.id] });
   planAttack(g, e, s.x, s.y);
-  planDevice(g, s, 5, 2);
+  planSkill(g, s, 5, 2);
   assert.equal(confirmPlans(g), 'detected');
   assert.ok(planMove(g, s, 3, 1));
   assert.equal(confirmPlans(g), 'bonus');
@@ -806,7 +806,7 @@ import { aimCell, attackableTiles } from '../src/rules/index.js';
 function typedGame(turnMode = 'push', mode = 'basic') {
   const data = structuredClone(GAME_DATA);
   Object.assign(data.rules, { turnMode, aimMode: 'typed' });
-  data.characters.watcher.device.mode = mode;
+  data.characters.watcher.skill.mode = mode;
   const g = createGame(data, 'field');
   g.units.forEach((u, i) => { u.x = u.side === 'player' ? 0 : 11; u.y = i % 9; if (u.side === 'enemy') u.y = i - 4; });
   const put = (id, x, y) => { const u = byChar(g, id); u.x = x; u.y = y; return u; };
@@ -817,12 +817,12 @@ test('범위 지정: 밀려나도 목표 칸이 사거리 안이면 유지, 벗�
   for (const [[x, y], used] of [[[6, 3], true], [[5, 4], false]]) {
     const { g, put } = typedGame();
     const p = put('disruptor', 5, 4);
-    const e = put('golem', 6, 4); // 장치 사거리 1. (7,4)로 밀려남
-    assert.ok(planDevice(g, p, 6, 4, { skill: 'push' }));
-    assert.ok(planDevice(g, e, x, y));
+    const e = put('golem', 6, 4); // 기술 사거리 1. (7,4)로 밀려남
+    assert.ok(planSkill(g, p, 6, 4, { skill: 'push' }));
+    assert.ok(planSkill(g, e, x, y));
     runAll(g);
     assert.deepEqual([e.x, e.y], [7, 4]);
-    assert.equal(e.cooldown > 0, used, `목표 ${x},${y}`); // 실제로 쓰면 재충전에 들어감
+    assert.equal(e.cooldown > 0, used, `목표 ${x},${y}`); // 실제로 쓰면 재사용 대기에 들어감
   }
 });
 
@@ -865,7 +865,7 @@ test('대상 지정: 수리는 움직인 아군도 따라가고, 공격은 턴 �
   const m = put('mender', 5, 4);
   const s = put('sweeper', 6, 4);
   s.hp = 1;
-  assert.ok(planDevice(g, m, 6, 4));
+  assert.ok(planSkill(g, m, 6, 4));
   const near = hexNeighbors(5, 4).find((c) => hexDistance(c, s) === 1);
   assert.ok(planMove(g, s, near.x, near.y));
   runAll(g);
@@ -881,7 +881,7 @@ test('방향 지정: 밀려나면 새 위치에서 같은 방향으로 나가고
   const p = put('disruptor', 4, 4);
   const e = put('sniper', 5, 4); // 오른쪽으로 밀려 (6,4)
   const [dx, dy] = [6, 3]; // 짝수 행 (5,4)의 이웃: (5,3)·(4,3)
-  assert.ok(planDevice(g, p, 5, 4, { skill: 'push' }));
+  assert.ok(planSkill(g, p, 5, 4, { skill: 'push' }));
   assert.ok(planAttack(g, e, 5, 3)); // 오른쪽 위
   const v = put('mender', dx, dy); // 밀려난 뒤의 오른쪽 위
   runAll(g);
@@ -889,19 +889,36 @@ test('방향 지정: 밀려나면 새 위치에서 같은 방향으로 나가고
   assert.ok(v.hp < stats(g, v).hp);
 });
 
-test('방향 지정: 처음 만나는 상대편에게 막히고 쏘는 쪽의 아군은 통과', () => {
-  const { g, put } = typedGame();
+test('방향 지정 투사체형: 처음 만나는 캐릭터 하나만 맞고, 아군도 막고 맞음', () => {
+  for (const [front, side] of [['hound', 'enemy'], ['mender', 'player']]) {
+    const { g, put } = typedGame();
+    const s = put('sweeper', 3, 4);
+    const f = put(front, 4, 4);
+    const e = put('golem', 5, 4);
+    assert.equal(f.side, side);
+    assert.equal(attackableTiles(g, s).length, 12, '6방향 × 2칸');
+    assert.ok(planAttack(g, s, 5, 4), '막혀 있어도 방향은 고를 수 있음');
+    assert.deepEqual(aimCell(g, s, planOf(g, s)), { x: 4, y: 4 });
+    assert.equal(attackReaches(g, s, e), false, 'AI 는 막힌 적을 노리지 않음');
+    runAll(g);
+    assert.equal(f.hp, Math.max(0, stats(g, f).hp - 7), front);
+    assert.equal(e.hp, stats(g, e).hp, '뒤의 적은 맞지 않음');
+  }
+});
+
+test('방향 지정 범위형: 길 위의 모두가 맞고 밀려나며, AI 는 아군이 더 적게 맞을 때만 씀', () => {
+  const { g, put } = typedGame('stage');
   const s = put('sweeper', 3, 4);
-  const ally = put('mender', 4, 4);
-  const e = put('golem', 5, 4);
+  const m = put('mender', 4, 4);
+  const e = put('golem', 6, 4);
+  s.stage = 2;
+  assert.equal(attackReaches(g, s, e), false, '적 1명에 아군 1명');
+  const h = put('guard', 5, 4);
+  assert.ok(attackReaches(g, s, e), '적 2명에 아군 1명');
   assert.ok(planAttack(g, s, 4, 4));
-  assert.deepEqual(aimCell(g, s, planOf(g, s)), { x: 5, y: 4 });
-  const h = put('hound', 4, 4);
-  ally.x = 0; ally.y = 7;
   runAll(g);
-  assert.ok(h.hp < stats(g, h).hp);
-  assert.equal(e.hp, stats(g, e).hp);
-  assert.equal(attackableTiles(g, s).length, 12, '6방향 × 2칸');
+  assert.deepEqual([m, h, e].map((v) => stats(g, v).hp - v.hp), [13, 12, 13], '체력 12인 경비병은 쓰러짐');
+  assert.deepEqual([e.x, m.x], [7, 5], '아군도 함께 밀려남');
 });
 
 test('밀치기 충돌: 뒤에 오브젝트가 있으면 밀리지 않고 예정 행동 취소. 맵 끝은 취소 없음', () => {
@@ -910,7 +927,7 @@ test('밀치기 충돌: 뒤에 오브젝트가 있으면 밀리지 않고 예정
   const v = put('mender', 4, 4);
   const e = put('golem', 6, 4);
   const wall = put('guard', 7, 4);
-  planDevice(g, p, 6, 4, { skill: 'push' });
+  planSkill(g, p, 6, 4, { skill: 'push' });
   planAttack(g, e, 5, 4);
   startBattle(g);
   runNextTick(g);
@@ -922,7 +939,7 @@ test('밀치기 충돌: 뒤에 오브젝트가 있으면 밀리지 않고 예정
   wall.x = 0; wall.y = 7; v.x = 0; v.y = 6;
   p.x = 10; e.x = 11;
   for (const u of g.units) if (u !== e && u.x === 11 && u.y === 4) u.y = 7;
-  planDevice(g, p, 11, 4, { skill: 'push' });
+  planSkill(g, p, 11, 4, { skill: 'push' });
   planAttack(g, e, 10, 4);
   runAll(g);
   assert.ok(p.hp < stats(g, p).hp, '맵 끝에서는 그대로 공격');
@@ -937,12 +954,12 @@ test('턴 충전: 추가 이동 뒤에도 목표 칸이 사거리 안이면 발�
     s.windup = { x: 4, y: 4 };
     g.zones.push({ watcherId: w.id, side: 'player', effect: 'detectMove', timing: 1, x: 2, y: 5, radius: 1, marked: [e.id] });
     assert.ok(planAttack(g, e, s.x, s.y));
-    assert.ok(planDevice(g, s, 4, 4));
+    assert.ok(planSkill(g, s, 4, 4));
     assert.equal(confirmPlans(g), 'detected');
     assert.ok(planMove(g, s, ...to));
     assert.equal(confirmPlans(g), 'bonus');
     assert.ok(s.windup);
-    assert.equal(planOf(g, s).action, fires ? 'device' : 'none');
+    assert.equal(planOf(g, s).action, fires ? 'skill' : 'none');
     runAll(g);
     assert.equal(!s.windup, fires);
   }
@@ -966,7 +983,7 @@ test('추가 이동: 원래 행동이 충전이면 옮긴 자리에서 그대로
   }
 });
 
-test('노려짐: 대상 지정은 지목된 아군만, 방향 지정은 길 위의 아군 모두', () => {
+test('노려짐: 투사체형은 처음 만나는 아군만, 범위형은 길 위의 아군 모두', () => {
   const { g, put } = typedGame('push', 'detectMove');
   const w = byChar(g, 'watcher');
   const e = put('sniper', 7, 4);
@@ -976,8 +993,11 @@ test('노려짐: 대상 지정은 지목된 아군만, 방향 지정은 길 위�
   g.zones.push({ watcherId: w.id, side: 'player', effect: 'detectMove', timing: 1, x: 7, y: 4, radius: 1, marked: [e.id] });
   assert.ok(planAttack(g, e, 6, 4));
   confirmPlans(g);
-  assert.deepEqual(Object.keys(g.bonus.plans).map(Number).sort(), [a.id, b.id].sort());
+  assert.deepEqual(Object.keys(g.bonus.plans).map(Number), [a.id]);
   assert.ok(!(c.id in g.bonus.plans));
+  g.turnMode = 'stage';
+  e.stage = 1; // 관통탄
+  assert.deepEqual([a, b, c].map((v) => threatens(g, e, v)), [true, true, false]);
 });
 
 test('세 유형에서도 모든 전투 구조의 AI 대전이 무승부 제한 전에 끝남', () => {
@@ -992,7 +1012,8 @@ test('세 유형에서도 모든 전투 구조의 AI 대전이 무승부 제한 
 
 // ---------- 충전 행동 (turnMode 'stage') 과 감시 대응 (mode 'respond') ----------
 
-import { planCharge, chargeBlocked } from '../src/rules/index.js';
+import { attackReaches, planCharge, chargeBlocked } from '../src/rules/index.js';
+import { threatens } from '../src/rules/threat.js';
 
 const stageGame = () => typedGame('stage', 'respond');
 const watchZone = (g, x, y, radius = 1) => g.zones.push({
@@ -1000,16 +1021,15 @@ const watchZone = (g, x, y, radius = 1) => g.zones.push({
 });
 const runToResponse = (g) => { startBattle(g); while (g.phase === 'execute' && !g.response) runNextTick(g); };
 
-test('충전 행동: 턴마다 1단계씩 최대까지 쌓이고, 이동해도 남고, 공격하면 강해지며 모두 사라짐', () => {
+test('충전 행동: 턴마다 1단계씩 최대까지 쌓이고, 쉬어도 남고, 공격하면 강해지며 모두 사라짐', () => {
   const { g, put } = stageGame();
   const s = put('sweeper', 3, 4);
   const e = put('golem', 5, 4);
   const base = computeDamage(g, s, e);
   for (const n of [1, 2]) { assert.ok(planCharge(g, s)); runAll(g); assert.equal(s.stage, n); }
   assert.equal(planCharge(g, s), false, '최대 단계');
-  assert.ok(planMove(g, s, 4, 4));
   runAll(g);
-  assert.equal(s.stage, 2);
+  assert.equal(s.stage, 2, '대기');
   assert.equal(computeDamage(g, s, e), base + 6);
   assert.ok(planAttack(g, s, 5, 4));
   setTiming(g, s, 1);
@@ -1018,20 +1038,20 @@ test('충전 행동: 턴마다 1단계씩 최대까지 쌓이고, 이동해도 �
   assert.equal(s.stage, 0);
 });
 
-test('충전 행동: 장치·밀치기·감시도 강화되고, 실행 전에 취소되면 충전이 남음', () => {
+test('충전 행동: 기술·밀치기·감시도 강화되고, 실행 전에 취소되면 충전이 남음', () => {
   const { g, put } = stageGame();
   const p = put('disruptor', 5, 4);
   const e = put('golem', 6, 4);
   p.stage = 1;
-  assert.equal(planDevice(g, p, 6, 4, { skill: 'push' }), false, '주변에 쓰는 기술로 바뀜');
-  assert.ok(planDevice(g, p, 5, 4, { skill: 'push' }));
+  assert.equal(planSkill(g, p, 6, 4, { skill: 'push' }), false, '주변에 쓰는 기술로 바뀜');
+  assert.ok(planSkill(g, p, 5, 4, { skill: 'push' }));
   runAll(g);
   assert.equal(e.x, 7);
-  assert.equal(e.hp, 14, '피해 2');
+  assert.equal(stats(g, e).hp - e.hp, 2, '피해 2');
   assert.equal(p.stage, 0);
   const w = byChar(g, 'watcher');
   w.stage = 1;
-  assert.ok(planDevice(g, w, w.x, w.y));
+  assert.ok(planSkill(g, w, w.x, w.y));
   runAll(g);
   assert.equal(g.zones[0].radius, 2);
   assert.equal(w.stage, 0);
@@ -1070,13 +1090,13 @@ test('감시 대응: 노려진 아군이 행동을 바꾸면 즉시 수행하고
   assert.ok(planAttack(g, m, 6, 4));
   runToResponse(g);
   assert.deepEqual(g.response.threats, [{ enemyId: e.id, allyIds: [m.id] }]);
-  assert.equal(m.hp, 14, '적의 행동 전에 멈춤');
+  assert.equal(m.hp, stats(g, m).hp, '적의 행동 전에 멈춤');
   assert.ok(planMove(g, m, 4, 4));
   assert.equal(setTiming(g, m, 1), false);
   runNextTick(g);
   assert.deepEqual([m.x, m.y], [4, 4]);
   finish(g);
-  assert.equal(m.hp, 14, '사거리를 벗어나 적의 공격 취소');
+  assert.equal(m.hp, stats(g, m).hp, '사거리를 벗어나 적의 공격 취소');
   assert.equal(e.hp, stats(g, e).hp, '원래 공격은 하지 않음');
 });
 
@@ -1092,7 +1112,7 @@ test('감시 대응: 고르지 않으면 원래 행동을 그대로 하고, 다�
   assert.ok(planAttack(g, m, 6, 4));
   runToResponse(g);
   runNextTick(g);
-  assert.ok(m.hp < 14 && !g.response);
+  assert.ok(m.hp < stats(g, m).hp && !g.response);
   while (!g.response) runNextTick(g);
   assert.deepEqual(g.response.threats.map((t) => t.enemyId), [e2.id]);
   finish(g);
@@ -1125,7 +1145,7 @@ test('감시 대응: 교란탄·충돌 밀치기로 감지한 행동을 늦추�
     assert.ok(planAttack(g, e, 5, 4));
     assert.ok(planCharge(g, p));
     runToResponse(g);
-    assert.ok(planDevice(g, p, 6, 4, { skill }));
+    assert.ok(planSkill(g, p, 6, 4, { skill }));
     runNextTick(g);
     runNextTick(g);
     assert.equal(p.hp, 8, action);
@@ -1163,9 +1183,9 @@ function formGame(id, stage, x = 5, y = 4) {
 }
 const near = (x, y) => hexNeighbors(x, y);
 
-test('단계별 기술: 모든 캐릭터의 이동·공격·장치에 두 단계가 있고, 지정 방식은 원래와 같거나 자기 주변', () => {
+test('단계별 기술: 모든 캐릭터의 이동·공격·기술에 두 단계가 있고, 지정 방식은 원래와 같거나 자기 주변', () => {
   for (const [id, c] of Object.entries(GAME_DATA.characters)) {
-    for (const [def, forms] of [[c, c.moveForms], [c, c.attackForms], ...(c.device ? [[c.device, c.device.forms]] : []), ...(c.push ? [[c.push, c.push.forms]] : [])]) {
+    for (const [def, forms] of [[c, c.moveForms], [c, c.attackForms], ...(c.skill ? [[c.skill, c.skill.forms]] : []), ...(c.push ? [[c.push, c.push.forms]] : [])]) {
       assert.equal(forms?.length, GAME_DATA.rules.chargeAction.maxStage, id);
       let { aim } = def;
       let [lo, hi] = def.range;
@@ -1180,17 +1200,17 @@ test('단계별 기술: 모든 캐릭터의 이동·공격·장치에 두 단계
   }
 });
 
-test('강화 이동: 와해꾼은 충전하면 한 번에 3칸, 평소 이동은 1칸이고 충전이 남음', () => {
-  const { g, u } = formGame('disruptor', 1);
-  assert.equal(moveOf(g, u, true).range, 3);
-  assert.equal(planMove(g, u, 8, 4), false);
-  assert.ok(planMove(g, u, 6, 4));
-  runAll(g);
-  assert.equal(u.stage, 1);
-  assert.ok(planMove(g, u, 9, 4, true));
-  runAll(g);
-  assert.deepEqual([u.x, u.stage], [9, 0]);
-  assert.equal(planMove(g, u, 6, 4, true), false, '충전이 없으면 강화 이동 불가');
+test('강화 이동: 와해꾼은 충전하면 한 번에 3칸, 1칸만 가도 충전을 모두 씀. 충전이 없으면 1칸', () => {
+  for (const x of [6, 8]) {
+    const { g, u } = formGame('disruptor', 1);
+    assert.equal(moveOf(g, u).range, 3);
+    assert.ok(planMove(g, u, x, 4));
+    assert.ok(planOf(g, u).boost);
+    runAll(g);
+    assert.deepEqual([u.x, u.stage], [x, 0]);
+    assert.equal(moveOf(g, u).range, 1);
+    assert.equal(planMove(g, u, x - 3, 4), false);
+  }
 });
 
 // ---------- 이동의 세 유형 (일반형 walk · 도약형 leap · 돌진형 dash) ----------
@@ -1212,7 +1232,7 @@ test('일반형: 고른 경로를 시기마다 1칸씩 걷고, 충전은 출발�
   const s = put('sweeper', 5, 3);
   s.hp = u.hp = 3;
   const route = cells([4, 4], [4, 3]);
-  assert.ok(planMove(g, u, 4, 3, true, route));
+  assert.ok(planMove(g, u, 4, 3, route));
   setTiming(g, u, 3);
   startBattle(g);
   while (g.currentTick !== 3) runNextTick(g);
@@ -1224,24 +1244,24 @@ test('일반형: 고른 경로를 시기마다 1칸씩 걷고, 충전은 출발�
 
 test('일반형: 이어지지 않거나 너무 긴 경로는 고를 수 없고, 되돌아오는 경로는 됨', () => {
   const { g, u } = formGame('sniper', 1, 5, 4);
-  assert.equal(planMove(g, u, 7, 4, true, cells([7, 4])), false);
-  assert.equal(planMove(g, u, 8, 4, true, cells([6, 4], [7, 4], [8, 4])), false);
-  assert.equal(planMove(g, u, 5, 4, true, []), false);
-  assert.ok(planMove(g, u, 5, 4, true, cells([6, 4], [5, 4])));
+  assert.equal(planMove(g, u, 7, 4, cells([7, 4])), false);
+  assert.equal(planMove(g, u, 8, 4, cells([6, 4], [7, 4], [8, 4])), false);
+  assert.equal(planMove(g, u, 5, 4, []), false);
+  assert.ok(planMove(g, u, 5, 4, cells([6, 4], [5, 4])));
   runAll(g);
   assert.deepEqual([...at(u), u.stage], [5, 4, 0]);
 });
 
 test('일반형: 시기 1까지 걷고 남은 칸은 버림. 앞이 막히면 거기서 멈춤', () => {
   let { g, put, u } = formGame('guard', 2, 8, 4);
-  assert.ok(planMove(g, u, 5, 4, true));
+  assert.ok(planMove(g, u, 5, 4));
   setTiming(g, u, 2);
   runAll(g);
   assert.deepEqual(at(u), [6, 4], '시기 2, 1에 1칸씩');
 
   ({ g, put, u } = formGame('guard', 2, 8, 4));
   put('golem', 6, 4);
-  assert.ok(planMove(g, u, 5, 4, true, cells([7, 4], [6, 4], [5, 4])));
+  assert.ok(planMove(g, u, 5, 4, cells([7, 4], [6, 4], [5, 4])));
   runAll(g);
   assert.deepEqual(at(u), [7, 4]);
 });
@@ -1251,11 +1271,11 @@ test('일반형: 걷는 도중에 교란탄을 맞으면 남은 칸이 늦춰지
     const { g, put, u } = formGame('hound', 1, 8, 4);
     const p = put('disruptor', 5, 4);
     p.stage = stage; // 2단계 밀치기는 주변 적을 기절시킴
-    assert.ok(planMove(g, u, 6, 3, true, cells([7, 4], [6, 4], [6, 3])));
-    if (skill) assert.ok(planDevice(g, p, 5, 4, { skill }));
+    assert.ok(planMove(g, u, 6, 3, cells([7, 4], [6, 4], [6, 3])));
+    if (skill) assert.ok(planSkill(g, p, 5, 4, { skill }));
     else {
       put('golem', 4, 4);
-      assert.ok(planDevice(g, p, 4, 4));
+      assert.ok(planSkill(g, p, 4, 4));
       planOf(g, p).targetId = u.id; // 계획할 때는 멀지만 걸어서 들어옴
     }
     setTiming(g, p, 5);
@@ -1267,14 +1287,14 @@ test('일반형: 걷는 도중에 교란탄을 맞으면 남은 칸이 늦춰지
 
 test('걷는 이동은 걷는 시기마다 행동하는 것으로 세고, 걷는 중에는 감시 대응을 받지 못함', () => {
   const { g, put, u } = formGame('mender', 1, 3, 4);
-  assert.ok(planMove(g, u, 5, 4, true));
+  assert.ok(planMove(g, u, 5, 4));
   setTiming(g, u, 3);
   assert.deepEqual([4, 3, 2, 1].map((t) => actingAt(g, t).includes(u)), [false, true, true, false]);
 
   const e = put('hound', 4, 4);
   watchZone(g, 4, 4);
   const side = near(3, 4).find((c) => hexDistance(c, e) === 1); // 첫 칸을 걸은 뒤에도 적의 옆
-  assert.ok(planMove(g, u, 3, 4, true, [side, { x: 3, y: 4 }]));
+  assert.ok(planMove(g, u, 3, 4, [side, { x: 3, y: 4 }]));
   setTiming(g, u, 3);
   assert.ok(planAttack(g, e, 3, 4));
   setTiming(g, e, 2);
@@ -1292,11 +1312,11 @@ test('감시 대응으로 여러 칸을 걸으면 첫 칸은 바로, 나머지�
   assert.ok(planAttack(g, e, 5, 4));
   assert.ok(planAttack(g, m, 5, 4));
   runToResponse(g);
-  assert.ok(planMove(g, m, 3, 4, true));
+  assert.ok(planMove(g, m, 3, 4));
   runNextTick(g);
   assert.deepEqual(at(m), [4, 4]);
   runNextTick(g);
-  assert.deepEqual([...at(m), m.hp], [4, 4, 14], '사거리 밖이라 공격이 취소됨');
+  assert.deepEqual([...at(m), m.hp], [4, 4, stats(g, m).hp], '사거리 밖이라 공격이 취소됨');
   runNextTick(g);
   assert.deepEqual(at(m), [3, 4], '시기 5');
 });
@@ -1305,7 +1325,7 @@ test('도약형: 사이를 뛰어넘어 한 번에 이동하고, 도착 칸에 �
   for (const [blocks, x] of [[[], 8], [[8], 7], [[7, 8], 6], [[6, 7, 8], 5]]) {
     const { g, put, u } = formGame('disruptor', 1);
     ['mender', 'golem', 'sweeper'].forEach((id, i) => blocks[i] && put(id, blocks[i], 4));
-    assert.ok(planMove(g, u, 8, 4, true));
+    assert.ok(planMove(g, u, 8, 4));
     startBattle(g);
     runNextTick(g);
     assert.deepEqual([u.x, u.stage], [x, x === 5 ? 1 : 0], '제자리면 충전이 남음');
@@ -1316,8 +1336,8 @@ test('도약형: 같은 칸으로 함께 뛰면 둘 다 그 앞에 떨어지고,
   let { g, put, u } = formGame('disruptor', 1, 3, 4);
   const h = put('hound', 9, 4);
   h.stage = 2;
-  assert.ok(planMove(g, u, 6, 4, true));
-  assert.ok(planMove(g, h, 6, 4, true));
+  assert.ok(planMove(g, u, 6, 4));
+  assert.ok(planMove(g, h, 6, 4));
   setTiming(g, u, 6);
   runAll(g);
   assert.deepEqual([u.x, h.x], [5, 7]);
@@ -1325,45 +1345,45 @@ test('도약형: 같은 칸으로 함께 뛰면 둘 다 그 앞에 떨어지고,
   ({ g, put, u } = formGame('disruptor', 2));
   const e = put('golem', 9, 4);
   assert.ok(planCharge(g, e));
-  assert.ok(planMove(g, u, 8, 4, true));
+  assert.ok(planMove(g, u, 8, 4));
   runAll(g);
   assert.deepEqual([u.x, e.stage], [8, 0], '시기 2 - 2 는 취소');
 });
 
 test('돌진형: 빈 길은 이동 횟수만큼 달리고, 적이 막으면 횟수를 다 쓸 때까지 부딪힘', () => {
   let { g, put, u } = formGame('sweeper', 2, 3, 4);
-  assert.equal(planMove(g, u, 5, 3, true), false, '6방향이 아님');
-  assert.ok(planMove(g, u, 4, 4, true), '방향만 고름');
+  assert.equal(planMove(g, u, 5, 3), false, '6방향이 아님');
+  assert.ok(planMove(g, u, 4, 4), '방향만 고름');
   runAll(g);
   assert.deepEqual([...at(u), u.stage], [6, 4, 0]);
 
   ({ g, put, u } = formGame('sweeper', 2, 3, 4)); // 3번, 피해 4
   const e = put('golem', 5, 4);
-  assert.ok(planMove(g, u, 6, 4, true));
+  assert.ok(planMove(g, u, 6, 4));
   runAll(g);
-  assert.deepEqual([u.x, e.x, 16 - e.hp], [4, 5, 8], '1칸 가고 2번 부딪힘');
+  assert.deepEqual([u.x, e.x, stats(g, e).hp - e.hp], [4, 5, 8], '1칸 가고 2번 부딪힘');
 });
 
 test('돌진형: 막던 적이 쓰러지면 그 칸으로 들어가 남은 횟수만큼 더 가고, 아군에게는 막히기만 함', () => {
   let { g, put, u } = formGame('sweeper', 2, 3, 4);
   const e = put('hound', 4, 4);
   e.hp = 4;
-  assert.ok(planMove(g, u, 4, 4, true));
+  assert.ok(planMove(g, u, 4, 4));
   runAll(g);
   assert.deepEqual([e.hp, u.x], [0, 6]);
 
   ({ g, put, u } = formGame('sweeper', 1, 3, 4));
   const m = put('mender', 4, 4);
-  assert.ok(planMove(g, u, 4, 4, true));
+  assert.ok(planMove(g, u, 4, 4));
   runAll(g);
-  assert.deepEqual([u.x, m.hp, u.stage], [3, 14, 1], '한 번도 전진하거나 부딪히지 못하면 충전이 남음');
+  assert.deepEqual([u.x, m.hp, u.stage], [3, stats(g, m).hp, 1], '한 번도 전진하거나 부딪히지 못하면 충전이 남음');
 });
 
 test('돌진형: 같은 시기에 쓰러진 적도 자기 공격은 하고, 밀려나도 방향은 그대로', () => {
   let { g, put, u } = formGame('sweeper', 1, 3, 4);
   const e = put('hound', 4, 4);
   e.hp = 2;
-  assert.ok(planMove(g, u, 4, 4, true));
+  assert.ok(planMove(g, u, 4, 4));
   assert.ok(planAttack(g, e, 3, 4));
   setTiming(g, e, 4);
   runAll(g);
@@ -1372,8 +1392,8 @@ test('돌진형: 같은 시기에 쓰러진 적도 자기 공격은 하고, 밀�
 
   ({ g, put, u } = formGame('golem', 1, 7, 4));
   const p = put('disruptor', 7, 5);
-  assert.ok(planMove(g, u, 6, 4, true));
-  assert.ok(planDevice(g, p, 7, 4, { skill: 'push' }));
+  assert.ok(planMove(g, u, 6, 4));
+  assert.ok(planSkill(g, p, 7, 4, { skill: 'push' }));
   startBattle(g);
   runNextTick(g);
   const pushed = { x: u.x, y: u.y };
@@ -1386,13 +1406,13 @@ test('강화 이동: 도착 수리, 감시 유지', () => {
   let { g, put, u } = formGame('mender', 1, 3, 4);
   const s = put('sweeper', 6, 4);
   s.hp = 5; u.hp = 5;
-  assert.ok(planMove(g, u, 5, 4, true));
+  assert.ok(planMove(g, u, 5, 4));
   runAll(g);
   assert.deepEqual([s.hp, u.hp], [8, 8]);
 
   ({ g, u } = formGame('watcher', 1));
   watchZone(g, 8, 4);
-  assert.ok(planMove(g, u, 3, 4, true));
+  assert.ok(planMove(g, u, 3, 4));
   runAll(g);
   assert.deepEqual([g.zones.length, u.x], [1, 3], '걷는 동안에도 감시 유지');
   assert.ok(planMove(g, u, 4, 4));
@@ -1407,7 +1427,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.ok(planAttack(g, u, 4, 4));
   startBattle(g);
   runNextTick(g); while (g.phase === 'execute' && u.stage) runNextTick(g);
-  assert.ok(front.hp < 16 && back.hp <= 0);
+  assert.ok(front.hp < stats(g, front).hp && back.hp <= 0);
   assert.equal(front.x, 5, '뒤의 적이 먼저 쓰러져 빈 칸으로 밀림');
 
   ({ g, put, u } = formGame('disruptor', 2, 3, 4));
@@ -1417,8 +1437,8 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.ok(planAttack(g, a, 4, 4));
   assert.ok(planAttack(g, u, 5, 4));
   runAll(g);
-  assert.equal(b.hp, 11, '2칸 안의 다른 적에게 이어짐');
-  assert.equal(byChar(g, 'mender').hp, 14, '기절해 공격이 취소됨');
+  assert.equal(stats(g, b).hp - b.hp, 5, '2칸 안의 다른 적에게 이어짐');
+  assert.equal(byChar(g, 'mender').hp, stats(g, byChar(g, 'mender')).hp, '기절해 공격이 취소됨');
 
   ({ g, put, u } = formGame('mender', 1));
   const [p, q] = near(5, 4);
@@ -1426,7 +1446,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.equal(planAttack(g, u, p.x, p.y), false);
   assert.ok(planAttack(g, u, 5, 4));
   runAll(g);
-  assert.deepEqual([h.hp, k.hp], [2, 5]);
+  assert.deepEqual([h, k].map((v) => stats(g, v).hp - v.hp), [5, 5]);
 
   ({ g, put, u } = formGame('watcher', 1, 2, 4));
   const e = put('golem', 5, 4);
@@ -1434,7 +1454,7 @@ test('강화 공격: 관통·밀어내기 충돌, 연쇄와 기절, 주변 공�
   assert.ok(planAttack(g, u, 5, 4));
   assert.ok(planAttack(g, s, 5, 4));
   runAll(g);
-  assert.equal(16 - e.hp, 6 + (7 + 2), '주시자가 먼저 맞히면 이후 피해 +2');
+  assert.equal(stats(g, e).hp - e.hp, 6 + (7 + 2), '주시자가 먼저 맞히면 이후 피해 +2');
 });
 
 test('강화 공격: 뛰어드는 공격은 대상 옆으로 이동한 뒤 맞힘', () => {
@@ -1446,24 +1466,24 @@ test('강화 공격: 뛰어드는 공격은 대상 옆으로 이동한 뒤 맞�
   assert.equal(m.hp, 4);
 });
 
-test('강화 장치: 폭발이 밀어내고, 교란이 퍼지고, 보호막이 다음 턴 끝까지 피해를 막음', () => {
+test('강화 기술: 폭발이 밀어내고, 교란이 퍼지고, 보호막이 다음 턴 끝까지 피해를 막음', () => {
   let { g, put, u } = formGame('sweeper', 1, 3, 4);
   const mid = put('golem', 5, 4);
   const side = put('guard', 6, 4);
-  assert.ok(planDevice(g, u, 5, 4));
+  assert.ok(planSkill(g, u, 5, 4));
   runAll(g);
   assert.deepEqual([mid.x, side.x], [5, 7], '가운데의 적은 밀리지 않음');
 
   ({ g, put, u } = formGame('disruptor', 1, 3, 4));
   const [x, y] = [put('golem', 5, 4), put('guard', 6, 4)];
   for (const e of [x, y]) assert.ok(planCharge(g, e));
-  assert.ok(planDevice(g, u, 5, 4));
+  assert.ok(planSkill(g, u, 5, 4));
   runAll(g);
   assert.deepEqual([x.stage, y.stage], [0, 0]);
 
   ({ g, put, u } = formGame('mender', 2));
   const s = put('sweeper', 6, 4);
-  assert.ok(planDevice(g, u, 5, 4));
+  assert.ok(planSkill(g, u, 5, 4));
   runAll(g);
   assert.equal(s.shield.amount, 4);
   const e = put('hound', 7, 4);
@@ -1478,7 +1498,7 @@ test('강화 감시: 2단계 구역 안의 적은 늘 받는 피해 +2', () => {
   const e = put('golem', 5, 4);
   const s = put('sweeper', 4, 4);
   const base = computeDamage(g, s, e);
-  assert.ok(planDevice(g, u, 5, 4));
+  assert.ok(planSkill(g, u, 5, 4));
   runAll(g);
   assert.equal(computeDamage(g, s, e), base + 2);
   assert.equal(skillOf(g, u).radius, 1, '쓴 뒤에는 원래 기술');
@@ -1489,7 +1509,7 @@ test('감시 대응: 길 위의 아군에게 부딪히는 돌진과 주변 공�
     const { g, put, u } = formGame('golem', 1, 7, 4);
     const m = put('mender', act === 'move' ? 5 : 6, 4);
     watchZone(g, 7, 4);
-    if (act === 'move') assert.ok(planMove(g, u, 5, 4, true));
+    if (act === 'move') assert.ok(planMove(g, u, 5, 4));
     else assert.ok(planAttack(g, u, 7, 4));
     assert.ok(planCharge(g, m));
     setTiming(g, m, 1);

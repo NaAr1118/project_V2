@@ -50,7 +50,7 @@ export function synergyCards() {
     else {
       tone = 'maybe';
       const late = admirers.filter((u) => planOf(state, u).action !== 'none' && actualTiming(state, u) > t);
-      text = `시기 ${t}에 적이 행동하지 않으면 발동${['attack', 'device'].includes(p.action) ? ` · ${nm(model)} 충전 ${signed(example.self.stage)}` : ''} · ${
+      text = `시기 ${t}에 적이 행동하지 않으면 발동${['attack', 'skill'].includes(p.action) ? ` · ${nm(model)} 충전 ${signed(example.self.stage)}` : ''} · ${
         late.length ? `${late.map(nm).join(', ')} 피해 ${signed(example.admirer.damage)}은 못 받음 (먼저 행동함)` : `${who} 피해 ${signed(example.admirer.damage)}`}`;
     }
     cards.push({ name: example.name, ids: [model.id, ...admirers.map((u) => u.id)], tone, text, lit: tone === 'maybe' ? [model] : [] });

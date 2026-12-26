@@ -71,7 +71,7 @@ export function drawMenu(mode, open) {
     plate(tx, y, tw, h, { rivets: false });
     inner(y + 15);
     y += h + 14;
-    button('menu-settings', tx, y, tw, 50, { iconName: 'device', text: '캐릭터 설정', size: 16, onTap: openSettings });
+    button('menu-settings', tx, y, tw, 50, { iconName: 'gear', text: '캐릭터 설정', size: 16, onTap: openSettings });
     return y + 54 - y0;
   };
   const left = (tx, y, tw) => {

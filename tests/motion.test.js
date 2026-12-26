@@ -178,7 +178,7 @@ for (const [name, size] of Object.entries(SIZES)) {
         on.onTap?.(p);
         seen.add(on.id);
       }
-      for (const id of ['tl-start', 'hud-menu', 'hud-device', 'board', 'close-focus']) assert.ok(seen.has(id), `${id} 를 눌러 봄`);
+      for (const id of ['tl-start', 'hud-menu', 'hud-gear', 'board', 'close-focus']) assert.ok(seen.has(id), `${id} 를 눌러 봄`);
     } finally {
       stage.reset();
       t.mock.timers.reset();

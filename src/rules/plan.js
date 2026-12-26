@@ -1,8 +1,8 @@
 // 계획 단계: 행동과 행동 시기를 정한다. 감지의 추가 행동과 감시 대응을 고를 때도 같은 함수를 쓴다.
 
-import { aimCell, aimFields, attackAim, canAttackTile, deviceReady, deviceTiles, inRange, skillAim, typed } from './aim.js';
+import { aimCell, aimFields, attackAim, canAttackTile, skillReady, skillTiles, inRange, skillAim, typed } from './aim.js';
 import { reroute, routeTo } from './paths.js';
-import { attackOf, canBoostMove, defaultSkill, maxStage, planDeviceOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
+import { attackOf, defaultSkill, maxStage, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
 import { defaultPlan, inBounds, planOf, speedOf, unitAt } from './state.js';
 import { topTiming } from './synergy.js';
 
@@ -38,19 +38,19 @@ function fillPlan(state, unit, plan, fields) {
 export const canChargeUp = (state, unit) => state.turnMode === 'stage' && !state.bonus && stageOf(state, unit) < maxStage(state);
 
 /**
- * boost: 충전을 써서 강화 이동. 아니면 평소 이동이고 충전은 남음
+ * 충전이 있으면 언제나 그 단계의 강화 이동이고, 충전을 모두 쓴다.
  * 돌진형은 (x, y) 가 있는 방향만 정한다. steps: 일반형에서 한 칸씩 직접 고른 경로 [{ x, y }] (없으면 가장 짧은 길)
  */
-export function planMove(state, unit, x, y, boost = false, steps = null) {
-  if (!canPlan(state, unit) || (boost && !canBoostMove(state, unit))) return false;
+export function planMove(state, unit, x, y, steps = null) {
+  if (!canPlan(state, unit)) return false;
   const plan = editPlanOf(state, unit);
   if (!steps && x === unit.x && y === unit.y) {
     fillPlan(state, unit, plan, { action: 'none' });
     return true;
   }
-  const route = routeTo(state, unit, boost, x, y, steps);
+  const route = routeTo(state, unit, x, y, steps);
   if (!route) return false;
-  fillPlan(state, unit, plan, { action: 'move', boost, ...route });
+  fillPlan(state, unit, plan, { action: 'move', boost: movesBoosted(state, unit), ...route });
   return true;
 }
 
@@ -68,16 +68,16 @@ export function planCharge(state, unit) {
 }
 
 /**
- * 장치 사용 계획. 구역형 예측은 opts.watchAct('move' | 'attack' | 'device')로 지켜볼 행동을 정한다.
+ * 기술 사용 계획. 구역형 예측은 opts.watchAct('move' | 'attack' | 'skill')로 지켜볼 행동을 정한다.
  * opts.skill 로 밀치기('push')·충전 준비('windup')·발사('fire')를 고른다. 충전 준비는 시기 없이 턴 끝에 끝남(timing 0).
  */
-export function planDevice(state, unit, x, y, opts = {}) {
+export function planSkill(state, unit, x, y, opts = {}) {
   if (!canPlan(state, unit) || bonusMoveOnly(state)) return false;
   const skill = opts.skill ?? defaultSkill(state, unit);
-  if (!deviceReady(state, unit, skill)) return false;
-  if (!deviceTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;
+  if (!skillReady(state, unit, skill)) return false;
+  if (!skillTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;
   const dev = skillOf(state, unit, skill);
-  const plan = { action: 'device', skill, ...aimFields(state, unit, skillAim(state, dev), dev.range, x, y) };
+  const plan = { action: 'skill', skill, ...aimFields(state, unit, skillAim(state, dev), dev.range, x, y) };
   if (skill === 'windup') plan.timing = 0;
   if (dev.kind === 'watch' && dev.mode === 'zone') {
     const act = opts.watchAct ?? 'move';
@@ -121,5 +121,5 @@ export function canStillAct(state, unit, pos) {
   if (p.action === 'attack') return inRange(attackOf(state, unit).range, at, p.target);
   // 발사는 목표 칸이 고정이라 거리와 무관. 대신 그 자리에서 충전을 유지하고 있어야 함
   if (p.skill === 'fire') return !!unit.windup && at.x === unit.x && at.y === unit.y;
-  return inRange(planDeviceOf(state, unit).range, at, p.target);
+  return inRange(planSkillOf(state, unit).range, at, p.target);
 }

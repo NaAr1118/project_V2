@@ -1,4 +1,4 @@
-// 전장의 계획 표시: 이동·공격·장치 계획, 감시 구역, 고를 수 있는 범위, 시너지.
+// 전장의 계획 표시: 이동·공격·고유 기술 계획, 감시 구역, 고를 수 있는 범위, 시너지.
 
 import { rangeTiles, targetTiles } from '../app/commands.js';
 import { WATCH_ACT_NAME } from '../app/names.js';
@@ -8,7 +8,7 @@ import { relationsOf, synergyCards } from '../app/synergy-text.js';
 import { whenText } from '../app/unit-text.js';
 import { hexDistance, hexNeighbors } from '../hex.js';
 import {
-  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, deviceOf, editPlanOf, inBounds, isSurveil, isWatchDev, keepsZone, planAim,
+  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, ownSkillOf, editPlanOf, inBounds, isSurveil, isWatchDev, keepsZone, lineHits, movesBoosted, planAim,
   planLine, planMoveOf, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, unitById, usesSkill, walkSteps,
 } from '../rules/index.js';
 import { glow, label, PAL, ui } from '../ui/index.js';
@@ -33,8 +33,8 @@ export function drawPlans(playing) {
   for (const u of aliveUnits(state)) {
     if (!windupVisible(u)) continue;
     const p = planOf(state, u);
-    if (p?.action === 'device' && p.skill === 'windup') drawWindup(p.target, '⚡ 준비 · 턴 끝');
-    else if (u.windup && !(p?.action === 'device' && p.skill === 'fire' && planVisible(u))) drawWindup(u.windup, '⚡ 목표 칸');
+    if (p?.action === 'skill' && p.skill === 'windup') drawWindup(p.target, '⚡ 준비 · 턴 끝');
+    else if (u.windup && !(p?.action === 'skill' && p.skill === 'fire' && planVisible(u))) drawWindup(u.windup, '⚡ 목표 칸');
   }
   if (targeting) {
     for (const c of rangeTiles()) hexMark(c.x, c.y, 4, { fill: 'rgba(255,255,255,.07)', stroke: 'rgba(255,255,255,.4)', width: 1, dash: [3, 4] });
@@ -47,7 +47,7 @@ export function drawPlans(playing) {
     if (targeting.steps?.length) {
       const u = unitById(state, targeting.unitId);
       const { x, y } = targeting.steps.at(-1);
-      drawMove(u, { ...editPlanOf(state, u), action: 'move', path: targeting.steps, boost: targeting.boost, timing: startOf(u) });
+      drawMove(u, { ...editPlanOf(state, u), action: 'move', path: targeting.steps, boost: movesBoosted(state, u), timing: startOf(u) });
       tag('다시 누르면 여기까지', tilePoint(x, y), 1.05, PAL.gold);
     }
   }
@@ -148,7 +148,7 @@ function drawPlan(u, p) {
   if (p.action === 'charge') return tag(`⚡ 충전 · ${when}`, from, -0.95, PAL.charge);
   if (!usesSkill(p)) return;
   if (p.skill === 'windup') return; // 목표 칸 표시에서 그림
-  if (p.action === 'device' && isWatchDev(deviceOf(state, u)) && !p.skill) return drawWatch(u, p);
+  if (p.action === 'skill' && isWatchDev(ownSkillOf(state, u)) && !p.skill) return drawWatch(u, p);
 
   const aim = planAim(state, u, p);
   // 지금 위치 기준의 목표 칸. 사거리를 벗어나 있으면 계획한 곳에 '사거리 밖'으로 표시
@@ -160,11 +160,12 @@ function drawPlan(u, p) {
   const self = cell.x === u.x && cell.y === u.y;
   const attack = p.action === 'attack';
   const dev = planSkillOf(state, u, p);
-  const col = attack ? '#ffae2b' : p.skill === 'fire' ? PAL.charge : PAL.device;
+  const col = attack ? '#ffae2b' : p.skill === 'fire' ? PAL.charge : PAL.skill;
   if (aim === 'line') for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 8, { stroke: col, width: 1.5, dash: [3, 3] });
   if (!self) wire(from, t, col, 3, attack ? [7, 6] : [3, 6]);
   if (aim !== 'self') hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });
   if (attack && dev.pierce && p.dir != null) for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 6, { fill: `${col}2e`, stroke: col, width: 2 });
+  if (attack && aim === 'line') for (const v of lineHits(state, u, p)) if (v.side === u.side) tag('아군도 맞음', tilePoint(v.x, v.y), 1.05, PAL.warn);
   const spread = aim === 'self' ? 1 : spreadOf(dev);
   if (spread) drawAround(cell, spread, col);
   if (attack) {
@@ -198,7 +199,7 @@ function drawZone(center, radius, armed, text) {
 /** 주시자의 예측 계획 표시: 구역형은 구역, 표적형은 지킬 아군, 시기형은 시기 */
 function drawWatch(u, p, armed = false) {
   const { state } = app;
-  const dev = armed ? deviceOf(state, u) : skillOf(state, u);
+  const dev = armed ? ownSkillOf(state, u) : skillOf(state, u);
   if (isSurveil(dev)) return drawZone(p.target, dev.radius ?? 1, false, p.bonus ? '◉ 감시 · 추가' : p.response ? '◉ 감시 · 대응' : `◉ 감시 ${whenText(u, p)}부터`);
   if (dev.mode === 'zone') return drawZone(p.target, dev.radius ?? 1, armed, `◉ ${WATCH_ACT_NAME[p.watchAct]} · ${whenText(u, p)}~`);
   if (dev.mode === 'target') {

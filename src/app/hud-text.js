@@ -1,13 +1,13 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, deviceOf, isSurveil, isWatchDev, moveOf, planOf, sideName, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
 import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, isReady, reselecting, responding } from './phase.js';
 import { app, human } from './store.js';
-import { actionName, deviceLabel } from './unit-text.js';
+import { actionName, skillLabel } from './unit-text.js';
 
 /** 상단에 보일 단계 이름과 곁들이는 글 */
 export function phaseText() {
@@ -27,17 +27,17 @@ export const modeText = () => `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app
 export function guideText() {
   const { state, targeting } = app;
   const u = unitById(state, targeting.unitId);
-  const dev = deviceOf(state, u);
-  const isDev = targeting.action === 'device';
+  const dev = ownSkillOf(state, u);
+  const isDev = targeting.action === 'skill';
   const aim = targetingAim();
-  let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+  let what = { move: '이동할 칸', attack: '공격할 칸', skill: '기술을 쓸 칸' }[targeting.action];
   if (targeting.action === 'move') {
-    const { type, range } = moveOf(state, u, targeting.boost);
+    const { type, range } = moveOf(state, u);
     if (type === 'dash') what = '돌진할 방향';
     if (targeting.steps) what = `${targeting.steps.length + 1}/${range}번째 칸`;
   }
-  if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '장치를 쓸 적';
-  if (aim === 'line') what = isDev ? '장치를 쓸 방향' : '공격할 방향';
+  if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '기술을 쓸 적';
+  if (aim === 'line') what = isDev ? '기술을 쓸 방향' : '공격할 방향';
   if (targeting.skill === 'windup') what = '고정할 목표 칸';
   if (targeting.skill === 'push') what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
   if (isDev && !targeting.skill && isWatchDev(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
@@ -59,7 +59,7 @@ export function alertInfo() {
     const c = p.target && (p.skill === 'windup' ? p.target : aimCell(state, e, p));
     const v = c && unitAt(state, c.x, c.y);
     const aimed = swap ? state.response.threats.find((t) => t.enemyId === id).allyIds.map((a) => stats(state, unitById(state, a)).name).join(', ') : v ? stats(state, v).name : '';
-    const what = p.action === 'device' ? deviceLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
+    const what = p.action === 'skill' ? skillLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
     return `${stats(state, e).name}: ${what}${stageOf(state, e) ? ` ⚡${stageOf(state, e)}` : ''}${aimed ? ` → ${aimed}` : ''}`;
   });
   return {

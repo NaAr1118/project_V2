@@ -122,7 +122,7 @@ function allyRow(box, u, y) {
   if (!alive) ctx.globalAlpha *= 0.35;
   rowLabel(u, x + pad, cy, labelW, rowH, mode);
   if (alive) hit(`tl-name-${u.id}`, x + pad, y, labelW, rowH, { cursor: 'pointer', onTap: () => { if (mode !== 'wide') setTimeline(false); focusUnit(u); } });
-  if (alive && p?.action === 'device' && p.skill === 'windup') {
+  if (alive && p?.action === 'skill' && p.skill === 'windup') {
     // 충전 준비 중에는 고를 시기가 없음
     const w = cw * speeds.length;
     well(gx + 2, y + 2, w - 4, rowH - 4, { fill: '#2a1a0e', edge: '#b8703a' });

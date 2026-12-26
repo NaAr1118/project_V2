@@ -36,6 +36,6 @@ export function computeDamage(state, attacker, defender, charge = chargeOf(state
   return Math.max(state.data.rules.minDamage, raw);
 }
 
-export function deviceDamage(state, attacker, defender, power) {
+export function skillDamage(state, attacker, defender, power) {
   return Math.max(state.data.rules.minDamage, power + fxDamage(attacker) + exposeBonus(state, defender));
 }

@@ -5,7 +5,7 @@
 //   mark    { name }                             처리 순서의 경계: moves → pushes → actions → after
 //   move    { unitId, path, leap, dash }         lunge { unitId, path }          knock { unitId, x, y, by }
 //   hit     { attackerId, victimId, damage }     miss  { attackerId, x, y }      heal  { unitId, amount, by }
-//   device  { attackerId, kind, x, y, ... }      crash { unitId, x, y, by }      skill { unitId, name, stage }
+//   cast    { attackerId, kind, x, y, ... }      crash { unitId, x, y, by }      skill { unitId, name, stage }
 //   status  { unitId, text, by?, stage? }        synergy { unitId, text }
 // 위치나 체력을 바꾸는 규칙은 반드시 사건도 적어야 합니다 (빠지면 tests/scene.test.js 가 실패)
 
@@ -84,8 +84,8 @@ export const speedOf = (state, unit) => Math.max(1, Math.min(state.data.rules.ma
 export const maxSpeed = (state) => Math.max(...state.units.map((u) => speedOf(state, u)));
 
 /**
- * 행동 계획: { action: 'none' | 'move' | 'attack' | 'device' | 'charge', path, target: {x,y}, timing,
- *             skill (장치 자리를 쓰는 다른 기술: 'push' | 'windup' | 'fire', 없으면 고유 장치),
+ * 행동 계획: { action: 'none' | 'move' | 'attack' | 'skill' | 'charge', path, target: {x,y}, timing,
+ *             skill (기술 자리를 쓰는 다른 기술: 'push' | 'windup' | 'fire', 없으면 고유 기술),
  *             boost (강화 이동), dir (방향 지정·돌진의 방향), walked (걷기 시작한 뒤 지나온 칸 수), going (걷는 중인 이동의 정의),
  *             watchAct (구역형 예측의 지정 행동), allyId (표적형 예측의 아군), charge (전투 시작 때 고정) }
  */

@@ -7,7 +7,7 @@ import { setFx } from '../src/app/fx.js';
 import { chooseAction, cancelCommand, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
 import { confirmTurn, startGame } from '../src/app/flow.js';
 import { battleOrder, planning } from '../src/app/phase.js';
-import { applyOverrides, openSettings } from '../src/app/settings.js';
+import { applyOverrides, loadOverrides, openSettings } from '../src/app/settings.js';
 import { app } from '../src/app/store.js';
 import { synergyCards } from '../src/app/synergy-text.js';
 import { skillBlocks, statCells } from '../src/app/unit-text.js';
@@ -156,9 +156,9 @@ test('충전한 캐릭터의 바뀐 기술 버튼과 범위 표시가 화면 안
         focusUnit(u);
         draw(size);
         checkButtons(size, `${name} ${c} ${stage}단계`);
-        for (const [act, skill, boost] of [['move', undefined, true], ['attack'], ['device'], ...(c === 'disruptor' ? [['device', 'push']] : [])]) {
+        for (const [act, skill] of [['move'], ['attack'], ['skill'], ...(c === 'disruptor' ? [['skill', 'push']] : [])]) {
           focusUnit(u);
-          chooseAction(act, undefined, skill, boost);
+          chooseAction(act, undefined, skill);
           draw(size);
           if (app.targeting) tapTile([...targetTiles()].map((k) => k.split(',').map(Number)).map(([x, y]) => ({ x, y }))[0]);
           draw(size);
@@ -360,5 +360,23 @@ test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것�
     Object.assign(stage, original);
     app.onEvents = () => {};
     app.result = false;
+  }
+});
+
+test('이전 버전에서 저장한 설정: 고유 기술 값과 고친 체력은 이어지고, 고치지 않은 체력은 새 기본값', () => {
+  const saved = globalThis.localStorage;
+  const old = { version: 3, turnMode: 'push', mender: { hp: 14, damage: 5, device: { power: 9, cooldown: 0 } }, guard: { hp: 30 } };
+  globalThis.localStorage = { getItem: () => JSON.stringify(old), setItem() {} };
+  const { mender, guard } = GAME_DATA.characters;
+  try {
+    applyOverrides(loadOverrides());
+    const now = GAME_DATA.characters;
+    assert.deepEqual([now.mender.hp, now.mender.damage, now.mender.skill.power, now.mender.skill.cooldown], [mender.hp, 5, 9, 0]);
+    assert.equal(now.guard.hp, 30);
+    assert.notEqual(guard.hp, 30);
+    assert.equal(GAME_DATA.rules.turnMode, 'push');
+  } finally {
+    globalThis.localStorage = saved;
+    applyOverrides({});
   }
 });

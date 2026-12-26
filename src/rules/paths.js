@@ -18,7 +18,7 @@ export const nextSteps = (state, from) =>
  * 걸어서 이동 가능한 칸 (다른 캐릭터 위치는 계획 시점에 무시 — 실행 때 막히면 그 자리에서 멈춤).
  * Map<"x,y", { cost, prev }>
  */
-export function reachableTiles(state, unit, boost = false, budget = moveOf(state, unit, boost).range) {
+export function reachableTiles(state, unit, budget = moveOf(state, unit).range) {
   const best = new Map([[key(unit.x, unit.y), { cost: 0, prev: null }]]);
   const queue = [{ x: unit.x, y: unit.y, cost: 0 }];
   while (queue.length) {
@@ -47,8 +47,8 @@ export function pathFrom(tiles, unit, x, y) {
 }
 
 /** 이동으로 고를 수 있는 칸들. 일반형은 걸어서 닿는 칸, 도약형은 거리 안의 칸, 돌진형은 6방향의 길 위 */
-export function moveTiles(state, unit, boost = false) {
-  const { type, range } = moveOf(state, unit, boost);
+export function moveTiles(state, unit) {
+  const { type, range } = moveOf(state, unit);
   if (type === 'dash') return [0, 1, 2, 3, 4, 5].flatMap((dir) => linePath(state, unit, dir, range));
   if (type === 'leap') {
     return tilesWhere(state, (x, y) => {
@@ -56,22 +56,22 @@ export function moveTiles(state, unit, boost = false) {
       return d >= 1 && d <= range && moveCost(state, x, y) < Infinity;
     });
   }
-  return [...reachableTiles(state, unit, boost).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
+  return [...reachableTiles(state, unit).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
 }
 
 /**
  * (x, y) 로 가는 이동의 계획 { path, dir }. 고를 수 없는 칸이면 null
  * steps: 일반형에서 한 칸씩 직접 고른 경로. 없으면 가장 짧은 길
  */
-export function routeTo(state, unit, boost, x, y, steps) {
-  const { type, range } = moveOf(state, unit, boost);
+export function routeTo(state, unit, x, y, steps) {
+  const { type, range } = moveOf(state, unit);
   if (type === 'walk' && steps) {
     const linked = steps.every((c, i) => nextSteps(state, steps[i - 1] ?? unit).some((n) => n.x === c.x && n.y === c.y));
     return steps.length && steps.length <= range && linked ? { path: steps.map((c) => ({ x: c.x, y: c.y })) } : null;
   }
-  if (!moveTiles(state, unit, boost).some((c) => c.x === x && c.y === y)) return null;
+  if (!moveTiles(state, unit).some((c) => c.x === x && c.y === y)) return null;
   if (type === 'leap') return { path: hexLine(unit, { x, y }) };
-  if (type === 'walk') return { path: pathFrom(reachableTiles(state, unit, boost), unit, x, y) };
+  if (type === 'walk') return { path: pathFrom(reachableTiles(state, unit), unit, x, y) };
   const dir = lineDir(state, unit, x, y, range);
   return { path: linePath(state, unit, dir, range), dir };
 }
@@ -87,7 +87,7 @@ export function reroute(state, unit, plan) {
   if (def.type === 'walk' && hexDistance(unit, plan.path[0]) === 1) return plan.path; // 고른 길을 그대로 이어 감
   if (dest.x === unit.x && dest.y === unit.y) return null;
   if (def.type === 'leap') return hexDistance(unit, dest) <= def.range ? hexLine(unit, dest) : null;
-  const tiles = reachableTiles(state, unit, false, def.range - (plan.walked ?? 0));
+  const tiles = reachableTiles(state, unit, def.range - (plan.walked ?? 0));
   return tiles.has(key(dest.x, dest.y)) ? pathFrom(tiles, unit, dest.x, dest.y) : null;
 }
 

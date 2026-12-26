@@ -72,11 +72,11 @@ function resolveBonus(state) {
     if (u.hp <= 0) continue;
     const p = main[u.id];
     if (u.stunned) p.action = 'none'; // 추가 행동 중에 기절
-    const formGone = (p.stage ?? 0) !== stageOf(state, u) && (p.boost || ['attack', 'device'].includes(p.action)); // 충전을 추가 행동에 써 버림
-    const usedDevice = p.action === 'device' && !p.skill && u.cooldown > 1;
-    if (usedDevice || formGone || !canStillAct(state, u, u)) {
+    const formGone = (p.stage ?? 0) !== stageOf(state, u) && (p.boost || ['attack', 'skill'].includes(p.action)); // 충전을 추가 행동에 써 버림
+    const usedSkill = p.action === 'skill' && !p.skill && u.cooldown > 1;
+    if (usedSkill || formGone || !canStillAct(state, u, u)) {
       p.action = 'none';
-      addLog(state, `  ${unitLabel(state, u)}: ${usedDevice ? '장치 재충전 중이라' : formGone ? '충전을 써 버려' : '위치가 바뀌어'} 원래 행동 취소`);
+      addLog(state, `  ${unitLabel(state, u)}: ${usedSkill ? '재사용 대기 중이라' : formGone ? '충전을 써 버려' : '위치가 바뀌어'} 원래 행동 취소`);
       record(state, 'status', { unitId: u.id, text: '원래 행동 취소' });
     } else if (p.action === 'move') {
       p.path = reroute(state, u, p);

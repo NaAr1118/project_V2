@@ -36,7 +36,7 @@ function turnGauge(cx, cy, r) {
 
 const HUD_BUTTONS = [
   ['log', '기록', () => { app.logOpen = !app.logOpen; app.onChange(); }],
-  ['device', '설정', openSettings],
+  ['gear', '설정', openSettings],
   ['menu', '메뉴', openMenu],
 ];
 

@@ -88,7 +88,7 @@ function endRound(state) {
     u.fx = null;
     // 충전 준비는 턴이 끝날 때 완료 (교란탄에 취소됐으면 plan.action 이 none)
     const p = planOf(state, u);
-    if (u.hp > 0 && p?.action === 'device' && p.skill === 'windup') {
+    if (u.hp > 0 && p?.action === 'skill' && p.skill === 'windup') {
       u.windup = { ...p.target, seen: state.revealed.includes(u.id) };
       addLog(state, `  ⚡ ${unitLabel(state, u)}: 충전 완료`);
       record(state, 'status', { unitId: u.id, text: '충전 완료' });

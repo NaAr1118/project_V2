@@ -51,7 +51,7 @@ const CUES = {
   },
   stage(c, tk) { tk.stage = c.stage; },
   pulse(c) {
-    effect(700, 'ring', { x: c.x, y: c.y, radius: c.radius, color: c.kind === 'watch' ? PAL.watch : PAL.device });
+    effect(700, 'ring', { x: c.x, y: c.y, radius: c.radius, color: c.kind === 'watch' ? PAL.watch : PAL.skill });
     playSound('note');
   },
   glow(c) {
