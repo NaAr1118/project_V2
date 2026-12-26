@@ -89,7 +89,7 @@ const CUES = {
     const color = tintOf(c.style);
     flourish(420, 'burst', { x: c.x, y: c.y, color, n: c.missed ? 5 : 11, seed: time.clock + c.x * 7 + c.y, small: c.missed });
     if (c.radius > 0) effect(520, 'ring', { x: c.x, y: c.y, radius: c.radius, color, fill: c.style === 'blast' });
-    if (c.style === 'blast' || c.style === 'landing') playSound('boom');
+    if (['blast', 'ram'].includes(c.style)) playSound('boom');
     if (calm()) return;
     if (c.stop) time.hold = c.stop;
     if (c.shake) startShake(c.shake);

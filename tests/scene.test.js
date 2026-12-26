@@ -75,6 +75,16 @@ test('이동은 모두 함께, 공격보다 먼저 보여준다', () => {
   assert.ok(at(s, 'act', 3) > at(s, 'path', 1));
 });
 
+test('돌진: 달리고 부딪히고 쓰러진 칸으로 들어가는 순서로 보여준다. 같은 시기에 공격도 하는 적은 그 뒤에 쓰러진다', () => {
+  const run = (from, to) => ({ type: 'move', unitId: 1, dash: true, path: [{ x: from, y: 1 }, { x: to, y: 1 }] });
+  const events = [mark('moves'), hit(1, 2, 3), hit(1, 2, 3), run(1, 2), mark('pushes'), mark('actions')];
+  const s = buildScene([...events, mark('after')], duel);
+  assert.ok(at(s, 'hit', 2) < at(s, 'fall', 2) && at(s, 'fall', 2) < at(s, 'path', 1));
+  assert.equal(s.cues.filter((c) => c.type === 'fall').length, 1);
+  const both = buildScene([...events, hit(2, 3, 1), mark('after')], duel);
+  assert.ok(at(both, 'fall', 2) > at(both, 'hit', 3));
+});
+
 test('2단계 기술에만 이름 장면이 나오고, 피해가 클수록 오래 멈추고 크게 흔들린다', () => {
   const by = (stage, damage) => buildScene([mark('actions'), { type: 'skill', unitId: 1, name: '기술', stage }, hit(1, 3, damage)], duel);
   assert.equal(at(by(1, 2), 'cutin'), undefined);

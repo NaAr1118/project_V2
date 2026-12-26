@@ -8,8 +8,8 @@ import { relationsOf, synergyCards } from '../app/synergy-text.js';
 import { whenText } from '../app/unit-text.js';
 import { hexDistance, hexNeighbors } from '../hex.js';
 import {
-  aimCell, aliveUnits, cellOf, chargeOf, deviceOf, inBounds, isSurveil, isWatchDev, keepsZone, moveOf, planAim,
-  planLine, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, unitById, usesSkill,
+  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, deviceOf, editPlanOf, inBounds, isSurveil, isWatchDev, keepsZone, planAim,
+  planLine, planMoveOf, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, unitById, usesSkill, walkSteps,
 } from '../rules/index.js';
 import { glow, label, PAL, ui } from '../ui/index.js';
 import { HEX, px, tilePoint } from './camera.js';
@@ -43,6 +43,12 @@ export function drawPlans(playing) {
     for (const k of targetTiles()) {
       const { x, y } = cellOf(k);
       hexMark(x, y, 4, { fill: `${col}66`, stroke: col, width: 2.4, alpha: a });
+    }
+    if (targeting.steps?.length) {
+      const u = unitById(state, targeting.unitId);
+      const { x, y } = targeting.steps.at(-1);
+      drawMove(u, { ...editPlanOf(state, u), action: 'move', path: targeting.steps, boost: targeting.boost, timing: startOf(u) });
+      tag('다시 누르면 여기까지', tilePoint(x, y), 1.05, PAL.gold);
     }
   }
   const hi = targeting ? targeting.unitId : app.focusId;
@@ -98,28 +104,47 @@ function drawSynergies() {
   }
 }
 
+/** 지금 고르는 행동이 시작될 시기 (대응이면 지금) */
+const startOf = (u) => (app.state.response ? editPlanOf(app.state, u).timing : actualTiming(app.state, u));
+
+/** 이동 계획: 걷기는 칸마다 도착하는 시기, 도약은 도착 칸, 돌진은 지나갈 칸 */
+function drawMove(u, p) {
+  const { state } = app;
+  const color = u.side === human() ? '#6ea8ff' : '#ff7a6b';
+  const def = planMoveOf(state, u, p);
+  const start = p === planOf(state, u) ? whenText(u, p) : p.timing;
+  const when = p.bonus ? '추가' : p.response ? '대응' : start;
+  const from = tilePoint(u.x, u.y);
+  const end = p.path.at(-1);
+  const to = tilePoint(end.x, end.y);
+  const number = (text, c) => label(text, c.x, c.y, { size: Math.max(12, px(15)), bold: 800, align: 'center', stroke: PAL.ink });
+  if (def.type === 'walk') {
+    const n = p.bonus ? 1 : walkSteps(p, start);
+    let prev = from;
+    p.path.forEach((c, i) => {
+      const next = tilePoint(c.x, c.y);
+      const gone = i >= n; // 시기가 모자라 버려지는 칸
+      wire(prev, next, gone ? PAL.muted : color, gone ? 2.5 : 5, gone ? [3, 6] : []);
+      ring(next, HEX * (i === p.path.length - 1 ? 0.45 : 0.34), gone ? PAL.muted : color);
+      number(gone ? '×' : i ? Math.floor(start) - i : when, next);
+      prev = next;
+    });
+  } else {
+    if (def.type === 'dash') for (const c of p.path) hexMark(c.x, c.y, 8, { fill: `${color}2e`, stroke: color, width: 1.8 });
+    wire(from, to, color, def.type === 'dash' ? 8 : 4, def.type === 'dash' ? [] : [3, 8]);
+    ring(to, HEX * 0.45, color);
+    number(when, to);
+  }
+  if (!p.boost) return;
+  if (def.landDelay || def.landHeal) drawAround(end, 1, def.landHeal ? PAL.good : PAL.charge);
+  tag(`⚡ ${def.name}`, to, -0.95, PAL.charge);
+}
+
 function drawPlan(u, p) {
   const { state } = app;
   const when = p.bonus ? '추가' : p.response ? '대응' : whenText(u, p);
   const from = tilePoint(u.x, u.y);
-  if (p.action === 'move' && p.path.length) {
-    const color = u.side === human() ? '#6ea8ff' : '#ff7a6b';
-    let prev = from;
-    for (const s of p.path) {
-      const next = tilePoint(s.x, s.y);
-      wire(prev, next, color, 5);
-      prev = next;
-    }
-    if (p.boost) {
-      const def = moveOf(state, u, true);
-      const end = p.path.at(-1);
-      if (def.impact || def.landDelay || def.landHeal) drawAround(end, 1, def.landHeal ? PAL.good : PAL.charge);
-      tag(`⚡ ${def.name}`, prev, -0.95, PAL.charge);
-    }
-    ring(prev, HEX * 0.45, color);
-    label(when, prev.x, prev.y, { size: Math.max(12, px(15)), bold: 800, align: 'center', stroke: PAL.ink });
-    return;
-  }
+  if (p.action === 'move') return drawMove(u, p);
   if (p.action === 'charge') return tag(`⚡ 충전 · ${when}`, from, -0.95, PAL.charge);
   if (!usesSkill(p)) return;
   if (p.skill === 'windup') return; // 목표 칸 표시에서 그림

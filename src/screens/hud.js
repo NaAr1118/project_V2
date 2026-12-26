@@ -1,6 +1,6 @@
 // 상단 HUD와 아래쪽 버튼 자리.
 
-import { cancelCommand } from '../app/commands.js';
+import { cancelCommand, finishSteps } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
 import { fx, nextSpeed } from '../app/fx.js';
 import { alertInfo, guideText, modeText, phaseText } from '../app/hud-text.js';
@@ -138,7 +138,7 @@ export function drawBottomSlot(mode, open) {
 const slotY = () => ui.H - ui.safe.b - SLOT_H + 6;
 const slotW = (max) => Math.min(ui.W - ui.safe.l - ui.safe.r - 24, max);
 
-function guideSlot(mode, m, spec, [name, what]) {
+function guideSlot(mode, m, spec, [name, what, stop]) {
   const { W, H, safe, ctx } = ui;
   if (mode === 'short') {
     const y = safe.t + 128;
@@ -148,13 +148,14 @@ function guideSlot(mode, m, spec, [name, what]) {
       well(safe.l + 3, y, w, h, { edge: PAL.gold });
       label(name, safe.l + 3 + w / 2, y + 15, { size: 11.5, align: 'center', color: PAL.soft, max: w - 10 });
       para(what, safe.l + 10, y + 26, w - 14, { size: 13, bold: 800, color: PAL.gold, align: 'center' });
+      if (stop) button('steps-done', safe.l + 5, H - safe.b - 108, w - 4, 46, { primary: true, text: '여기까지', size: 14, onTap: finishSteps });
       button('cancel', safe.l + 5, H - safe.b - 56, w - 4, 46, { iconName: 'close', iconSize: 13, text: '취소', onTap: cancelCommand });
     });
     return;
   }
-  const text = `${name}: ${what}`;
+  const text = stop && mode === 'tall' ? what : `${name}: ${what}`; // 버튼이 둘이면 좁아서 이름을 뺌
   const wide = mode === 'wide';
-  const w = slotW(textWidth(text, { size: 16, bold: 800 }) + 142);
+  const w = slotW(textWidth(text, { size: 16, bold: 800 }) + 142 + (stop ? 98 : 0));
   const h = wide ? 42 : 50;
   const x = W / 2 - w / 2;
   const y = wide ? safe.t + HUD_H + 6 : slotY();
@@ -168,7 +169,8 @@ function guideSlot(mode, m, spec, [name, what]) {
   }
   mounted(m, spec, wide ? 'up' : 'down', { x, y, w, h }, () => {
     plate(x, y, w, h, { cut: 9, rivets: false });
-    label(text, x + 18, y + h / 2, { size: 16, bold: 800, color: PAL.gold, max: w - 124 });
+    label(text, x + 18, y + h / 2, { size: 16, bold: 800, color: PAL.gold, max: w - 124 - (stop ? 98 : 0) });
+    if (stop) button('steps-done', x + w - 190, y + 5, 94, h - 9, { primary: true, text: '여기까지', size: 14, onTap: finishSteps });
     button('cancel', x + w - 92, y + 5, 86, h - 9, { iconName: 'close', iconSize: 12, text: '취소', size: 14, onTap: cancelCommand });
   });
   ctx.restore();

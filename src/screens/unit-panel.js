@@ -114,7 +114,7 @@ function actionButtons(u, x, y, w, { cols, brief, tight, live, since = 1e9 }) {
           const tx = bx + (brief ? 41 : 49);
           const tw = bw - (brief ? 48 : 58);
           const aw = a.aim && AIM_NAME[a.aim] ? textWidth(AIM_NAME[a.aim], { size: 10.5, bold: 800 }) + 14 : 0;
-          const lw = label(brief ? a.title.replace(/^(장치|밀치기): /, '') : a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
+          const lw = label(brief ? a.title.replace(/^(장치|밀치기|강화 이동): /, '') : a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
           if (aw) chip(AIM_NAME[a.aim], Math.min(tx + lw + 6, tx + tw - aw + 4), by + (brief ? 16 - up : 20), AIM_COLOR[a.aim], { size: 10.5, h: 15 });
           const dim = a.disabled ? PAL.warn : PAL.soft;
           if (brief) {

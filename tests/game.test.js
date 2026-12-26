@@ -1152,7 +1152,7 @@ test('충전 행동 구조에서도 AI 대전이 무승부 제한 전에 끝나�
 
 // ---------- 충전 단계별 기술 (forms) ----------
 
-import { moveOf, attackOf, skillOf } from '../src/rules/index.js';
+import { actingAt, moveOf, attackOf, skillOf } from '../src/rules/index.js';
 
 /** 단계를 정해 두고 시작하는 전장 */
 function formGame(id, stage, x = 5, y = 4) {
@@ -1193,31 +1193,197 @@ test('강화 이동: 와해꾼은 충전하면 한 번에 3칸, 평소 이동은
   assert.equal(planMove(g, u, 6, 4, true), false, '충전이 없으면 강화 이동 불가');
 });
 
-test('강화 이동: 길이 막히면 그 앞에서 멈추고, 뛰어넘는 이동은 지나감. 도착하면 주변 적의 시기를 늦춤', () => {
-  for (const [stage, x] of [[1, 5], [2, 8]]) {
-    const { g, put, u } = formGame('disruptor', stage);
-    put('mender', 6, 4);
-    const e = put('golem', 9, 4);
-    assert.ok(planCharge(g, e));
-    setTiming(g, u, 7);
-    assert.ok(planMove(g, u, 8, 4, true));
-    // 막는 캐릭터를 지나는 길로 고정
-    planOf(g, u).path = [{ x: 6, y: 4 }, { x: 7, y: 4 }, { x: 8, y: 4 }];
-    runAll(g);
-    assert.equal(u.x, x);
-    assert.equal(u.stage, stage === 1 ? 1 : 0, '한 칸도 못 움직이면 충전이 남음');
-    assert.equal(e.stage, stage === 1 ? 1 : 0, '시기 2 - 2 는 취소');
+// ---------- 이동의 세 유형 (일반형 walk · 도약형 leap · 돌진형 dash) ----------
+
+const at = (u) => [u.x, u.y];
+const cells = (...list) => list.map(([x, y]) => ({ x, y }));
+
+test('이동 데이터: 모든 강화 이동에 유형이 있고, 돌진형에는 돌진 피해가 있음', () => {
+  for (const [id, c] of Object.entries(GAME_DATA.characters)) {
+    for (const f of c.moveForms) {
+      assert.ok(['walk', 'leap', 'dash'].includes(f.type), `${id} ${f.name}`);
+      assert.equal(f.ram > 0, f.type === 'dash', `${id} ${f.name}`);
+    }
   }
 });
 
-test('강화 이동: 도착 피해와 밀어내기, 수리, 감시 유지', () => {
+test('일반형: 고른 경로를 시기마다 1칸씩 걷고, 충전은 출발할 때 한 번 쓰고, 도착 효과는 끝에서 한 번', () => {
+  const { g, put, u } = formGame('mender', 1, 3, 4);
+  const s = put('sweeper', 5, 3);
+  s.hp = u.hp = 3;
+  const route = cells([4, 4], [4, 3]);
+  assert.ok(planMove(g, u, 4, 3, true, route));
+  setTiming(g, u, 3);
+  startBattle(g);
+  while (g.currentTick !== 3) runNextTick(g);
+  assert.deepEqual([...at(u), u.stage, u.hp], [4, 4, 0, 3], '첫 칸');
+  assert.equal(planOf(g, u).timing, 2);
+  runNextTick(g);
+  assert.deepEqual([...at(u), u.hp, s.hp], [4, 3, 6, 6], '둘째 칸에 도착해 수리');
+});
+
+test('일반형: 이어지지 않거나 너무 긴 경로는 고를 수 없고, 되돌아오는 경로는 됨', () => {
+  const { g, u } = formGame('sniper', 1, 5, 4);
+  assert.equal(planMove(g, u, 7, 4, true, cells([7, 4])), false);
+  assert.equal(planMove(g, u, 8, 4, true, cells([6, 4], [7, 4], [8, 4])), false);
+  assert.equal(planMove(g, u, 5, 4, true, []), false);
+  assert.ok(planMove(g, u, 5, 4, true, cells([6, 4], [5, 4])));
+  runAll(g);
+  assert.deepEqual([...at(u), u.stage], [5, 4, 0]);
+});
+
+test('일반형: 시기 1까지 걷고 남은 칸은 버림. 앞이 막히면 거기서 멈춤', () => {
+  let { g, put, u } = formGame('guard', 2, 8, 4);
+  assert.ok(planMove(g, u, 5, 4, true));
+  setTiming(g, u, 2);
+  runAll(g);
+  assert.deepEqual(at(u), [6, 4], '시기 2, 1에 1칸씩');
+
+  ({ g, put, u } = formGame('guard', 2, 8, 4));
+  put('golem', 6, 4);
+  assert.ok(planMove(g, u, 5, 4, true, cells([7, 4], [6, 4], [5, 4])));
+  runAll(g);
+  assert.deepEqual(at(u), [7, 4]);
+});
+
+test('일반형: 걷는 도중에 교란탄을 맞으면 남은 칸이 늦춰지고, 기절하면 거기서 끝남', () => {
+  for (const [skill, stage] of [[null, 0], ['push', 2]]) {
+    const { g, put, u } = formGame('hound', 1, 8, 4);
+    const p = put('disruptor', 5, 4);
+    p.stage = stage; // 2단계 밀치기는 주변 적을 기절시킴
+    assert.ok(planMove(g, u, 6, 3, true, cells([7, 4], [6, 4], [6, 3])));
+    if (skill) assert.ok(planDevice(g, p, 5, 4, { skill }));
+    else {
+      put('golem', 4, 4);
+      assert.ok(planDevice(g, p, 4, 4));
+      planOf(g, p).targetId = u.id; // 계획할 때는 멀지만 걸어서 들어옴
+    }
+    setTiming(g, p, 5);
+    runAll(g);
+    assert.notDeepEqual(at(u), [6, 3], '마지막 칸까지 가지 못함');
+    if (!skill) assert.deepEqual(at(u), [6, 4], '시기 5까지 2칸, 남은 1칸은 시기 4에서 4 늦춰져 사라짐');
+  }
+});
+
+test('걷는 이동은 걷는 시기마다 행동하는 것으로 세고, 걷는 중에는 감시 대응을 받지 못함', () => {
+  const { g, put, u } = formGame('mender', 1, 3, 4);
+  assert.ok(planMove(g, u, 5, 4, true));
+  setTiming(g, u, 3);
+  assert.deepEqual([4, 3, 2, 1].map((t) => actingAt(g, t).includes(u)), [false, true, true, false]);
+
+  const e = put('hound', 4, 4);
+  watchZone(g, 4, 4);
+  const side = near(3, 4).find((c) => hexDistance(c, e) === 1); // 첫 칸을 걸은 뒤에도 적의 옆
+  assert.ok(planMove(g, u, 3, 4, true, [side, { x: 3, y: 4 }]));
+  setTiming(g, u, 3);
+  assert.ok(planAttack(g, e, 3, 4));
+  setTiming(g, e, 2);
+  runToResponse(g);
+  assert.equal(g.response, null);
+  assert.ok(g.log.some((l) => l.includes('태엽 사냥개 →') && l.includes('3 피해')), '맞기는 함');
+});
+
+test('감시 대응으로 여러 칸을 걸으면 첫 칸은 바로, 나머지는 다음 시기부터', () => {
+  const { g, put } = stageGame();
+  const e = put('hound', 6, 4);
+  const m = put('mender', 5, 4);
+  m.stage = 1;
+  watchZone(g, 6, 4);
+  assert.ok(planAttack(g, e, 5, 4));
+  assert.ok(planAttack(g, m, 5, 4));
+  runToResponse(g);
+  assert.ok(planMove(g, m, 3, 4, true));
+  runNextTick(g);
+  assert.deepEqual(at(m), [4, 4]);
+  runNextTick(g);
+  assert.deepEqual([...at(m), m.hp], [4, 4, 14], '사거리 밖이라 공격이 취소됨');
+  runNextTick(g);
+  assert.deepEqual(at(m), [3, 4], '시기 5');
+});
+
+test('도약형: 사이를 뛰어넘어 한 번에 이동하고, 도착 칸에 누가 있으면 그 앞에 떨어짐', () => {
+  for (const [blocks, x] of [[[], 8], [[8], 7], [[7, 8], 6], [[6, 7, 8], 5]]) {
+    const { g, put, u } = formGame('disruptor', 1);
+    ['mender', 'golem', 'sweeper'].forEach((id, i) => blocks[i] && put(id, blocks[i], 4));
+    assert.ok(planMove(g, u, 8, 4, true));
+    startBattle(g);
+    runNextTick(g);
+    assert.deepEqual([u.x, u.stage], [x, x === 5 ? 1 : 0], '제자리면 충전이 남음');
+  }
+});
+
+test('도약형: 같은 칸으로 함께 뛰면 둘 다 그 앞에 떨어지고, 2단계 와해꾼은 주변 적의 시기를 늦춤', () => {
+  let { g, put, u } = formGame('disruptor', 1, 3, 4);
+  const h = put('hound', 9, 4);
+  h.stage = 2;
+  assert.ok(planMove(g, u, 6, 4, true));
+  assert.ok(planMove(g, h, 6, 4, true));
+  setTiming(g, u, 6);
+  runAll(g);
+  assert.deepEqual([u.x, h.x], [5, 7]);
+
+  ({ g, put, u } = formGame('disruptor', 2));
+  const e = put('golem', 9, 4);
+  assert.ok(planCharge(g, e));
+  assert.ok(planMove(g, u, 8, 4, true));
+  runAll(g);
+  assert.deepEqual([u.x, e.stage], [8, 0], '시기 2 - 2 는 취소');
+});
+
+test('돌진형: 빈 길은 이동 횟수만큼 달리고, 적이 막으면 횟수를 다 쓸 때까지 부딪힘', () => {
   let { g, put, u } = formGame('sweeper', 2, 3, 4);
-  const e = put('hound', 7, 4);
+  assert.equal(planMove(g, u, 5, 3, true), false, '6방향이 아님');
+  assert.ok(planMove(g, u, 4, 4, true), '방향만 고름');
+  runAll(g);
+  assert.deepEqual([...at(u), u.stage], [6, 4, 0]);
+
+  ({ g, put, u } = formGame('sweeper', 2, 3, 4)); // 3번, 피해 4
+  const e = put('golem', 5, 4);
   assert.ok(planMove(g, u, 6, 4, true));
   runAll(g);
-  assert.deepEqual([u.x, e.hp, e.x], [6, 2, 8]);
+  assert.deepEqual([u.x, e.x, 16 - e.hp], [4, 5, 8], '1칸 가고 2번 부딪힘');
+});
 
-  ({ g, put, u } = formGame('mender', 1, 3, 4));
+test('돌진형: 막던 적이 쓰러지면 그 칸으로 들어가 남은 횟수만큼 더 가고, 아군에게는 막히기만 함', () => {
+  let { g, put, u } = formGame('sweeper', 2, 3, 4);
+  const e = put('hound', 4, 4);
+  e.hp = 4;
+  assert.ok(planMove(g, u, 4, 4, true));
+  runAll(g);
+  assert.deepEqual([e.hp, u.x], [0, 6]);
+
+  ({ g, put, u } = formGame('sweeper', 1, 3, 4));
+  const m = put('mender', 4, 4);
+  assert.ok(planMove(g, u, 4, 4, true));
+  runAll(g);
+  assert.deepEqual([u.x, m.hp, u.stage], [3, 14, 1], '한 번도 전진하거나 부딪히지 못하면 충전이 남음');
+});
+
+test('돌진형: 같은 시기에 쓰러진 적도 자기 공격은 하고, 밀려나도 방향은 그대로', () => {
+  let { g, put, u } = formGame('sweeper', 1, 3, 4);
+  const e = put('hound', 4, 4);
+  e.hp = 2;
+  assert.ok(planMove(g, u, 4, 4, true));
+  assert.ok(planAttack(g, e, 3, 4));
+  setTiming(g, e, 4);
+  runAll(g);
+  assert.deepEqual([e.hp, u.x], [0, 5]);
+  assert.equal(u.hp, 8);
+
+  ({ g, put, u } = formGame('golem', 1, 7, 4));
+  const p = put('disruptor', 7, 5);
+  assert.ok(planMove(g, u, 6, 4, true));
+  assert.ok(planDevice(g, p, 7, 4, { skill: 'push' }));
+  startBattle(g);
+  runNextTick(g);
+  const pushed = { x: u.x, y: u.y };
+  while (g.phase === 'execute') runNextTick(g);
+  assert.equal(u.y, 3);
+  assert.equal(hexDistance(u, pushed), 2, '밀려난 자리에서 같은 방향으로 2칸');
+});
+
+test('강화 이동: 도착 수리, 감시 유지', () => {
+  let { g, put, u } = formGame('mender', 1, 3, 4);
   const s = put('sweeper', 6, 4);
   s.hp = 5; u.hp = 5;
   assert.ok(planMove(g, u, 5, 4, true));
@@ -1228,7 +1394,7 @@ test('강화 이동: 도착 피해와 밀어내기, 수리, 감시 유지', () =
   watchZone(g, 8, 4);
   assert.ok(planMove(g, u, 3, 4, true));
   runAll(g);
-  assert.equal(g.zones.length, 1);
+  assert.deepEqual([g.zones.length, u.x], [1, 3], '걷는 동안에도 감시 유지');
   assert.ok(planMove(g, u, 4, 4));
   runAll(g);
   assert.equal(g.zones.length, 0, '평소 이동은 감시를 끝냄');
@@ -1318,10 +1484,10 @@ test('강화 감시: 2단계 구역 안의 적은 늘 받는 피해 +2', () => {
   assert.equal(skillOf(g, u).radius, 1, '쓴 뒤에는 원래 기술');
 });
 
-test('감시 대응: 도착하며 피해를 주는 강화 이동과 주변 공격도 아군을 노리는 행동으로 봄', () => {
+test('감시 대응: 길 위의 아군에게 부딪히는 돌진과 주변 공격도 아군을 노리는 행동으로 봄', () => {
   for (const act of ['move', 'attack']) {
     const { g, put, u } = formGame('golem', 1, 7, 4);
-    const m = put('mender', act === 'move' ? 4 : 6, 4);
+    const m = put('mender', act === 'move' ? 5 : 6, 4);
     watchZone(g, 7, 4);
     if (act === 'move') assert.ok(planMove(g, u, 5, 4, true));
     else assert.ok(planAttack(g, u, 7, 4));

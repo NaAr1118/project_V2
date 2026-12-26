@@ -2,7 +2,7 @@
 
 import { button, drum, ease, fillRect, gearPath, hit, icon, label, PAL, para, snapOver, ui, well } from '../ui/index.js';
 
-export const AIM_COLOR = { area: '#ffb35c', unit: '#ff9ec4', line: '#8fd0ff', self: '#c9ee6e' };
+export const AIM_COLOR = { area: '#ffb35c', unit: '#ff9ec4', line: '#8fd0ff', self: '#c9ee6e', walk: '#d8c7a6', leap: '#8df0dc', dash: '#ff9a7a' };
 
 /** 아이콘 아래 작은 글이 있는 버튼 */
 export const iconOver = (ic, name) => (x, y, w, h) => {

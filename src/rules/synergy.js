@@ -7,7 +7,8 @@
 //     대기는 행동이 아님. 감시 대응으로 끼어든 행동은 그 시기의 행동으로 세지만, 대응 행동 자체로는 발생하지 않음
 
 import { aimCell } from './aim.js';
-import { isSurveying, usesSkill } from './skills.js';
+import { walkSteps } from './paths.js';
+import { isSurveying, planMoveOf, usesSkill } from './skills.js';
 import { addLog, aliveUnits, planOf, record, speedOf, stats, unitById, unitLabel } from './state.js';
 import { canStrike, threatens } from './threat.js';
 import { chargeBlocked } from './zones.js';
@@ -115,11 +116,15 @@ export function scoreRivals(state, hits, fallen) {
   }
 }
 
-/** 이 시기에 행동하는(또는 감시 대응으로 이미 행동한) 캐릭터들 */
+/** 이 시기에 행동하는(또는 감시 대응으로 이미 행동한) 캐릭터들. 여러 칸을 걸으면 걷는 시기마다 행동하는 것으로 셈 */
 export const actingAt = (state, timing) =>
   aliveUnits(state).filter((u) => {
     const p = planOf(state, u);
-    return p && (p.action !== 'none' || p.responded) && actualTiming(state, u) === timing;
+    if (!p || (p.action === 'none' && !p.responded)) return false;
+    if (p.respondedAt === timing) return true;
+    const first = actualTiming(state, u);
+    const last = p.action === 'move' && planMoveOf(state, u, p).type === 'walk' ? first - walkSteps(p, first) + 1 : first;
+    return timing <= first && timing >= last;
   });
 
 /**
@@ -132,7 +137,7 @@ export function checkExample(state, timing, zones) {
   const pair = actors.length === 1 && rolePairs(state).find((r) => r.model === u);
   if (!pair) return;
   const p = planOf(state, u);
-  if (p.action === 'none' || isSurveying(state, u) !== zones) return;
+  if (p.action === 'none' || p.walked || isSurveying(state, u) !== zones) return; // 걷는 이동은 출발할 때 한 번만
   // 실행하지 못할 행동은 본보기가 되지 않음
   if (usesSkill(p) ? !aimCell(state, u, p) : p.action === 'charge' && chargeBlocked(state, u)) return;
   const { syn } = synergiesOf(state, 'example');

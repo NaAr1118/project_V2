@@ -8,10 +8,10 @@ import { addLog, aliveUnits, defaultPlan, planOf, stats, unitById, unitLabel } f
 import { canStrike, threatens } from './threat.js';
 import { inWatchZone, openZones } from './zones.js';
 
-/** 아직 바꿀 행동이 남아 있는지. 이미 행동했거나, 대기 중이거나, 행동이 취소됐으면 바꿀 것이 없음 */
+/** 아직 바꿀 행동이 남아 있는지. 이미 행동했거나(걷는 중 포함), 대기 중이거나, 행동이 취소됐으면 바꿀 것이 없음 */
 function hasPendingAction(state, unit, timing) {
   const p = planOf(state, unit);
-  if (!p || p.action === 'none' || p.timing > timing) return false;
+  if (!p || p.action === 'none' || p.walked || p.timing > timing) return false;
   return p.timing < timing || !isSurveying(state, unit); // 같은 시기의 감시는 이미 켜짐
 }
 
@@ -48,6 +48,11 @@ export function resolveResponses(state) {
   const timing = state.currentTick + 0.5;
   openZones(state, actors, timing);
   resolveTogether(state, actors, timing);
-  for (const u of actors) state.plans[u.id] = { ...defaultPlan(state, u), timing: state.currentTick, responded: true };
+  for (const u of actors) {
+    const p = state.plans[u.id];
+    // 여러 칸을 걷는 대응은 첫 칸만 바로 가고, 나머지는 다음 시기부터 1칸씩
+    if (p.action === 'move' && p.timing < state.currentTick) Object.assign(p, { response: false, responded: true, respondedAt: state.currentTick });
+    else state.plans[u.id] = { ...defaultPlan(state, u), timing: state.currentTick, responded: true };
+  }
   return true;
 }

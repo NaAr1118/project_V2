@@ -5,13 +5,13 @@ import { hexDistance, hexNeighbors } from '../hex.js';
 import { showForm, spendStage, startCooldown } from './acting.js';
 import { linePath } from './aim.js';
 import { chargeOf, computeDamage, deviceDamage } from './damage.js';
+import { applyHits } from './hits.js';
 import { triggerWatches } from './predict.js';
 import { delayUnit, knockDest, shove, stunUnit } from './shove.js';
 import { attackOf, baseSkillOf, planDeviceOf } from './skills.js';
 import {
   addLog, aliveUnits, alliesNear, barrierAt, foesNear, inBounds, planOf, record, stats, unitAt, unitLabel,
 } from './state.js';
-import { scoreRivals } from './synergy.js';
 import { chained } from './threat.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
@@ -159,25 +159,6 @@ const DEVICE_EFFECTS = {
 };
 
 // ---------- 결과 적용 ----------
-
-function applyHits(state, hits) {
-  const standing = aliveUnits(state);
-  for (const h of hits) {
-    const { victim } = h;
-    const blocked = Math.min(victim.shield?.amount ?? 0, h.damage);
-    if (blocked) {
-      victim.shield.amount -= blocked;
-      h.damage -= blocked;
-      addLog(state, `  ${unitLabel(state, victim)}: 보호막이 ${blocked} 막음`);
-      record(state, 'status', { unitId: victim.id, text: `보호막 -${blocked}`, by: h.a.id });
-    }
-    victim.hp = Math.max(0, victim.hp - h.damage);
-    record(state, 'hit', { attackerId: h.a.id, victimId: victim.id, damage: h.damage, counter: !!h.counter });
-    const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
-    addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, victim)}: ${h.damage} 피해${how}${victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
-  }
-  scoreRivals(state, hits, standing.filter((v) => v.hp <= 0));
-}
 
 function applyHeals(state, heals) {
   for (const { a, ally, amount: power, shield } of heals) {

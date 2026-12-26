@@ -230,6 +230,40 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
   assert.equal(app.state.plans[u.id].action, 'none');
 });
 
+test('여러 칸을 걷는 이동은 한 칸씩 고르고, 다시 누르거나 버튼으로 거기까지 확정한다', () => {
+  const pick = () => {
+    begin();
+    const u = app.state.units.find((v) => v.character === 'mender');
+    u.stage = 1;
+    focusUnit(u);
+    chooseAction('move', undefined, undefined, true);
+    return u;
+  };
+  let u = pick();
+  const [a, b] = [{ x: u.x + 1, y: u.y }, { x: u.x + 2, y: u.y }];
+  tapTile(a);
+  assert.deepEqual(app.targeting.steps, [a], '아직 고르는 중');
+  tapTile(b);
+  assert.equal(app.targeting, null, '다 고르면 확정');
+  assert.deepEqual(app.state.plans[u.id].path, [a, b]);
+  u = pick();
+  tapTile(a);
+  tapTile(a);
+  assert.deepEqual(app.state.plans[u.id].path, [a]);
+  for (const [name, size] of Object.entries(SCREENS)) {
+    u = pick();
+    tapTile(a);
+    draw(size);
+    checkButtons(size, `${name} 경로`);
+    ui.hits.find((h) => h.id === 'steps-done').onTap();
+    assert.deepEqual(app.state.plans[u.id].path, [a]);
+  }
+  u = pick();
+  tapTile(a);
+  tapTile({ x: 11, y: 7 });
+  assert.deepEqual([app.targeting, app.state.plans[u.id].action], [null, 'none'], '범위 밖은 취소');
+});
+
 for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다`, (t) => {
   setFx('piece', piece);
   t.mock.timers.enable({ apis: ['setTimeout'] });

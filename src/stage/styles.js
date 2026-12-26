@@ -1,6 +1,6 @@
 // 공격·장치의 모양(style)에 관한 것. 공격은 data/characters.js 의 strike, 장치는 종류(kind)가 모양이 됩니다.
 
-const MELEE = ['swing', 'thrust', 'punch', 'bite'];
+const MELEE = ['swing', 'thrust', 'punch', 'bite', 'ram'];
 /** 다가가서 때리는 공격인지 */
 export const isMelee = (style) => MELEE.includes(style);
 

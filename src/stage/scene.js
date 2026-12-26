@@ -3,7 +3,7 @@
 // 클로즈업(close): 그 시기에 혼자 행동하거나 2단계 기술을 쓰면, 전장 대신 캐릭터를 크게 보여준다 (그리기: closeup.js)
 //
 // 규칙에서는 같은 시기의 행동이 동시에 처리되지만, 화면에서는 알아볼 수 있게 나누어 보여준다.
-//   충전·시너지 → 이동(모두 함께) → 밀치기 → 공격·장치(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
+//   충전·시너지 → 이동(걷기와 도약은 모두 함께, 돌진은 이어서 부딪히는 순서대로) → 밀치기 → 공격·장치(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
 // 쓰러짐을 맨 뒤에 모으는 것은, 같은 시기에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
 
 import { isMelee } from './styles.js';
@@ -11,6 +11,7 @@ import { isMelee } from './styles.js';
 export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
   charge: 260, cutin: 760, // 1단계 기술의 기 모으기, 2단계 기술의 이름 장면
+  dash: 95, ram: 130, ramRest: 200, // 돌진 한 칸, 부딪힐 때까지, 부딪힌 뒤
   strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
   closeIn: 800, closeName: 520, closeRest: 820, closeOut: 160, duet: 1900, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로 / 시너지 장면
   knock: 170, after: 420, fall: 430, final: 700,
@@ -92,11 +93,45 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     return ms;
   };
   const moves = parts.moves.filter((e) => e.type === 'move');
+  // 뒤이어 자기 행동을 보여줄 캐릭터 (돌진에 쓰러져도 같은 시기의 행동은 함)
+  const later = new Set([...parts.pushes, ...parts.actions].map((e) => e.by ?? e.attackerId ?? e.unitId));
+  const wrecked = new Set(); // 돌진에 쓰러져 이미 치운 캐릭터
+  /** 돌진: 달리다가 부딪히고, 앞이 비면 다시 달린다 */
+  const dashes = () => {
+    const list = [];
+    for (const e of parts.moves) {
+      const last = list.at(-1);
+      if (e.type === 'move' && e.dash && last?.type === 'move' && last.unitId === e.unitId) last.path.push(e.path[1]);
+      else if (e.type === 'hit' || e.dash) list.push(e.dash ? { ...e, path: [...e.path] } : e);
+    }
+    for (const e of list) {
+      if (e.type === 'move') {
+        const ms = M.dash * (e.path.length - 1);
+        add(t, 'path', { unitId: e.unitId, cells: e.path, ms, leap: false });
+        pos[e.unitId] = e.path.at(-1);
+        t += ms;
+        continue;
+      }
+      const from = { ...pos[e.attackerId] };
+      const to = { ...pos[e.victimId] };
+      add(t, 'act', { unitId: e.attackerId, from, to: [to], style: 'ram', self: false, ms: M.ram });
+      t += M.ram;
+      add(t, 'impact', { unitId: e.attackerId, style: 'ram', from, ...to, radius: 0, missed: false, stop: Math.min(140, 35 + e.damage * 9), shake: Math.min(14, 2 + e.damage * 0.8) });
+      add(t, 'hit', { unitId: e.victimId, damage: e.damage, from });
+      hp[e.victimId] = Math.max(0, hp[e.victimId] - e.damage);
+      t += M.ramRest;
+      if (hp[e.victimId] > 0 || later.has(e.victimId) || wrecked.has(e.victimId)) continue;
+      wrecked.add(e.victimId);
+      add(t, 'fall', { unitId: e.victimId, ms: M.fall });
+      t += M.ramRest;
+    }
+  };
   if (parts.moves.length) {
     const skills = parts.moves.filter((e) => e.type === 'skill');
     add(t, 'spot', { ids: moves.map((e) => e.unitId) });
     t += Math.max(0, ...skills.map(announce));
-    t += Math.max(0, ...moves.map((e) => travel(t, e)));
+    t += Math.max(0, ...moves.filter((e) => !e.dash).map((e) => travel(t, e)));
+    dashes();
     const notes = parts.moves.filter((e) => e.type === 'status');
     for (const e of notes) pop(t, e);
     t += M.settle + (notes.length ? M.note / 2 : 0);
@@ -165,7 +200,7 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   };
 
   for (const a of acts) {
-    const landing = movers.has(a.id) && !a.device && !a.misses.length && a.hits.length + a.heals.length > 0; // 도착한 자리의 효과
+    const landing = !a.device && a.heals.length > 0; // 이동해 도착한 자리의 수리
     const target = a.device ?? (landing ? pos[a.id] : a.misses[0]) ?? (a.hits[0] && pos[a.hits[0].victimId]);
     if (!target) {
       // 실행하지 못한 행동
@@ -200,7 +235,7 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     const most = Math.max(0, ...a.hits.map((h) => h.damage));
     const heavy = a.device?.kind === 'blast' ? 3 : 0;
     add(t, 'impact', {
-      unitId: a.id, style: !landing ? style : a.hits.length ? 'landing' : 'heal', from: { ...pos[a.id] },
+      unitId: a.id, style: landing ? 'heal' : style, from: { ...pos[a.id] },
       x: a.device ? a.device.x : landing ? pos[a.id].x : target.x, y: a.device ? a.device.y : landing ? pos[a.id].y : target.y,
       radius: a.device?.radius ?? (landing ? 1 : 0), missed: !a.hits.length && a.misses.length > 0,
       stop: most ? Math.min(140, 35 + most * 9) : 0, shake: most ? Math.min(14, 2 + most * 0.8 + heavy) : heavy,
@@ -231,7 +266,7 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   const fallen = Object.keys(units).filter((id) => units[id].hp > 0 && hp[id] <= 0).map(Number);
   if (finale) add(t, 'finale', { ...(fallen.length ? pos[fallen.at(-1)] : { x: 0, y: 0 }), ms: M.final });
   for (const e of tail) pop(t, e);
-  for (const id of fallen) add(t, 'fall', { unitId: id, ms: M.fall });
+  for (const id of fallen) if (!wrecked.has(id)) add(t, 'fall', { unitId: id, ms: M.fall });
   if (fallen.length || tail.length || finale) t += finale ? M.final : M.fall;
 
   return { cues: cues.map((c, i) => [c, i]).sort(([a, i], [b, j]) => a.at - b.at || i - j).map(([c]) => c), length: t };

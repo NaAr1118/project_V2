@@ -3,7 +3,7 @@
 // state.events 는 이번에 일어난 일을 처리한 순서대로 적은 것으로, 화면 연출(src/stage/)에만 쓰고 규칙에는 쓰지 않습니다.
 // 적을 때는 record 를 쓰고, 종류는 아래와 같습니다. by 는 그 일을 일으킨 캐릭터
 //   mark    { name }                             처리 순서의 경계: moves → pushes → actions → after
-//   move    { unitId, path, leap }               lunge { unitId, path }          knock { unitId, x, y, by }
+//   move    { unitId, path, leap, dash }         lunge { unitId, path }          knock { unitId, x, y, by }
 //   hit     { attackerId, victimId, damage }     miss  { attackerId, x, y }      heal  { unitId, amount, by }
 //   device  { attackerId, kind, x, y, ... }      crash { unitId, x, y, by }      skill { unitId, name, stage }
 //   status  { unitId, text, by?, stage? }        synergy { unitId, text }
@@ -86,6 +86,7 @@ export const maxSpeed = (state) => Math.max(...state.units.map((u) => speedOf(st
 /**
  * 행동 계획: { action: 'none' | 'move' | 'attack' | 'device' | 'charge', path, target: {x,y}, timing,
  *             skill (장치 자리를 쓰는 다른 기술: 'push' | 'windup' | 'fire', 없으면 고유 장치),
+ *             boost (강화 이동), dir (방향 지정·돌진의 방향), walked (걷기 시작한 뒤 지나온 칸 수), going (걷는 중인 이동의 정의),
  *             watchAct (구역형 예측의 지정 행동), allyId (표적형 예측의 아군), charge (전투 시작 때 고정) }
  */
 export function defaultPlan(state, unit) {

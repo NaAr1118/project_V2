@@ -9,12 +9,12 @@
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import { hexDistance } from '../hex.js';
-import { attackAim, attackReaches, deviceReady, deviceTiles, skillAim } from './aim.js';
+import { attackAim, attackReaches, deviceReady, deviceTiles, linePath, skillAim } from './aim.js';
 import { canCharge } from './damage.js';
-import { reachableTiles } from './paths.js';
+import { moveTiles, reachableTiles } from './paths.js';
 import { canChargeUp, planAttack, planCharge, planDevice, planMove, setTiming } from './plan.js';
-import { attackOf, canBoostMove, deviceOf, heavyOf, skillOf } from './skills.js';
-import { aliveUnits, cellOf, speedOf, stats, unitAt } from './state.js';
+import { attackOf, canBoostMove, deviceOf, heavyOf, moveOf, skillOf } from './skills.js';
+import { aliveUnits, cellOf, key, speedOf, stats, unitAt } from './state.js';
 import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
@@ -45,19 +45,33 @@ export function planSide(state, side) {
     // 멀리 있으면 충전을 강화 이동에 씀
     const boost = specials && canBoostMove(state, u) && hexDistance(u, target) - maxR >= 2;
     let best = null;
-    for (const [k] of reachableTiles(state, u, boost)) {
+    for (const { x, y, to, rams } of moveChoices(state, u, boost)) {
+      const k = key(x, y);
       if (taken.has(k)) continue;
-      const { x, y } = cellOf(k);
       const d = hexDistance({ x, y }, target);
       const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
-      const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0);
-      if (!best || score < best.score) best = { score, x, y, k };
+      const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0) - rams;
+      if (!best || score < best.score) best = { score, to, k };
     }
     if (best) {
       taken.add(best.k);
-      planMove(state, u, best.x, best.y, boost);
+      planMove(state, u, best.to.x, best.to.y, boost);
     }
   }
+}
+
+/** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */
+function moveChoices(state, u, boost) {
+  const { type, range } = moveOf(state, u, boost);
+  const stay = { x: u.x, y: u.y, to: u, rams: 0 };
+  if (type !== 'dash') return [stay, ...moveTiles(state, u, boost).filter((c) => type !== 'leap' || !unitAt(state, c.x, c.y)).map((c) => ({ ...c, to: c, rams: 0 }))];
+  return [stay, ...[0, 1, 2, 3, 4, 5].flatMap((dir) => {
+    const path = linePath(state, u, dir, range);
+    const wall = path.findIndex((c) => unitAt(state, c.x, c.y));
+    const free = wall < 0 ? path : path.slice(0, wall);
+    const rams = wall >= 0 && unitAt(state, path[wall].x, path[wall].y).side !== u.side ? range - wall : 0;
+    return free.length || rams ? [{ ...(free.at(-1) ?? { x: u.x, y: u.y }), to: path[0], rams }] : [];
+  })];
 }
 
 /** 빈 옆 칸으로 비킨다 */

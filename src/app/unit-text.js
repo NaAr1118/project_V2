@@ -4,10 +4,10 @@ import { GAME_DATA } from '../../data/index.js';
 import { hexDistance } from '../hex.js';
 import {
   actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
-  computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, maxStage, moveOf, planDeviceOf, plannedFx,
-  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, zoneOf,
+  computeDamage, deviceOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, maxStage, planDeviceOf, planMoveOf, plannedFx,
+  planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, walkSteps, zoneOf,
 } from '../rules/index.js';
-import { ACTION_NAME, deviceDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
+import { ACTION_NAME, AIM_NAME, deviceDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
 import { bonusOf, canCommand, planVisible, windupVisible } from './phase.js';
 import { app, human } from './store.js';
 import { synergyCards } from './synergy-text.js';
@@ -18,7 +18,7 @@ export const whenText = (u, p) => (p === planOf(app.state, u) ? actualTiming(app
 /** 공격·이동의 이름. 충전으로 바뀐 기술이면 그 이름 */
 const attackName = (u) => { const a = attackOf(app.state, u); return a.form ? `공격 [${a.name}]` : ACTION_NAME.attack; };
 
-const moveName = (u, p) => (p.boost ? `강화 이동 [${moveOf(app.state, u, true).name}]` : ACTION_NAME.move);
+const moveName = (u, p) => (p.boost ? `강화 이동 [${planMoveOf(app.state, u, p).name}]` : ACTION_NAME.move);
 export const actionName = (u, p) => (p.action === 'attack' ? attackName(u) : p.action === 'move' ? moveName(u, p) : ACTION_NAME[p.action]);
 
 /** 장치 행동의 이름과 시기 (충전 준비는 시기가 없음) */
@@ -35,6 +35,9 @@ function watchSummary(u, p) {
   if (dev.mode === 'target') return `${WATCH_MODE_NAME.target}: ${stats(app.state, unitById(app.state, p.allyId)).name} 엄호`;
   return `${WATCH_MODE_NAME.timing}: 시기 ${whenText(u, p)}에 행동하는 적 주시`;
 }
+
+/** 걷는 이동에서 시기가 모자라 버려지는 칸 수 */
+export const lostSteps = (u, p) => (p.action === 'move' && planMoveOf(app.state, u, p).type === 'walk' ? p.path.length - walkSteps(p, whenText(u, p)) : 0);
 
 /** 캐릭터가 하려는 행동: [{ text, warn }] */
 export function planLines(u) {
@@ -53,6 +56,8 @@ export function planLines(u) {
       const ch = chargeOf(state, u);
       add(`${actionName(u, p)} · 시기 ${whenText(u, p)}${ch ? ` · 충전 ${ch}단계 (+${chargeBonus(state, ch)})` : ''}`);
     }
+    const spare = lostSteps(u, p);
+    if (spare) add(`시기 ${whenText(u, p)}에 출발하면 ${p.path.length - spare}칸만 걷고 ${spare}칸은 버려져요`, true);
     if (p.action === 'charge' && chargeBlocked(state, u)) add('지금은 감시 구역 안이라 충전에 실패해요', true);
     if (p.action === 'device' && !p.skill && isWatchDev(deviceOf(state, u))) add(watchSummary(u, p));
     if (p.action === 'attack' && attackAim(state, u) === 'self') {
@@ -152,7 +157,7 @@ export function skillBlocks(u) {
   if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: attackAim(state, u), text: attackReach(u) });
   if (state.turnMode === 'stage') {
     for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], ['장치', s.device?.forms], ['밀치기', pushOf(state, u)?.forms]]) {
-      if (forms) out.push({ title: `⚡ 충전한 ${name}`, text: forms.map((f, i) => `${i + 1}단계 [${f.name}] ${f.description}`).join(' ') });
+      if (forms) out.push({ title: `⚡ 충전한 ${name}`, text: forms.map((f, i) => `${i + 1}단계 [${f.name}]${f.type ? ` (${AIM_NAME[f.type]}형)` : ''} ${f.description}`).join(' ') });
     }
   }
   const heavy = heavyOf(state, u);

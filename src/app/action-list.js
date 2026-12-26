@@ -6,7 +6,7 @@ import {
   deviceTiles, editPlanOf, heavyOf, isSurveil, isWatchDev, maxStage, moveOf, skillAim, skillOf, speedOf, stageOf,
   WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
-import { aimTip, deviceBrief, deviceDesc, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
+import { aimTip, deviceBrief, deviceDesc, MOVE_TIP, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, reselecting, responding } from './phase.js';
 import { app } from './store.js';
 import { attackReach, formNote, pushText } from './unit-text.js';
@@ -45,8 +45,9 @@ function moveItems(u) {
   }];
   if (boost) {
     list.push({
-      act: 'move', boost: true, tone: 'charge', icon: 'move', title: `강화 이동: ${boost.name}`, note: formNote(boost),
-      desc: boost.description, brief: `${boost.range}칸까지 이동`,
+      act: 'move', boost: true, tone: 'charge', icon: 'move', title: `강화 이동: ${boost.name}`, aim: boost.type, note: formNote(boost),
+      desc: `${boost.description} ${MOVE_TIP[boost.type]}`,
+      brief: { walk: `시기마다 1칸씩 ${boost.range}칸`, leap: `한 번에 ${boost.range}칸까지`, dash: `${boost.range}번 전진 · 충돌 피해 ${boost.ram}` }[boost.type],
     });
   }
   return list;

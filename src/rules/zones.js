@@ -15,7 +15,7 @@
 
 import { hexDistance } from '../hex.js';
 import { settleAims, showForm, spendStage } from './acting.js';
-import { isDetect, isSurveying, moveOf, skillOf } from './skills.js';
+import { isDetect, isSurveying, planMoveOf, skillOf } from './skills.js';
 import { addLog, aliveUnits, planOf, record, unitById, unitLabel } from './state.js';
 
 /** 예측·감시 구역이 덮는 칸인지 */
@@ -42,7 +42,7 @@ export const chargeBlocked = (state, unit) => inFoeZone(state, unit, (z) => z.au
 export const exposedByZone = (state, unit) => inFoeZone(state, unit, (z) => z.exposes);
 
 /** 감시를 유지한 채 하는 강화 이동인지 */
-export const keepsZone = (state, u, p = planOf(state, u)) => p.action === 'move' && !!moveOf(state, u, p.boost).keepZone;
+export const keepsZone = (state, u, p = planOf(state, u)) => p.action === 'move' && !!planMoveOf(state, u, p).keepZone;
 
 /** 감시 구역은 같은 때의 다른 모든 행동보다 먼저 켜지고, 옮겨지고, 꺼진다 */
 export function openZones(state, actors, timing) {

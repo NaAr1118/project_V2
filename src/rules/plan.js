@@ -1,9 +1,9 @@
 // 계획 단계: 행동과 행동 시기를 정한다. 감지의 추가 행동과 감시 대응을 고를 때도 같은 함수를 쓴다.
 
 import { aimCell, aimFields, attackAim, canAttackTile, deviceReady, deviceTiles, inRange, skillAim, typed } from './aim.js';
-import { pathFrom, reachableTiles } from './paths.js';
+import { reroute, routeTo } from './paths.js';
 import { attackOf, canBoostMove, defaultSkill, maxStage, planDeviceOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
-import { defaultPlan, inBounds, key, planOf, speedOf, unitAt } from './state.js';
+import { defaultPlan, inBounds, planOf, speedOf, unitAt } from './state.js';
 import { topTiming } from './synergy.js';
 
 export const BONUS_TIMING = 99; // 어떤 행동 시기보다도 먼저
@@ -37,14 +37,20 @@ function fillPlan(state, unit, plan, fields) {
 /** [충전]을 고를 수 있는지. 감시 구역 안인지는 실행하는 순간에 따짐 (chargeBlocked) */
 export const canChargeUp = (state, unit) => state.turnMode === 'stage' && !state.bonus && stageOf(state, unit) < maxStage(state);
 
-/** boost: 충전을 써서 강화 이동. 아니면 평소 이동이고 충전은 남음 */
-export function planMove(state, unit, x, y, boost = false) {
+/**
+ * boost: 충전을 써서 강화 이동. 아니면 평소 이동이고 충전은 남음
+ * 돌진형은 (x, y) 가 있는 방향만 정한다. steps: 일반형에서 한 칸씩 직접 고른 경로 [{ x, y }] (없으면 가장 짧은 길)
+ */
+export function planMove(state, unit, x, y, boost = false, steps = null) {
   if (!canPlan(state, unit) || (boost && !canBoostMove(state, unit))) return false;
-  const tiles = reachableTiles(state, unit, boost);
-  if (!tiles.has(key(x, y))) return false;
   const plan = editPlanOf(state, unit);
-  if (x === unit.x && y === unit.y) fillPlan(state, unit, plan, { action: 'none' });
-  else fillPlan(state, unit, plan, { action: 'move', boost, path: pathFrom(tiles, unit, x, y) });
+  if (!steps && x === unit.x && y === unit.y) {
+    fillPlan(state, unit, plan, { action: 'none' });
+    return true;
+  }
+  const route = routeTo(state, unit, boost, x, y, steps);
+  if (!route) return false;
+  fillPlan(state, unit, plan, { action: 'move', boost, ...route });
   return true;
 }
 
@@ -110,10 +116,7 @@ export function canStillAct(state, unit, pos) {
   const p = planOf(state, unit);
   if (['none', 'charge'].includes(p.action)) return true; // 위치와 무관
   const at = { ...unit, x: pos.x, y: pos.y };
-  if (p.action === 'move') {
-    const dest = p.path.at(-1);
-    return (dest.x !== at.x || dest.y !== at.y) && reachableTiles(state, at, p.boost).has(key(dest.x, dest.y));
-  }
+  if (p.action === 'move') return !!reroute(state, at, p);
   if (typed(state)) return (p.skill !== 'fire' || !!unit.windup) && !!aimCell(state, unit, p, pos);
   if (p.action === 'attack') return inRange(attackOf(state, unit).range, at, p.target);
   // 발사는 목표 칸이 고정이라 거리와 무관. 대신 그 자리에서 충전을 유지하고 있어야 함
