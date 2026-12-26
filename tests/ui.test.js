@@ -73,6 +73,7 @@ test('화면 요소는 HTML 이 아니라 캔버스 하나에 그린다', () => 
 
 for (const [name, size] of Object.entries(SCREENS)) {
   test(`${name}: 모든 화면의 버튼이 안전 영역 안에 있다`, () => {
+    setFx('piece', 'sd');
     openMenu();
     draw(size);
     checkButtons(size, '메뉴');
@@ -212,7 +213,8 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
   assert.equal(app.state.plans[u.id].action, 'none');
 });
 
-test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다', (t) => {
+for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다`, (t) => {
+  setFx('piece', piece);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   app.onEvents = stage.play;
   try {
@@ -248,6 +250,7 @@ test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막�
     app.onEvents = (done) => done();
     setFx('speed', 1);
     setFx('strong', true);
+    setFx('piece', 'crest');
     t.mock.timers.reset();
   }
 });

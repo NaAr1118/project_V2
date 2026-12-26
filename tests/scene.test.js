@@ -102,6 +102,14 @@ test('클로즈업: 그 시기에 혼자 행동하거나 2단계 기술을 쓸 �
   assert.ok(at(off, 'close') == null && at(off, 'cutin') != null, '끄면 이름 장면');
 });
 
+test('시너지는 두 캐릭터의 장면으로 나오고, 끄면 글로만 나온다', () => {
+  const ev = [1, 2].map((unitId) => ({ type: 'synergy', unitId, text: `피해 +${unitId}` }));
+  const s = buildScene(ev, duel, { closeup: 'all' });
+  assert.deepEqual(s.cues.find((c) => c.type === 'duet').ids, [1, 2]);
+  assert.equal(at(s, 'pop'), undefined);
+  assert.equal(at(buildScene(ev, duel, { closeup: 'off' }), 'duet'), undefined);
+});
+
 test('아무 일도 없으면 기다리지 않는다', () => {
   assert.equal(buildScene([mark('moves'), mark('pushes'), mark('actions'), mark('after')], duel).length, 0);
 });

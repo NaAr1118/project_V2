@@ -10,7 +10,8 @@ import { drawToken } from './token-view.js';
 
 /**
  * hover: 마우스가 올라간 칸
- * show : 연출이 전장에 더하는 것 (stage/index.js 의 boardLook). { spot: 지금 행동하는 캐릭터 id 들 (연출 중이 아니면 null), shake: 흔들린 거리, drawEffects }
+ * show : 연출이 전장에 더하는 것 (stage/index.js 의 boardLook). { spot: 지금 행동하는 캐릭터 id 들 (연출 중이 아니면 null), shake: 흔들린 거리, drawEffects,
+ *        drawUnit: 말을 그리는 함수 (없으면 기본 말) }
  */
 export function drawBoard(hover, show) {
   const { state } = app;
@@ -30,7 +31,7 @@ export function drawBoard(hover, show) {
   drawPlans(!!show.spot);
   // 지금 행동하는 캐릭터를 맨 위에
   const front = (u) => (show.spot?.includes(u.id) ? 1 : 0);
-  for (const u of [...state.units].sort((a, b) => front(a) - front(b))) drawToken(u, show.spot);
+  for (const u of [...state.units].sort((a, b) => front(a) - front(b))) (show.drawUnit ?? drawToken)(u, show.spot);
   drawTags();
   show.drawEffects(ctx);
   ctx.restore();
