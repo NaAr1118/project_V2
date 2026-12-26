@@ -363,7 +363,7 @@ function resolveCharges(state, actors) {
     }
     u.stage = Math.min(maxStage(state), stageOf(state, u) + 1);
     addLog(state, `  ⚡ ${unitLabel(state, u)}: 충전 ${u.stage}단계`);
-    state.events.push({ type: 'status', unitId: u.id, text: `충전 ${u.stage}단계` });
+    state.events.push({ type: 'status', unitId: u.id, text: `충전 ${u.stage}단계`, stage: u.stage });
   }
 }
 
@@ -574,6 +574,14 @@ function openZones(state, actors, timing) {
   updateZones(state, actors, timing);
 }
 
+/**
+ * state.events 는 이번에 일어난 일을 처리한 순서대로 적은 것으로, 화면 연출(src/scene.js)에만 쓰고 규칙에는 쓰지 않는다.
+ * mark 는 처리 순서의 경계: moves → pushes → actions → after. by 는 그 일을 일으킨 캐릭터
+ */
+const mark = (state, name) => state.events.push({ type: 'mark', name });
+/** 충전으로 바뀐 기술을 씀 */
+const showForm = (state, u, def) => def.form && state.events.push({ type: 'skill', unitId: u.id, name: def.name, stage: def.form });
+
 /** 같은 때 행동하는 캐릭터들을 함께 처리 (한 시기, 감지로 얻은 추가 행동, 감시 대응). openZones 다음에 부름 */
 function resolveTogether(state, actors, timing) {
   const watching = (u) => isWatch(state, u);
@@ -581,12 +589,15 @@ function resolveTogether(state, actors, timing) {
   armWatches(state, actors.filter(watching), timing);
   dropWindups(state, actors);
   const extraHits = [];
+  mark(state, 'moves');
   // 피해를 모두 적용한 뒤에 처리할 것: 수리, 밀어내기, 기절, 노출
   const after = { heals: [], knocks: [], stuns: [], exposes: [] };
   resolveMoves(state, actors.filter((u) => planOf(state, u).action === 'move'), timing, extraHits, after);
   const isPush = (u) => planOf(state, u).action === 'device' && planOf(state, u).skill === 'push';
+  mark(state, 'pushes');
   settleAims(state, actors.filter(isPush));
   resolvePushes(state, actors.filter(isPush), timing, extraHits, after);
+  mark(state, 'actions');
   settleAims(state, actors.filter((u) => !watching(u) && !isPush(u)));
   resolveActions(state, actors.filter((u) => ['attack', 'device'].includes(planOf(state, u).action) && !watching(u) && !isPush(u)), timing, extraHits, after);
   dropOrphanZones(state);
@@ -608,6 +619,8 @@ function resolveMoves(state, allMovers, timing, extraHits, after) {
     p.path = [free ?? p.path[0]];
   }
   const progress = new Map(movers.map((u) => [u, 0]));
+  const starts = new Map(movers.map((u) => [u, { x: u.x, y: u.y }]));
+  const stuck = [];
   const longest = Math.max(0, ...movers.map((u) => planOf(state, u).path.length));
   for (let step = 0; step < longest; step++) {
     let pending = movers.filter((u) => progress.get(u) === step && step < planOf(state, u).path.length);
@@ -631,19 +644,24 @@ function resolveMoves(state, allMovers, timing, extraHits, after) {
         changed = true;
       }
     }
-    for (const u of pending) addLog(state, `  ${unitLabel(state, u)}: 길이 막혀 멈춤`);
+    for (const u of pending) {
+      addLog(state, `  ${unitLabel(state, u)}: 길이 막혀 멈춤`);
+      stuck.push(u);
+    }
   }
   const landings = [];
   for (const u of movers) {
     if (!progress.get(u)) continue;
     const { boost } = planOf(state, u);
     const def = moveOf(state, u, boost);
+    state.events.push({ type: 'move', unitId: u.id, path: [starts.get(u), ...planOf(state, u).path.slice(0, progress.get(u))], leap: !!def.leap });
     addLog(state, `  ${unitLabel(state, u)} ${boost ? `[${def.name}]` : '이동'}`);
     if (!boost) continue;
-    state.events.push({ type: 'status', unitId: u.id, text: def.name });
+    showForm(state, u, def);
     spendStage(state, u);
     landings.push([u, def]);
   }
+  for (const u of stuck) state.events.push({ type: 'status', unitId: u.id, text: '길 막힘' });
   for (const [u, def] of landings) land(state, u, def, timing, extraHits, after);
 }
 
@@ -655,8 +673,8 @@ const alliesNear = (state, unit) => aliveUnits(state).filter((v) => v.side === u
 function land(state, u, def, timing, hits, after) {
   for (const v of foesNear(state, u)) {
     if (def.impact) hits.push({ a: u, victim: v, damage: deviceDamage(state, u, v, def.impact) });
-    if (def.landKnock) after.knocks.push({ v, from: { x: u.x, y: u.y } });
-    if (def.landDelay) delayUnit(state, v, def.landDelay, timing);
+    if (def.landKnock) after.knocks.push({ v, from: { x: u.x, y: u.y }, by: u.id });
+    if (def.landDelay) delayUnit(state, v, def.landDelay, timing, u.id);
   }
   if (def.landHeal) for (const ally of alliesNear(state, u)) after.heals.push({ a: u, ally, amount: def.landHeal });
 }
@@ -692,10 +710,12 @@ function resolvePushes(state, pushers, timing, extraHits, after) {
     const { target } = planOf(state, a);
     const suppressed = isBasicOnly(state, a);
     if (triggerWatches(state, a, 'device', null, extraHits).cancel) continue;
-    const { name, power = 0, aim, stun } = planDeviceOf(state, a); // 피해는 충전했을 때만
+    const def = planDeviceOf(state, a);
+    const { name, power = 0, aim, stun } = def; // 피해는 충전했을 때만
     addLog(state, `  ${unitLabel(state, a)}: [${name}]`);
+    if (!suppressed) showForm(state, a, def);
     spendStage(state, a);
-    state.events.push({ type: 'device', attackerId: a.id, kind: 'push', x: target.x, y: target.y });
+    state.events.push({ type: 'device', attackerId: a.id, kind: 'push', self: aim === 'self', x: target.x, y: target.y });
     if (suppressed) {
       logBasicOnly(state, a, '장치 효과 없음');
       continue;
@@ -704,21 +724,21 @@ function resolvePushes(state, pushers, timing, extraHits, after) {
     const victims = aim === 'self' ? foesNear(state, a) : v && v.side !== a.side ? [v] : [];
     if (!victims.length) addLog(state, '    밀어낼 적이 없음');
     for (const e of victims) {
-      jobs.push({ v: e, to: pushDest(state, a, e) });
+      jobs.push({ v: e, to: pushDest(state, a, e), by: a.id });
       if (power) extraHits.push({ a, victim: e, damage: deviceDamage(state, a, e, power) });
-      if (stun) after.stuns.push(e);
+      if (stun) after.stuns.push({ v: e, by: a.id });
     }
   }
   shove(state, jobs, timing);
 }
 
 /** 기절: 아직 행동 전이면 예정 행동이 취소됨. 취소됐는지 반환 */
-function stunUnit(state, v, timing) {
+function stunUnit(state, v, timing, by) {
   const p = planOf(state, v);
   const stopped = p.action !== 'none' && p.timing < timing;
   if (stopped) p.action = 'none';
   v.stunned = true;
-  state.events.push({ type: 'status', unitId: v.id, text: stopped ? '기절! 행동 취소' : '기절!' });
+  state.events.push({ type: 'status', unitId: v.id, text: stopped ? '기절! 행동 취소' : '기절!', by });
   return stopped;
 }
 
@@ -739,19 +759,21 @@ function shove(state, jobs, timing) {
       // 충돌: 밀려날 칸에 오브젝트가 있거나, 함께 밀려난 다른 적과 같은 칸에서 부딪힘
       const crash = typed(state) && (j.to && !free.includes(j) || free.some((o) => o.v !== j.v && o.to.x === j.to?.x && o.to.y === j.to?.y));
       if (crash) {
-        const stopped = stunUnit(state, j.v, timing);
+        state.events.push({ type: 'crash', unitId: j.v.id, x: j.to.x, y: j.to.y, by: j.by });
+        const stopped = stunUnit(state, j.v, timing, j.by);
         addLog(state, `    ${unitLabel(state, j.v)}: 뒤와 충돌해 기절 ${stopped ? '(예정 행동 취소)' : '(이미 행동했거나 같은 시기라 취소할 행동 없음)'}`);
         continue;
       }
       addLog(state, `    ${unitLabel(state, j.v)}: 뒤가 막혀 밀리지 않음`);
-      state.events.push({ type: 'status', unitId: j.v.id, text: '막힘' });
+      state.events.push({ type: 'status', unitId: j.v.id, text: '막힘', by: j.by });
       continue;
     }
     const { v, to } = j;
     v.x = to.x;
     v.y = to.y;
     addLog(state, `    ${unitLabel(state, v)}을(를) 1칸 밀어냄`);
-    state.events.push({ type: 'status', unitId: v.id, text: '밀려남' });
+    state.events.push({ type: 'knock', unitId: v.id, x: to.x, y: to.y, by: j.by });
+    state.events.push({ type: 'status', unitId: v.id, text: '밀려남', by: j.by });
     const p = planOf(state, v);
     if (p?.action !== 'move' || p.timing >= timing) continue;
     const dest = p.path.at(-1);
@@ -791,6 +813,7 @@ function resolveActions(state, allActors, timing, hits, after) {
     if (action === 'attack') {
       const victim = enemyAt(a, target.x, target.y);
       const atk = attackOf(state, a);
+      if (!basicOnly) showForm(state, a, atk);
       if (atk.lunge) lungeTo(state, a, target);
       const marks = attackMarks(state, a, atk, planOf(state, a), victim);
       spendStage(state, a);
@@ -814,9 +837,9 @@ function resolveActions(state, allActors, timing, hits, after) {
       for (const { v, ratio } of basicOnly ? marks.slice(0, 1) : marks) {
         hits.push({ a, victim: v, damage: ratio === 1 ? computeDamage(state, a, v, charge, boost) : deviceDamage(state, a, v, Math.floor(atk.damage * ratio)) });
         if (basicOnly) continue;
-        if (atk.knock) after.knocks.push({ v, from: { x: a.x, y: a.y }, dir: atk.pierce ? planOf(state, a).dir : null });
-        if (atk.stun && v === victim) after.stuns.push(v);
-        if (atk.expose) after.exposes.push(v);
+        if (atk.knock) after.knocks.push({ v, from: { x: a.x, y: a.y }, dir: atk.pierce ? planOf(state, a).dir : null, by: a.id });
+        if (atk.stun && v === victim) after.stuns.push({ v, by: a.id });
+        if (atk.expose) after.exposes.push({ v, by: a.id });
       }
       continue;
     }
@@ -826,8 +849,10 @@ function resolveActions(state, allActors, timing, hits, after) {
     if (planOf(state, a).skill === 'fire') a.windup = null;
     else a.cooldown = (dev.cooldown ?? 0) + 1; // 이번 턴 끝에 1 줄어들므로 +1
     addLog(state, `  ${unitLabel(state, a)}: [${dev.name}]`);
+    if (!basicOnly) showForm(state, a, dev);
     spendStage(state, a);
-    state.events.push({ type: 'device', attackerId: a.id, kind: dev.kind, x: target.x, y: target.y });
+    const reach = basicOnly ? 0 : dev.aim === 'self' ? 1 : dev.splashRadius ?? (dev.kind === 'blast' ? 1 : 0);
+    state.events.push({ type: 'device', attackerId: a.id, kind: dev.kind, self: dev.aim === 'self', x: target.x, y: target.y, radius: reach });
     if (basicOnly) {
       // 기본 행동만: blast 는 목표 칸 피해만 남고, 나머지 장치는 효과 자체가 부가 효과라 사라짐
       logBasicOnly(state, a, dev.kind === 'blast' ? '범위 피해 없음' : '장치 효과 없음');
@@ -840,7 +865,7 @@ function resolveActions(state, allActors, timing, hits, after) {
         const d = hexDistance(target, v);
         if (d < 1 || d > (dev.splashRadius ?? 1) || !enemyAt(a, v.x, v.y)) continue;
         hits.push({ a, victim: v, damage: deviceDamage(state, a, v, Math.floor(dev.power * (dev.splash ?? 0.5))) });
-        if (dev.knock) after.knocks.push({ v, from: target });
+        if (dev.knock) after.knocks.push({ v, from: target, by: a.id });
       }
       if (!hits.some((h) => h.a === a)) addLog(state, '    맞은 적 없음');
     } else if (dev.kind === 'heal') {
@@ -851,7 +876,7 @@ function resolveActions(state, allActors, timing, hits, after) {
     } else if (dev.kind === 'delay') {
       const victims = dev.splashRadius ? foesNear(state, a, dev.splashRadius, target) : [enemyAt(a, target.x, target.y)].filter(Boolean);
       if (!victims.length) addLog(state, '    빗나감 (빈 칸)');
-      for (const v of victims) delayUnit(state, v, dev.power, timing);
+      for (const v of victims) delayUnit(state, v, dev.power, timing, a.id);
     } else if (dev.kind === 'barrier') {
       state.barriers = state.barriers.filter((b) => !(b.x === target.x && b.y === target.y));
       state.barriers.push({ x: target.x, y: target.y, until: state.turn + (dev.duration ?? 1) });
@@ -864,10 +889,10 @@ function resolveActions(state, allActors, timing, hits, after) {
       h.victim.shield.amount -= blocked;
       h.damage -= blocked;
       addLog(state, `  ${unitLabel(state, h.victim)}: 보호막이 ${blocked} 막음`);
-      state.events.push({ type: 'status', unitId: h.victim.id, text: `보호막 -${blocked}` });
+      state.events.push({ type: 'status', unitId: h.victim.id, text: `보호막 -${blocked}`, by: h.a.id });
     }
     h.victim.hp = Math.max(0, h.victim.hp - h.damage);
-    state.events.push({ type: 'hit', attackerId: h.a.id, victimId: h.victim.id, damage: h.damage });
+    state.events.push({ type: 'hit', attackerId: h.a.id, victimId: h.victim.id, damage: h.damage, counter: !!h.counter });
     const how = h.reflected ? ' (반사)' : h.counter ? ' (반격)' : '';
     addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, h.victim)}: ${h.damage} 피해${how}${h.victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
   }
@@ -876,7 +901,7 @@ function resolveActions(state, allActors, timing, hits, after) {
     if (h.ally.hp <= 0) continue;
     if (h.shield) {
       h.ally.shield = { amount: Math.max(h.shield, h.ally.shield?.amount ?? 0), until: state.turn + 1 };
-      state.events.push({ type: 'status', unitId: h.ally.id, text: `보호막 ${h.ally.shield.amount}` });
+      state.events.push({ type: 'status', unitId: h.ally.id, text: `보호막 ${h.ally.shield.amount}`, by: h.a.id });
       addLog(state, `    ${unitLabel(state, h.ally)}: 보호막 ${h.ally.shield.amount}`);
     }
     const max = stats(state, h.ally).hp;
@@ -886,19 +911,20 @@ function resolveActions(state, allActors, timing, hits, after) {
       continue;
     }
     h.ally.hp += amount;
-    state.events.push({ type: 'heal', unitId: h.ally.id, amount });
+    state.events.push({ type: 'heal', unitId: h.ally.id, amount, by: h.a.id });
     addLog(state, `    ${unitLabel(state, h.ally)} ${amount} 수리`);
   }
-  const alive = (v) => v.hp > 0;
-  for (const v of after.exposes.filter(alive)) {
+  mark(state, 'after');
+  const alive = ({ v }) => v.hp > 0;
+  for (const { v, by } of after.exposes.filter(alive)) {
     v.exposed = true;
     addLog(state, `    ${unitLabel(state, v)}: 노출`);
-    state.events.push({ type: 'status', unitId: v.id, text: '노출' });
+    state.events.push({ type: 'status', unitId: v.id, text: '노출', by });
   }
-  for (const v of after.stuns.filter(alive)) {
-    addLog(state, `    ${unitLabel(state, v)}: 기절${stunUnit(state, v, timing) ? ' (예정 행동 취소)' : ''}`);
+  for (const { v, by } of after.stuns.filter(alive)) {
+    addLog(state, `    ${unitLabel(state, v)}: 기절${stunUnit(state, v, timing, by) ? ' (예정 행동 취소)' : ''}`);
   }
-  shove(state, after.knocks.filter((k) => alive(k.v)).map((k) => ({ v: k.v, to: knockDest(state, k) })), timing);
+  shove(state, after.knocks.filter(alive).map((k) => ({ v: k.v, to: knockDest(state, k), by: k.by })), timing);
 }
 
 /** 공격이 맞히는 적들: [{ v, ratio }]. victim 은 목표 칸의 적 (없을 수 있음) */
@@ -931,23 +957,25 @@ function lungeTo(state, a, target) {
   const spot = hexNeighbors(target.x, target.y)
     .filter((c) => inBounds(state, c.x, c.y) && !unitAt(state, c.x, c.y) && !barrierAt(state, c.x, c.y))
     .sort((m, n) => hexDistance(a, m) - hexDistance(a, n))[0];
-  if (spot) Object.assign(a, { x: spot.x, y: spot.y });
+  if (!spot) return;
+  state.events.push({ type: 'lunge', unitId: a.id, path: [{ x: a.x, y: a.y }, { x: spot.x, y: spot.y }] });
+  Object.assign(a, { x: spot.x, y: spot.y });
 }
 
 /** 아직 행동 전이면 시기를 늦춘다. 1 아래로 밀리면 행동 취소 */
-function delayUnit(state, v, power, timing) {
+function delayUnit(state, v, power, timing, by) {
   const p = planOf(state, v);
   if (!p || p.timing >= timing || p.action === 'none') {
     addLog(state, `    ${unitLabel(state, v)}은(는) 이미 행동했거나 같은 시기라 효과 없음`);
   } else if (p.timing - power < 1) {
     p.action = 'none';
     addLog(state, `    ${unitLabel(state, v)}의 행동이 취소됨 (시기 1 미만)`);
-    state.events.push({ type: 'status', unitId: v.id, text: '취소' });
+    state.events.push({ type: 'status', unitId: v.id, text: '취소', by });
   } else {
     p.timing -= power;
     if (!state.ticks.includes(p.timing)) state.ticks = [...state.ticks, p.timing].sort((x, y) => y - x);
     addLog(state, `    ${unitLabel(state, v)}의 행동이 시기 ${p.timing}로 늦춰짐`);
-    state.events.push({ type: 'status', unitId: v.id, text: `지연 → ${p.timing}` });
+    state.events.push({ type: 'status', unitId: v.id, text: `지연 → ${p.timing}`, by });
   }
 }
 
@@ -1089,6 +1117,7 @@ function updateZones(state, actors, timing) {
     const dev = skillOf(state, u);
     const old = before.find((z) => z.watcherId === u.id);
     const recast = isWatch(state, u) && isSurveil(dev);
+    if (recast && !suppressed.has(u)) showForm(state, u, dev);
     if (recast) spendStage(state, u);
     if (recast && suppressed.has(u)) {
       logBasicOnly(state, u, '장치 효과 없음');

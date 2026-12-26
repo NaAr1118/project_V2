@@ -15,6 +15,8 @@
 //            unit(대상 지정: 캐릭터를 고름. 움직여도 따라가고, 실행할 때 사거리 밖이면 취소. 턴 내 충전 없음)
 //            line(방향 지정: 6방향 중 하나. 사용자를 따라 움직이고 취소되지 않음. 길이 = 최대 사거리, 최소 사거리는 무시)
 // weapon   : 공격 수단 (설명용)
+// strike   : 공격 연출의 모양 (src/board.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
+//            다가가서: swing(휘두르기)·thrust(찌르기)·punch(주먹)·bite(물기). 규칙에는 영향 없음
 // moveForms, attackForms, device.forms, push.forms : 충전 단계별로 바뀌는 기술 [1단계, 2단계]
 //   그 단계로 쓰면 원래 기술에 적힌 값을 덮어씀 (rules.turnMode 가 stage 일 때)
 //   공통    : name, description, plus(피해·수리에 더하는 값), range, aim(원래와 같거나 self 만 — 본보기로 실행 중에 단계가 오를 수 있음)
@@ -54,7 +56,7 @@ export const CHARACTERS = {
   sweeper: {
     name: '브론웬 크레인', role: '청소부', symbol: '청',
     hp: 11, speed: 4, range: [1, 2], damage: 7, defense: 1, aim: 'line',
-    weapon: '증기압 산탄포',
+    weapon: '증기압 산탄포', strike: 'shell',
     moveForms: [
       { name: '증기 돌진', range: 2, impact: 3, description: '2칸까지 돌진하고, 도착한 곳 주변의 적에게 3 피해.' },
       { name: '보일러 돌파', range: 3, impact: 5, landKnock: true, description: '3칸까지 돌진하고, 도착한 곳 주변의 적에게 5 피해를 주며 1칸 밀어낸다.' },
@@ -81,7 +83,7 @@ export const CHARACTERS = {
   disruptor: {
     name: '핀치', role: '와해꾼', symbol: '와',
     hp: 8, speed: 7, range: [1, 2], damage: 3, defense: 0, aim: 'unit',
-    weapon: '태엽 폭죽과 갈고리 장치',
+    weapon: '태엽 폭죽과 갈고리 장치', strike: 'spark',
     moveForms: [
       { name: '갈고리 질주', range: 3, description: '한 번에 3칸까지 이동한다.' },
       { name: '연막 도약', range: 3, leap: true, landDelay: 2, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동하고, 도착한 곳 주변 적의 시기를 2 늦춘다.' },
@@ -113,7 +115,7 @@ export const CHARACTERS = {
   mender: {
     name: '오토 브래스웰', role: '수선인', symbol: '수',
     hp: 14, speed: 3, range: [1, 1], damage: 3, defense: 3, aim: 'unit',
-    weapon: '대형 렌치',
+    weapon: '대형 렌치', strike: 'swing',
     moveForms: [
       { name: '현장 출동', range: 2, landHeal: 3, description: '2칸까지 이동하고, 도착하면 자신과 주변 아군을 3 수리한다.' },
       { name: '긴급 출동', range: 3, leap: true, landHeal: 5, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동하고, 도착하면 자신과 주변 아군을 5 수리한다.' },
@@ -136,7 +138,7 @@ export const CHARACTERS = {
   watcher: {
     name: '이졸데 렌즈', role: '주시자', symbol: '주',
     hp: 8, speed: 5, range: [2, 4], damage: 4, defense: 0, aim: 'area',
-    weapon: '망원 조준경이 달린 전기 투사기',
+    weapon: '망원 조준경이 달린 전기 투사기', strike: 'bolt',
     moveForms: [
       { name: '이동 관측', range: 2, keepZone: true, description: '감시를 유지한 채 2칸까지 이동한다.' },
       { name: '활공 관측', range: 3, leap: true, keepZone: true, description: '감시를 유지한 채 다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
@@ -161,7 +163,7 @@ export const CHARACTERS = {
   guard: {
     name: '태엽 경비병', role: '경비', symbol: '경',
     hp: 10, speed: 3, range: [1, 1], damage: 4, defense: 1, aim: 'unit',
-    weapon: '톱니 창',
+    weapon: '톱니 창', strike: 'thrust',
     moveForms: [
       { name: '태엽 행군', range: 2, description: '2칸까지 이동한다.' },
       { name: '태엽 강행군', range: 3, description: '3칸까지 이동한다.' },
@@ -183,7 +185,7 @@ export const CHARACTERS = {
   golem: {
     name: '증기 골렘', role: '중장', symbol: '골',
     hp: 16, speed: 2, range: [1, 1], damage: 6, defense: 2, aim: 'line',
-    weapon: '피스톤 주먹',
+    weapon: '피스톤 주먹', strike: 'punch',
     moveForms: [
       { name: '육중한 돌진', range: 2, impact: 3, description: '2칸까지 돌진하고, 도착한 곳 주변의 적에게 3 피해.' },
       { name: '지축 돌진', range: 2, impact: 5, landKnock: true, description: '2칸까지 돌진하고, 도착한 곳 주변의 적에게 5 피해를 주며 1칸 밀어낸다.' },
@@ -209,7 +211,7 @@ export const CHARACTERS = {
   sniper: {
     name: '조준 인형', role: '저격', symbol: '조',
     hp: 7, speed: 4, range: [2, 3], damage: 4, defense: 0, aim: 'line',
-    weapon: '공기총',
+    weapon: '공기총', strike: 'shot',
     moveForms: [
       { name: '재배치', range: 2, description: '2칸까지 이동한다.' },
       { name: '신속 재배치', range: 3, description: '3칸까지 이동한다.' },
@@ -223,7 +225,7 @@ export const CHARACTERS = {
   hound: {
     name: '태엽 사냥개', role: '추적', symbol: '견',
     hp: 7, speed: 6, range: [1, 1], damage: 3, defense: 0, aim: 'unit',
-    weapon: '강철 이빨',
+    weapon: '강철 이빨', strike: 'bite',
     moveForms: [
       { name: '전력 질주', range: 3, description: '3칸까지 이동한다.' },
       { name: '사냥 도약', range: 3, leap: true, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
