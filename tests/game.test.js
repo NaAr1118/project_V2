@@ -5,9 +5,9 @@ import { GAME_DATA } from '../data/index.js';
 import {
   createGame, key, planMove, planAttack, setTiming, startBattle, runNextTick, planOf, unitAt,
   reachableTiles, stats,
-} from '../src/game.js';
+} from '../src/rules/index.js';
 import { hexDistance, hexNeighbors } from '../src/hex.js';
-import { planSide } from '../src/ai.js';
+import { planSide } from '../src/rules/index.js';
 
 // 이 파일의 이전 규칙 테스트는 이전 기본값 기준. 세 지정 유형은 아래쪽 typedGame 에서 따로 켠다
 Object.assign(GAME_DATA.rules, { turnMode: 'classic', aimMode: 'tile' });
@@ -108,7 +108,7 @@ test('AI끼리 붙여도 게임이 끝난다', () => {
 });
 
 // ---------- 장치 ----------
-import { planDevice, deviceReady } from '../src/game.js';
+import { planDevice, deviceReady } from '../src/rules/index.js';
 
 const byChar = (g, c) => g.units.find((u) => u.character === c);
 const enemies = (g) => g.units.filter((u) => u.side === 'enemy');
@@ -182,7 +182,7 @@ test('증기 장막(barrier 장치): 그 칸으로 이동할 수 없고 다음 �
 });
 
 // ---------- 속도 · 충전 공격 ----------
-import { chargeOf, computeDamage, speedOf } from '../src/game.js';
+import { chargeOf, computeDamage, speedOf } from '../src/rules/index.js';
 
 test('모든 캐릭터 속도는 1~9', () => {
   for (const [id, c] of Object.entries(GAME_DATA.characters)) assert.ok(c.speed >= 1 && c.speed <= 9, id);
@@ -337,7 +337,7 @@ test('노출: 이번 턴 받는 피해 증가, 턴이 끝나면 풀림', () => {
 });
 
 // ---------- 주시자의 감시 구역 ----------
-import { zoneOf, isMarked, confirmPlans } from '../src/game.js';
+import { zoneOf, isMarked, confirmPlans } from '../src/rules/index.js';
 
 /** 감시 시험용 배치: 주시자와 적 하나만 의미 있게 두고 나머지 적은 멀리. 적 체력은 넉넉하게 */
 function surveil(mode, foe = 'guard') {
@@ -635,7 +635,7 @@ test('적 AI: aiSpecials 면 수리·범위 장치·충전을 쓰고, 끄면 쓰
 });
 
 // ---------- 턴 충전 구조와 밀치기 ----------
-import { deviceTiles, pushDest } from '../src/game.js';
+import { deviceTiles, pushDest } from '../src/rules/index.js';
 
 /** 청소부(3,2)·와해꾼·골렘을 떼어 놓은 전장. foe 는 (x, y)에 HP 50 */
 function windupGame(turnMode = 'windup', mode = 'basic') {
@@ -800,7 +800,7 @@ test('모든 전투 구조에서 AI끼리 붙여도 게임이 끝나고, 턴 충
 
 // ---------- 행동의 세 지정 유형 (rules.aimMode 'typed') ----------
 
-import { aimCell, attackableTiles } from '../src/game.js';
+import { aimCell, attackableTiles } from '../src/rules/index.js';
 
 /** 모두 구석으로 치운 전장. put 으로 필요한 캐릭터만 배치 */
 function typedGame(turnMode = 'push', mode = 'basic') {
@@ -948,6 +948,24 @@ test('턴 충전: 추가 이동 뒤에도 목표 칸이 사거리 안이면 발�
   }
 });
 
+test('추가 이동: 원래 행동이 충전이면 옮긴 자리에서 그대로 충전', () => {
+  for (const aimMode of ['typed', 'tile']) {
+    const { g, put } = typedGame('stage', 'detectMove');
+    g.aimMode = aimMode;
+    const s = put('sweeper', 2, 4);
+    const e = put('guard', 3, 4);
+    g.zones.push({ watcherId: byChar(g, 'watcher').id, side: 'player', effect: 'detectMove', timing: 1, x: 3, y: 4, radius: 1, marked: [e.id] });
+    assert.ok(planAttack(g, e, s.x, s.y));
+    assert.ok(planCharge(g, s));
+    assert.equal(confirmPlans(g), 'detected');
+    assert.ok(planMove(g, s, 1, 4));
+    assert.equal(confirmPlans(g), 'bonus');
+    assert.equal(planOf(g, s).action, 'charge');
+    runAll(g);
+    assert.equal(s.stage, 1);
+  }
+});
+
 test('노려짐: 대상 지정은 지목된 아군만, 방향 지정은 길 위의 아군 모두', () => {
   const { g, put } = typedGame('push', 'detectMove');
   const w = byChar(g, 'watcher');
@@ -974,7 +992,7 @@ test('세 유형에서도 모든 전투 구조의 AI 대전이 무승부 제한 
 
 // ---------- 충전 행동 (turnMode 'stage') 과 감시 대응 (mode 'respond') ----------
 
-import { planCharge, chargeBlocked } from '../src/game.js';
+import { planCharge, chargeBlocked } from '../src/rules/index.js';
 
 const stageGame = () => typedGame('stage', 'respond');
 const watchZone = (g, x, y, radius = 1) => g.zones.push({
@@ -1134,7 +1152,7 @@ test('충전 행동 구조에서도 AI 대전이 무승부 제한 전에 끝나�
 
 // ---------- 충전 단계별 기술 (forms) ----------
 
-import { moveOf, attackOf, skillOf } from '../src/game.js';
+import { moveOf, attackOf, skillOf } from '../src/rules/index.js';
 
 /** 단계를 정해 두고 시작하는 전장 */
 function formGame(id, stage, x = 5, y = 4) {

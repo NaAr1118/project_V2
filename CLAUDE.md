@@ -22,11 +22,12 @@
 - 행동의 세 지정 유형(사용자 지정, rules.aimMode 'typed', 데이터의 aim): area(범위: 칸 지정, 사용자가 움직여 칸이 사거리 밖이면 취소)·unit(대상: 캐릭터 지정, 대상이나 사용자가 움직여도 사거리 안이면 맞음, 밖이면 취소)·line(방향: 6방향, 사용자를 따라가고 이동으로 취소되지 않음). 판정은 행동하는 순간의 위치(settleAims·aimCell). 'tile'은 이전 규칙(비교용).
   - 밀치기 충돌: 밀려날 칸에 다른 오브젝트가 있으면 충돌. 위치 이동 없이 밀려나던 쪽이 기절해 행동이 취소됨(사용자 지정). unit.stunned, 이번 턴 끝까지(다음 턴까지 이어질지는 사용자 확인 중).
   - Claude 제안(미확정): 캐릭터별 유형 배정, line은 처음 만나는 상대편에게 막히고 쓰는 쪽 아군은 통과, 최소 사거리 안쪽도 사거리 밖으로 봄(line은 최소 사거리 없음), unit 공격은 턴 내 충전 제외, 맵 끝으로 밀면 충돌 아님.
-- 관계와 시너지(사용자 지정, data/synergies.js, game.js의 '관계와 시너지' 절): 과열 경쟁(라이벌이 같은 적을 노림, 대상 판정은 감시 대응과 같은 threatens)·본보기(그 시기에 적·아군 통틀어 단독 행동). 두 개는 예시이고 더 추가될 예정. 속도 ±1은 행동 시기를 옮기는 것이 아니라 고를 수 있는 속도의 최대값 변화(topTiming, 사용자 지정). 효과는 unit.fx(그 턴), 승점은 state.scores(전투 내내).
+- 관계와 시너지(사용자 지정, data/synergies.js, src/rules/synergy.js): 과열 경쟁(라이벌이 같은 적을 노림, 대상 판정은 감시 대응과 같은 threatens)·본보기(그 시기에 적·아군 통틀어 단독 행동). 두 개는 예시이고 더 추가될 예정. 속도 ±1은 행동 시기를 옮기는 것이 아니라 고를 수 있는 속도의 최대값 변화(topTiming, 사용자 지정). 효과는 unit.fx(그 턴), 승점은 state.scores(전투 내내).
   - Claude 기본값(미확정): 라이벌 브론웬↔핀치, 동경 핀치→오토(설정에서 변경 가능). 경쟁은 계획이 바뀔 때마다 다시 판정하고 전투 시작 때 고정. 최대값이 줄어 고른 시기가 넘치면 최대값으로 보고, 풀리면 고른 시기로 복귀(plan.timing은 고른 값, actualTiming이 실제). 승점은 라이벌보다 먼저 행동해 처치했을 때만(나중·동시는 없음). 이동·충전도 행동으로 세고 대기는 제외. 충전 +1은 공격·기술에만, 최대 단계를 넘을 수 있음. 동경하는 쪽 피해 +1은 발생 뒤의 행동부터. 대응 행동은 본보기를 일으키지 않음.
-- 전투 연출(사용자가 고르기를 맡김, 선택·수치는 Claude 제안): 규칙은 동시 처리 그대로, 화면만 나누어 보여줌. game.js 가 state.events 에 처리 순서대로 기록(mark·by) → src/scene.js 가 순서표(순수 함수) → src/board.js 가 재생. 규칙이 먼저 끝까지 계산된 뒤 재생하므로 연출 중(app.scene)에는 state 가 이미 다음 상태이고, 화면의 위치·체력은 tokens 의 값. 연출 중 planning()은 false.
+- 전투 연출(사용자가 고르기를 맡김, 선택·수치는 Claude 제안): 규칙은 동시 처리 그대로, 화면만 나누어 보여줌. 규칙이 state.events 에 처리 순서대로 기록(record, mark·by) → src/stage/scene.js 가 순서표(순수 함수) → player.js 가 재생 → cues.js 가 하나씩 보여줌. 규칙이 먼저 끝까지 계산된 뒤 재생하므로 연출 중(app.showing)에는 state 가 이미 다음 상태이고, 화면의 위치·체력은 board/tokens.js 의 값.
+  - 연출은 바뀔 수 있음(사용자가 방향을 다시 생각 중). 게임이 연출을 아는 곳은 frame.js·main.js 뿐이고 stage/index.js 의 stage 객체(play·step·reset·boardLook·drawFront)만 씀. 다른 연출로 바꿀 때는 같은 함수를 가진 객체로 교체하고 다른 폴더는 고치지 말 것. 연출 중 planning()은 false.
   - 새 규칙이 위치·체력을 바꾸면 사건(move·knock·lunge·hit·heal)도 기록할 것. 빠지면 tests/scene.test.js 가 실패.
-  - 클로즈업(사용자 지정, 림버스 컴퍼니 참고): 캐릭터 수집형(서브컬처) 장르라 캐릭터를 보여주는 것이 목적. 그 시기에 혼자 행동하거나 2단계 기술을 쓸 때 캐릭터의 전신·동작·피해량을 크게 보여줌. scene.js 의 close → src/closeup.js(무대) → src/figures.js(관절 인형 그림과 자세).
+  - 클로즈업(사용자 지정, 림버스 컴퍼니 참고): 캐릭터 수집형(서브컬처) 장르라 캐릭터를 보여주는 것이 목적. 그 시기에 혼자 행동하거나 2단계 기술을 쓸 때 캐릭터의 전신·동작·피해량을 크게 보여줌. stage/scene.js 의 close → closeup.js(무대) → figures.js(관절 인형 그림과 자세).
     - Claude 제안(미확정): 이동·충전·감시도 '행동'으로 세지만 그것만으로는 나오지 않음, 빗나가면 없음, 누르면 넘김, 설정 fx.closeup(all·big·off), 캐릭터 8명의 생김새. 원화가 생기면 figures.js 의 drawFigure 에서 교체.
   - 뺀 것: 모든 공격에 나오는 확대 카메라, 결과 미리보기(숨긴 계획과 충돌), 다시보기, 매번 나오는 컷신. 전장 확대는 승부를 낸 순간에만.
   - 연출 설정(fx: speed·closeup·strong·sound)은 캐릭터 설정과 따로 저장하고 바로 적용. ui.reduced 면 이동·흔들림·조각 없이 순서만 유지.
@@ -34,8 +35,13 @@
 - UI는 HTML로 짜지 않음(사용자 지정): 메뉴·HUD·패널·설정·결과까지 전부 캔버스 하나에 직접 그리고 입력도 캔버스에서 처리. HTML 요소·CSS로 화면을 추가하지 말 것. 놋쇠·무쇠·톱니 스팀펑크 스타일(Claude 제안).
 - 반응형(사용자 지정): 배치는 pickLayout이 wide(데스크톱·태블릿 가로)·tall(세로)·short(휴대폰 가로) 중에서 고르고 UI 배율 ui.s를 정함. 좌표는 CSS 픽셀이 아니라 UI 단위. 노치는 ui.safe. Claude 제안: tall은 맵을 90도 돌려 아군이 아래, 좌우 패널 대신 아래 패널 하나. short는 행동 시기 버튼이 오른쪽 아래.
 - 새 버튼·화면을 추가하면 `tests/ui.test.js`가 화면 크기별로 버튼 위치와 크기를 확인. 그리기 함수는 measure()로 두 번 불릴 수 있으니 상태를 바꾸지 말 것.
-- 밸런스/콘텐츠는 `data/`, 규칙은 `src/game.js`(DOM 사용 금지), 헥스 계산은 `src/hex.js`, 진행·명령·표시 글은 `src/app.js`, 연출 순서는 `src/scene.js`, 효과음은 `src/sound.js`, 그리기는 `src/ui.js`(부품)·`src/board.js`(전장)·`src/screens.js`(화면)·`src/closeup.js`·`src/figures.js`(클로즈업), 입력과 갱신은 `src/main.js`.
+- 코드 구조: 폴더끼리 정해진 방향으로만 불러 씀 (tests/structure.test.js 가 확인. 새 폴더·방향이 필요하면 그 시험의 ALLOWED 도 고칠 것).
+  - `data/` 밸런스·콘텐츠, `src/hex.js` 헥스 계산, `src/sound.js` 효과음.
+  - `src/rules/` 규칙(DOM·화면 금지). 밖에서는 `rules/index.js` 로만 불러 씀. 파일별 역할과 순서는 index.js 위의 설명. 기술 종류를 늘리면 skills.js·aim.js·strikes.js(DEVICE_EFFECTS), 적 판단은 ai.js.
+  - `src/ui/` 그리기 부품(게임을 모름), `src/app/` 상태(store.js)·진행(flow.js)·명령(commands.js)·설정·표시 글. 연출과 화면을 모르고 app.onChange·onEvents·onNewGame 으로만 알림.
+  - `src/board/` 전장, `src/screens/` HUD·패널·메뉴·설정 화면(배치는 layout.js), `src/stage/` 전투 연출.
+  - `src/frame.js` 그리는 순서, `src/input.js` 입력, `src/main.js` 시작과 이어 주기.
 - 사용자가 게임 안 "캐릭터 설정 → 설정 내보내기" JSON을 주면 `data/characters.js`에 반영.
 - 변경 후 `npm test` 실행. 새 규칙을 추가하면 `tests/game.test.js`에 테스트도 추가.
 - 플레이 버전을 공유할 때는 `npm run build:single` 로 `dist/game.html`을 만들어 아티팩트로 게시.
-- `tools/build-single.mjs`는 모듈을 단순히 이어 붙이므로, 모듈끼리 최상위 이름이 겹치면 안 됩니다.
+- `tools/build-single.mjs`는 모듈을 단순히 이어 붙이므로, 모듈끼리 최상위 이름이 겹치면 안 됩니다(겹치면 빌드와 구조 시험이 실패). `import … as`·`export … as` 도 쓰지 말 것.

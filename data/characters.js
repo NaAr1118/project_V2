@@ -15,7 +15,7 @@
 //            unit(대상 지정: 캐릭터를 고름. 움직여도 따라가고, 실행할 때 사거리 밖이면 취소. 턴 내 충전 없음)
 //            line(방향 지정: 6방향 중 하나. 사용자를 따라 움직이고 취소되지 않음. 길이 = 최대 사거리, 최소 사거리는 무시)
 // weapon   : 공격 수단 (설명용)
-// strike   : 공격 연출의 모양 (src/board.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
+// strike   : 공격 연출의 모양 (src/stage/styles.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
 //            다가가서: swing(휘두르기)·thrust(찌르기)·punch(주먹)·bite(물기). 규칙에는 영향 없음
 // moveForms, attackForms, device.forms, push.forms : 충전 단계별로 바뀌는 기술 [1단계, 2단계]
 //   그 단계로 쓰면 원래 기술에 적힌 값을 덮어씀 (rules.turnMode 가 stage 일 때)

@@ -3,7 +3,7 @@
 //
 // 좌표: 발밑이 (0, 0), 위가 -, 키는 약 100. 늘 오른쪽을 보고 그린 뒤 dir 로 뒤집음
 
-import { PAL, gearPath, clamp, mixNum } from './ui.js';
+import { clamp, gearPath, mixNum, PAL } from '../ui/index.js';
 
 // 자세: lean 몸 기울기, crouch 낮추기(0~1), x 앞으로 나감, hand 앞손·off 뒷손 위치(어깨 기준), aim 무기 각도, step 발 벌림, head 고개
 const POSES = {
