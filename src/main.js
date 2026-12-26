@@ -11,6 +11,7 @@ import {
   pickLayout, boardFrame, drawBackdrop, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog,
   drawBanner, drawCutin, drawMenu, drawResult, drawSettings,
 } from './screens.js';
+import { drawCloseup } from './closeup.js';
 import { unlockSound } from './sound.js';
 
 const canvas = document.getElementById('game');
@@ -76,6 +77,7 @@ function frame(now) {
     drawLog(mode);
     drawUnitPanels(mode);
     drawTimeline(mode);
+    drawCloseup();
     drawCutin();
     drawResult(mode);
   }

@@ -6,7 +6,8 @@ import { GAME_DATA } from '../data/index.js';
 import { ui } from '../src/ui.js';
 import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles, battleOrder, setFx, confirmTurn, planning } from '../src/app.js';
 import { planSide } from '../src/ai.js';
-import { resetBoard, updateView, drawBoard, tilePoint, tileAt, playEvents, stepScene, scenePlaying } from '../src/board.js';
+import { resetBoard, updateView, drawBoard, tilePoint, tileAt, playEvents, stepScene, scenePlaying, closeShot, skipShot } from '../src/board.js';
+import { drawCloseup } from '../src/closeup.js';
 import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings, drawCutin } from '../src/screens.js';
 
 const gradient = { addColorStop() {} };
@@ -38,7 +39,7 @@ function draw([w, h, t, r, b, l]) {
     const { rect, focus } = boardFrame(mode);
     updateView(rect, focus, mode === 'tall', true, 16);
     drawBoard(null);
-    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawCutin, drawResult]) f(mode);
+    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawCloseup, drawCutin, drawResult]) f(mode);
   }
   drawSettings(mode);
   return { mode, rect: app.menu ? null : boardFrame(mode).rect };
@@ -231,4 +232,34 @@ test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막�
     setFx('strong', true);
     t.mock.timers.reset();
   }
+});
+
+test('클로즈업: 모든 캐릭터가 그려지고, 누르면 넘어가며, 끄면 나오지 않는다', () => {
+  begin();
+  const [a, b] = ['player', 'enemy'].map((side) => app.state.units.find((u) => u.side === side));
+  const start = () => {
+    app.state.events = [{ type: 'mark', name: 'actions' }, { type: 'hit', attackerId: a.id, victimId: b.id, damage: 3 }];
+    ui.reduced = false;
+    playEvents(() => {});
+    stepScene(50);
+  };
+  for (const c of Object.keys(GAME_DATA.characters)) {
+    a.character = c;
+    for (const size of Object.values(SCREENS)) {
+      resetBoard();
+      start();
+      while (closeShot()) { draw(size); assert.equal(ui.hits.at(-1).id, 'close-skip'); stepScene(150); }
+    }
+  }
+  resetBoard();
+  start();
+  skipShot();
+  for (let i = 0; i < 5; i++) stepScene(50);
+  assert.equal(closeShot(), null);
+  resetBoard();
+  setFx('closeup', 'off');
+  start();
+  assert.equal(closeShot(), null);
+  setFx('closeup', 'all');
+  resetBoard();
 });

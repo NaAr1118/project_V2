@@ -41,7 +41,7 @@ test('모든 전투 구조에서 연출을 끝까지 재생하면 위치와 체�
               while (g.phase === 'execute') {
                 const before = shown(g);
                 runNextTick(g);
-                const scene = buildScene(g.events, before, { styleOf: styleOf(g), finale: !!g.winner });
+                const scene = buildScene(g.events, before, { styleOf: styleOf(g), finale: !!g.winner, closeup: ['all', 'big', 'off'][g.turn % 3] });
                 assert.deepEqual(replay(before, scene), shown(g), `${mode} ${aim} ${map.id} ${g.turn}턴`);
                 assert.ok(scene.cues.every((c, i) => c.at >= (scene.cues[i - 1]?.at ?? 0) && c.at <= scene.length));
                 const falls = scene.cues.filter((c) => c.type === 'fall').map((c) => c.unitId).sort();
@@ -82,6 +82,25 @@ test('2단계 기술에만 이름 장면이 나오고, 피해가 클수록 오�
   assert.ok(at(by(2, 2), 'cutin') < at(by(2, 2), 'act'));
   const [weak, strong] = [by(1, 2), by(1, 8)].map((s) => s.cues.find((c) => c.type === 'impact'));
   assert.ok(strong.stop > weak.stop && strong.shake > weak.shake);
+});
+
+test('클로즈업: 그 시기에 혼자 행동하거나 2단계 기술을 쓸 때만 나온다', () => {
+  const shot = (events, closeup = 'all') => buildScene(events, duel, { closeup }).cues.find((c) => c.type === 'close');
+  const skill = (stage) => ({ type: 'skill', unitId: 1, name: '기술', stage });
+  const move = { type: 'move', unitId: 3, path: [{ x: 3, y: 1 }, { x: 3, y: 2 }] };
+  const solo = shot([mark('actions'), hit(1, 2, 3), hit(1, 3, 2)]);
+  assert.equal(solo.unitId, 1);
+  assert.deepEqual(solo.cast.map((c) => [c.id, c.hp, c.damage]), [[2, 5, 3], [3, 9, 2]]);
+  assert.ok(0 < solo.actAt && solo.actAt < solo.hitAt && solo.hitAt < solo.ms);
+  assert.equal(shot([mark('actions'), hit(1, 3, 2), hit(2, 3, 2)]), undefined, '둘이 공격');
+  assert.equal(shot([mark('moves'), move, mark('actions'), hit(1, 2, 2)]), undefined, '다른 캐릭터가 이동');
+  assert.equal(shot([mark('moves'), { type: 'status', unitId: 3, text: '충전 1단계', stage: 1 }, mark('actions'), hit(1, 2, 2)]), undefined, '다른 캐릭터가 충전');
+  assert.equal(shot([mark('actions'), { type: 'miss', attackerId: 1, x: 5, y: 5 }]), undefined, '빗나감');
+  assert.ok(shot([mark('actions'), skill(2), hit(1, 3, 2), hit(2, 3, 2)]).big, '함께 행동해도 2단계 기술');
+  assert.equal(shot([mark('actions'), hit(1, 2, 3)], 'big'), undefined);
+  assert.ok(shot([mark('actions'), skill(2), hit(1, 2, 3)], 'big'));
+  const off = buildScene([mark('actions'), skill(2), hit(1, 2, 3)], duel, { closeup: 'off' });
+  assert.ok(at(off, 'close') == null && at(off, 'cutin') != null, '끄면 이름 장면');
 });
 
 test('아무 일도 없으면 기다리지 않는다', () => {

@@ -26,13 +26,15 @@
   - Claude 기본값(미확정): 라이벌 브론웬↔핀치, 동경 핀치→오토(설정에서 변경 가능). 경쟁은 계획이 바뀔 때마다 다시 판정하고 전투 시작 때 고정. 최대값이 줄어 고른 시기가 넘치면 최대값으로 보고, 풀리면 고른 시기로 복귀(plan.timing은 고른 값, actualTiming이 실제). 승점은 라이벌보다 먼저 행동해 처치했을 때만(나중·동시는 없음). 이동·충전도 행동으로 세고 대기는 제외. 충전 +1은 공격·기술에만, 최대 단계를 넘을 수 있음. 동경하는 쪽 피해 +1은 발생 뒤의 행동부터. 대응 행동은 본보기를 일으키지 않음.
 - 전투 연출(사용자가 고르기를 맡김, 선택·수치는 Claude 제안): 규칙은 동시 처리 그대로, 화면만 나누어 보여줌. game.js 가 state.events 에 처리 순서대로 기록(mark·by) → src/scene.js 가 순서표(순수 함수) → src/board.js 가 재생. 규칙이 먼저 끝까지 계산된 뒤 재생하므로 연출 중(app.scene)에는 state 가 이미 다음 상태이고, 화면의 위치·체력은 tokens 의 값. 연출 중 planning()은 false.
   - 새 규칙이 위치·체력을 바꾸면 사건(move·knock·lunge·hit·heal)도 기록할 것. 빠지면 tests/scene.test.js 가 실패.
-  - 뺀 것: 확대 화면으로 전환하는 공격 카메라, 결과 미리보기(숨긴 계획과 충돌), 다시보기, 매번 나오는 컷신. 확대는 승부를 낸 순간에만.
-  - 연출 설정(fx: speed·strong·sound)은 캐릭터 설정과 따로 저장하고 바로 적용. ui.reduced 면 이동·흔들림·조각 없이 순서만 유지.
+  - 클로즈업(사용자 지정, 림버스 컴퍼니 참고): 캐릭터 수집형(서브컬처) 장르라 캐릭터를 보여주는 것이 목적. 그 시기에 혼자 행동하거나 2단계 기술을 쓸 때 캐릭터의 전신·동작·피해량을 크게 보여줌. scene.js 의 close → src/closeup.js(무대) → src/figures.js(관절 인형 그림과 자세).
+    - Claude 제안(미확정): 이동·충전·감시도 '행동'으로 세지만 그것만으로는 나오지 않음, 빗나가면 없음, 누르면 넘김, 설정 fx.closeup(all·big·off), 캐릭터 8명의 생김새. 원화가 생기면 figures.js 의 drawFigure 에서 교체.
+  - 뺀 것: 모든 공격에 나오는 확대 카메라, 결과 미리보기(숨긴 계획과 충돌), 다시보기, 매번 나오는 컷신. 전장 확대는 승부를 낸 순간에만.
+  - 연출 설정(fx: speed·closeup·strong·sound)은 캐릭터 설정과 따로 저장하고 바로 적용. ui.reduced 면 이동·흔들림·조각 없이 순서만 유지.
 - 장치는 최종 기획에서 별도 행동이 아니라 일반 행동에 붙는 개념이 될 예정(사용자).
 - UI는 HTML로 짜지 않음(사용자 지정): 메뉴·HUD·패널·설정·결과까지 전부 캔버스 하나에 직접 그리고 입력도 캔버스에서 처리. HTML 요소·CSS로 화면을 추가하지 말 것. 놋쇠·무쇠·톱니 스팀펑크 스타일(Claude 제안).
 - 반응형(사용자 지정): 배치는 pickLayout이 wide(데스크톱·태블릿 가로)·tall(세로)·short(휴대폰 가로) 중에서 고르고 UI 배율 ui.s를 정함. 좌표는 CSS 픽셀이 아니라 UI 단위. 노치는 ui.safe. Claude 제안: tall은 맵을 90도 돌려 아군이 아래, 좌우 패널 대신 아래 패널 하나. short는 행동 시기 버튼이 오른쪽 아래.
 - 새 버튼·화면을 추가하면 `tests/ui.test.js`가 화면 크기별로 버튼 위치와 크기를 확인. 그리기 함수는 measure()로 두 번 불릴 수 있으니 상태를 바꾸지 말 것.
-- 밸런스/콘텐츠는 `data/`, 규칙은 `src/game.js`(DOM 사용 금지), 헥스 계산은 `src/hex.js`, 진행·명령·표시 글은 `src/app.js`, 연출 순서는 `src/scene.js`, 효과음은 `src/sound.js`, 그리기는 `src/ui.js`(부품)·`src/board.js`(전장)·`src/screens.js`(화면), 입력과 갱신은 `src/main.js`.
+- 밸런스/콘텐츠는 `data/`, 규칙은 `src/game.js`(DOM 사용 금지), 헥스 계산은 `src/hex.js`, 진행·명령·표시 글은 `src/app.js`, 연출 순서는 `src/scene.js`, 효과음은 `src/sound.js`, 그리기는 `src/ui.js`(부품)·`src/board.js`(전장)·`src/screens.js`(화면)·`src/closeup.js`·`src/figures.js`(클로즈업), 입력과 갱신은 `src/main.js`.
 - 사용자가 게임 안 "캐릭터 설정 → 설정 내보내기" JSON을 주면 `data/characters.js`에 반영.
 - 변경 후 `npm test` 실행. 새 규칙을 추가하면 `tests/game.test.js`에 테스트도 추가.
 - 플레이 버전을 공유할 때는 `npm run build:single` 로 `dist/game.html`을 만들어 아티팩트로 게시.

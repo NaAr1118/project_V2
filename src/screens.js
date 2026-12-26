@@ -16,7 +16,7 @@ import {
   planLines, statusNotes, statCells, skillBlocks, actionList, actionTitle, phaseText, modeText, guideText, confirmLabel,
   alertInfo, knobText, resultText, openMenu, startGame, setMenuMode, TURN_MODES, AIM_MODES, WATCH_MODE_NAME, AIM_NAME,
   openSettings, applySettings, resetSettings, exportSettings, stepDraft, SETTING_FIELDS, watcherDevice, deviceDesc, responding,
-  synergyCards, synergyDesc, relationOptions, fx, setFx, nextSpeed, FX_SPEEDS, battling, battleOrder,
+  synergyCards, synergyDesc, relationOptions, fx, setFx, nextSpeed, FX_SPEEDS, nextCloseup, FX_CLOSEUPS, battling, battleOrder,
 } from './app.js';
 import { drawMiniMap } from './board.js';
 
@@ -1042,18 +1042,17 @@ function battleFx(x, y, w) {
   const y0 = y;
   label('전투 연출 (바로 적용)', x + 2, y + 10, { size: 19, title: true, color: PAL.brassHi });
   y += 30;
-  const cols = w > 640 ? 3 : 2;
-  const cw = (w - (cols - 1) * 14) / cols;
+  const cw = (w - 14) / 2;
   const cell = (i, name, draw) => {
-    const [cx, cy] = cols === 3 ? [x + i * (cw + 14), y] : i ? [x + (i - 1) * (cw + 14), y + 78] : [x, y];
-    const full = cols === 3 || i ? cw : w;
-    label(name, cx + 2, cy + 9, { size: 13, bold: 800, color: PAL.brassHi, max: full });
-    draw(cx, cy + 22, full);
+    const [cx, cy] = [x + (i % 2) * (cw + 14), y + Math.floor(i / 2) * 78];
+    label(name, cx + 2, cy + 9, { size: 13, bold: 800, color: PAL.brassHi, max: cw });
+    draw(cx, cy + 22, cw);
   };
   cell(0, '속도', (cx, cy, full) => button('fx-pace', cx, cy, full, 46, { text: `×${fx.speed} ${FX_SPEEDS[fx.speed]}`, size: 16, onTap: nextSpeed }));
-  cell(1, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
-  cell(2, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
-  return (cols === 3 ? 72 : 150) + y - y0;
+  cell(1, '캐릭터 클로즈업', (cx, cy, full) => button('fx-close', cx, cy, full, 46, { text: FX_CLOSEUPS[fx.closeup], size: full < 190 ? 13 : 16, onTap: nextCloseup }));
+  cell(2, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
+  cell(3, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
+  return 150 + y - y0;
 }
 
 function toggle(id, x, y, w, on, onTap) {

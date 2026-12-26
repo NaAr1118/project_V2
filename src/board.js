@@ -539,24 +539,32 @@ export function playEvents(done) {
     if (!tk) tokens.set(u.id, tk = newToken(u));
     units[u.id] = { x: tk.x, y: tk.y, hp: tk.hp };
   }
-  const plan = buildScene(state.events ?? [], units, { styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner });
-  scene = { ...plan, i: 0, t0: clock, done, spot: [], finale: null };
+  const plan = buildScene(state.events ?? [], units, { styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, closeup: ui.reduced ? 'off' : fx.closeup });
+  scene = { ...plan, i: 0, t0: clock, done, spot: [], finale: null, shot: null, rush: 0 };
   if (plan.length && state.phase !== 'plan') playSound('tick');
 }
 export const scenePlaying = () => !!scene;
+/** 지금 보여줄 클로즈업 { ...순서표의 close, at: 시작부터의 시간 } (없으면 null) */
+export const closeShot = () => (scene?.shot && clock < scene.shot.t0 + scene.shot.ms ? { ...scene.shot, at: clock - scene.shot.t0 } : null);
+/** 보고 있는 클로즈업을 빨리 넘김 */
+export function skipShot() {
+  if (closeShot()) Object.assign(scene, { rush: scene.shot.t0 + scene.shot.ms });
+}
 
 /** 화면을 그리기 전에 시계를 dt(실제 ms)만큼 돌리고, 그 사이의 일을 차례로 일으킨다 */
 export function stepScene(dt) {
   if (scene) ui.animating = true;
   let left = dt * fx.speed;
   while (left > 0) {
+    const rushing = !!scene && clock < scene.rush;
+    if (rushing) hold = 0;
     if (hold > 0) {
       const used = Math.min(hold, left);
       hold -= used;
       left -= used;
       continue;
     }
-    const rate = scene?.finale && !calm() ? 0.5 : 1;
+    const rate = rushing ? 12 : scene?.finale && !calm() ? 0.5 : 1;
     // 다음 일이 일어나는 때까지만 돌리고 멈춰서 순간 정지를 지킴
     const next = !scene ? Infinity : scene.t0 + (scene.i < scene.cues.length ? scene.cues[scene.i].at : scene.length);
     const run = Math.min(left * rate, Math.max(0, next - clock));
@@ -611,6 +619,7 @@ function fire(c) {
       else showCutin(c.unitId, c.name, c.ms / fx.speed);
       playSound('whistle');
       break;
+    case 'close': scene.shot = { ...c, t0: clock }; playSound(c.big ? 'whistle' : 'leap'); break;
     case 'path': {
       const end = c.cells.at(-1);
       Object.assign(tk, { x: end.x, y: end.y });
