@@ -8,13 +8,13 @@ import { app, sideColor } from '../app/store.js';
 import { planLines, skillBlocks, statCells, statusNotes } from '../app/unit-text.js';
 import { sideName, stats, unitById } from '../rules/index.js';
 import {
-  button, chip, clamp, CURVES, cutPath, drum, ease, hit, icon, label, machine, measure, MECH, medallion, mounted, PAL, para, plate, rising, scrollArea,
+  button, chip, clamp, CURVES, cutPath, drum, ease, hit, icon, label, machine, measure, MECH, medallion, mounted, odometer, PAL, para, plate, rising, scrollArea,
   textWidth, ui, well,
 } from '../ui/index.js';
 import { HUD_H, SLOT_H } from './layout.js';
 import { AIM_COLOR } from './parts.js';
 
-let gaugeOn = true; // 패널이 자리를 잡아 체력 게이지가 움직이기 시작했는지
+let gaugeOn = true; // 패널이 자리를 잡아 체력 게이지와 능력치 바퀴가 움직이기 시작했는지
 
 function hpGauge(u, x, y, w, h) {
   if (ui.measuring) return;
@@ -49,7 +49,7 @@ function statRow(u, x, y, w, h = 42) {
     const cx = x + i * (cw + 4);
     well(cx, y, cw, h);
     label(name, cx + cw / 2, y + 12, { size: 11, align: 'center', color: PAL.muted });
-    label(plus ? `${v}${plus > 0 ? '+' : ''}${plus}` : v, cx + cw / 2, y + h - 14, { size: 17, title: true, align: 'center', color: plus ? PAL.charge : PAL.text, max: cw - 4 });
+    odometer(`stat-${u.id}-${i}`, String(plus ? `${v}${plus > 0 ? '+' : ''}${plus}` : v), cx + cw / 2, y + h - 14, h < 40 ? 16.5 : 19, { ready: gaugeOn, order: i, size: 17, title: true, color: plus ? PAL.charge : PAL.text, max: cw - 4 });
   });
   return h;
 }

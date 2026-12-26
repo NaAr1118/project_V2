@@ -9,6 +9,7 @@
 // 모두 '언제 시작했는지'로 계산하므로 한 프레임에 여러 번 불러도 됩니다.
 
 import { clamp, ease, easeOut, mixNum, ui } from './core.js';
+import { label, textWidth } from './text.js';
 
 const sigmoid = (x) => x * x * (3 - 2 * x);
 
@@ -262,5 +263,57 @@ export function counter(id, value, cx, cy, w, h, draw) {
   draw(lo);
   ctx.translate(0, -h);
   draw(lo + 1);
+  ctx.restore();
+}
+
+const reels = new Map(); // id → { text, t0, frame }
+export const REEL = { wait: 30, turn: 440, stagger: 45 };
+
+/** 바퀴가 넘어간 칸 수. 뒤로 조금 당겼다가 빠르게 돌고, 느려지며 숫자를 조금 지나쳤다가 걸림 */
+function reelPos(total, x) {
+  if (x <= 0) return 0;
+  if (x < 0.12) return -0.3 * Math.sin((Math.PI * x) / 0.12);
+  if (x < 0.8) return (total + 0.28) * (1 - (1 - (x - 0.12) / 0.68) ** 2.4);
+  return x >= 1 ? total : total + 0.28 * Math.cos(((x - 0.8) / 0.2) * Math.PI * 1.5) * (1 - (x - 0.8) / 0.2);
+}
+
+/**
+ * 주행 거리계: 글자마다 바퀴가 따로 있어 0 부터 한 바퀴 넘게 돌고, 왼쪽부터 차례로 걸림. 숫자가 아닌 글자는 그대로
+ * 새로 나타나거나 값이 바뀌면 돈다. ready 가 false 면 0 에서 기다림. order: 옆 칸보다 늦게 도는 순서, h: 창의 높이
+ */
+export function odometer(id, text, cx, cy, h, { ready = true, order = 0, max = Infinity, ...opts } = {}) {
+  if (ui.measuring) return;
+  let r = reels.get(id);
+  if (!r) reels.set(id, r = { text, t0: ui.now, frame: ui.frame });
+  if (!ready || r.text !== text || ui.frame - r.frame > 1) Object.assign(r, { text, t0: ui.now });
+  r.frame = ui.frame;
+  const chars = [...text];
+  const { wait, turn, stagger } = REEL;
+  const t = ui.now - r.t0 - wait;
+  const start = (i) => (order + i) * stagger;
+  if (ui.reduced || t >= start(chars.length - 1) + turn) return void label(text, cx, cy, { ...opts, max, align: 'center' });
+  ui.animating = true;
+  const { ctx } = ui;
+  const full = textWidth(text, opts);
+  const k = Math.min(1, max / full);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cx - max / 2, cy - h / 2, max, h);
+  ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.scale(k, k);
+  let x = -full / 2;
+  chars.forEach((ch, i) => {
+    const w = textWidth(ch, opts);
+    const mid = x + w / 2;
+    x += w;
+    const put = (c, y) => label(c, mid, y, { ...opts, align: 'center' });
+    if (!/\d/.test(ch)) return void put(ch, 0);
+    const pos = reelPos(Number(ch) + 10, clamp((t - start(i)) / turn, 0, 1));
+    const lo = Math.floor(pos);
+    const digit = (n) => ((n % 10) + 10) % 10;
+    put(digit(lo), (pos - lo) * h);
+    put(digit(lo + 1), (pos - lo - 1) * h);
+  });
   ctx.restore();
 }

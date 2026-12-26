@@ -8,7 +8,7 @@ import { openMenu, setTimeline, TL_OPEN_MS } from '../src/app/windows.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
 import { pickLayout } from '../src/screens/layout.js';
 import { stage } from '../src/stage/index.js';
-import { hitAt, keyDepth, machine, MECH, pressDown, pressUp, ui } from '../src/ui/index.js';
+import { hitAt, keyDepth, machine, MECH, odometer, pressDown, pressUp, REEL, ui } from '../src/ui/index.js';
 
 let clock = 1000;
 performance.now = () => clock;
@@ -104,6 +104,22 @@ test('짧게 눌러도 버튼이 들어갔다가 튀어나와 제자리로 돌�
   assert.ok(Math.min(...later) < 0, '튀어 오름');
   ui.now = clock + 900;
   assert.equal(keyDepth('b'), 0);
+});
+
+test('능력치 바퀴는 0 에서 기다렸다가 여러 숫자를 지나 정확한 값에 멈추고, 값이 바뀌면 다시 돈다', () => {
+  resize(SIZES.세로);
+  let drawn = [];
+  ui.ctx = new Proxy(fakeCtx(), { get: (t, k) => (k === 'fillText' ? (s) => drawn.push(s) : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
+  const at = (t, text, ready = true) => { drawn = []; ui.now = clock + t; ui.frame++; odometer('reel', text, 0, 0, 20, { ready, size: 17, max: 60 }); return drawn; };
+  assert.ok(at(0, '1~7', false).includes('0'));
+  const seen = new Set();
+  const all = REEL.wait + REEL.turn + REEL.stagger * 2;
+  for (let t = 0; t < all; t += 8) for (const s of at(t, '1~7')) seen.add(s);
+  assert.equal(seen.size, 11, '0~9 와 ~');
+  assert.deepEqual(at(all + 1, '1~7'), ['1~7']);
+  assert.ok(at(all + 20, '3').length > 1, '값이 바뀌면 다시 돎');
+  ui.reduced = true;
+  assert.deepEqual(at(all + 30, '5'), ['5'], '움직임 줄이기');
 });
 
 for (const [name, size] of Object.entries(SIZES)) {
