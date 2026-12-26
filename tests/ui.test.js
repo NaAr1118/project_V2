@@ -3,12 +3,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
-import { ui } from '../src/ui.js';
-import { app, startGame, focusUnit, openMenu, openSettings, tapTile, chooseAction, setTimeline, cancelCommand, synergyCards, applyOverrides, targetTiles, battleOrder, setFx, confirmTurn, planning } from '../src/app.js';
-import { planSide } from '../src/ai.js';
-import { resetBoard, updateView, drawBoard, tilePoint, tileAt, playEvents, stepScene, scenePlaying, closeShot, skipShot } from '../src/board.js';
-import { drawCloseup } from '../src/closeup.js';
-import { pickLayout, boardFrame, drawHud, drawBottomSlot, drawAlert, drawUnitPanels, drawTimeline, drawLog, drawMenu, drawResult, drawSettings, drawCutin } from '../src/screens.js';
+import { setFx } from '../src/app/fx.js';
+import { chooseAction, cancelCommand, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
+import { confirmTurn, startGame } from '../src/app/flow.js';
+import { battleOrder, planning } from '../src/app/phase.js';
+import { applyOverrides, openSettings } from '../src/app/settings.js';
+import { app } from '../src/app/store.js';
+import { synergyCards } from '../src/app/synergy-text.js';
+import { openMenu, setTimeline } from '../src/app/windows.js';
+import { tileAt, tilePoint } from '../src/board/camera.js';
+import { drawFrame, resetFrame } from '../src/frame.js';
+import { planSide } from '../src/rules/index.js';
+import { boardFrame } from '../src/screens/board-frame.js';
+import { pickLayout } from '../src/screens/layout.js';
+import { closeShot, scenePlaying, skipShot } from '../src/stage/player.js';
+import { stage } from '../src/stage/index.js';
+import { ui } from '../src/ui/index.js';
 
 const gradient = { addColorStop() {} };
 const fakeCtx = () => new Proxy({ font: '14px x', globalAlpha: 1 }, {
@@ -32,19 +42,12 @@ const SCREENS = {
 
 function draw([w, h, t, r, b, l]) {
   const { mode, s } = pickLayout(w, h);
-  Object.assign(ui, { ctx: fakeCtx(), W: w / s, H: h / s, s, dpr: 1, safe: { t: t / s, r: r / s, b: b / s, l: l / s }, reduced: true, hits: [], clip: null, locked: false, now: performance.now() });
+  Object.assign(ui, { ctx: fakeCtx(), W: w / s, H: h / s, s, dpr: 1, safe: { t: t / s, r: r / s, b: b / s, l: l / s }, reduced: true });
   app.reduced = true;
-  if (app.menu) drawMenu(mode);
-  else {
-    const { rect, focus } = boardFrame(mode);
-    updateView(rect, focus, mode === 'tall', true, 16);
-    drawBoard(null);
-    for (const f of [drawHud, drawBottomSlot, drawAlert, drawLog, drawUnitPanels, drawTimeline, drawCloseup, drawCutin, drawResult]) f(mode);
-  }
-  drawSettings(mode);
+  drawFrame(mode, 0, { held: true });
   return { mode, rect: app.menu ? null : boardFrame(mode).rect };
 }
-const begin = (map = 'field') => { app.onNewGame = resetBoard; startGame(map); app.logOpen = false; };
+const begin = (map = 'field') => { app.onNewGame = resetFrame; startGame(map); app.logOpen = false; };
 
 /** 스크롤 영역 밖의 버튼이 모두 안전 영역 안에 있고 손가락으로 누를 크기인지 */
 function checkButtons([w, h, t, r, b, l], where) {
@@ -163,6 +166,21 @@ test('충전한 캐릭터의 바뀐 기술 버튼과 범위 표시가 화면 안
   }
 });
 
+test('칸만 지정하는 방식에서도 길을 뚫는 강화 공격의 계획이 그려진다', () => {
+  const { aimMode } = GAME_DATA.rules;
+  GAME_DATA.rules.aimMode = 'tile';
+  try {
+    begin();
+    const u = app.state.units.find((v) => v.character === 'sweeper');
+    u.stage = 1;
+    focusUnit(u);
+    chooseAction('attack');
+    tapTile({ x: u.x + 1, y: u.y });
+    assert.equal(app.state.plans[u.id].action, 'attack');
+    draw(SCREENS['노트북']);
+  } finally { GAME_DATA.rules.aimMode = aimMode; }
+});
+
 test('설정에서 관계를 바꾸면 새 게임에 적용되고, 원래 값으로 되돌릴 수 있다', () => {
   applyOverrides({ relations: { rival: 'none', admire: 'mender>watcher' } });
   assert.deepEqual(GAME_DATA.relations, [{ type: 'admire', from: 'mender', to: 'watcher' }]);
@@ -196,7 +214,7 @@ test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, �
 
 test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막히고, 끝나면 실제 상태와 같아진다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  app.onEvents = playEvents;
+  app.onEvents = stage.play;
   try {
     for (const [i, [name, size]] of Object.entries(SCREENS).entries()) {
       for (const [speed, strong] of [[1, true], [2.5, false]]) {
@@ -214,7 +232,7 @@ test('전투를 한 판 끝까지 연출과 함께 진행한다: 조작이 막�
           }
           t.mock.timers.tick(50);
           ui.reduced = false;
-          stepScene(50);
+          stage.step(50);
           if (step % 9 === 0) {
             draw(size);
             if (scenePlaying() && !app.state.winner) { checkButtons(size, `${name} 전투`); played++; }
@@ -240,26 +258,53 @@ test('클로즈업: 모든 캐릭터가 그려지고, 누르면 넘어가며, �
   const start = () => {
     app.state.events = [{ type: 'mark', name: 'actions' }, { type: 'hit', attackerId: a.id, victimId: b.id, damage: 3 }];
     ui.reduced = false;
-    playEvents(() => {});
-    stepScene(50);
+    stage.play(() => {});
+    stage.step(50);
   };
   for (const c of Object.keys(GAME_DATA.characters)) {
     a.character = c;
     for (const size of Object.values(SCREENS)) {
-      resetBoard();
+      resetFrame();
       start();
-      while (closeShot()) { draw(size); assert.equal(ui.hits.at(-1).id, 'close-skip'); stepScene(150); }
+      while (closeShot()) { draw(size); assert.equal(ui.hits.at(-1).id, 'close-skip'); stage.step(150); }
     }
   }
-  resetBoard();
+  resetFrame();
   start();
   skipShot();
-  for (let i = 0; i < 5; i++) stepScene(50);
+  for (let i = 0; i < 5; i++) stage.step(50);
   assert.equal(closeShot(), null);
-  resetBoard();
+  resetFrame();
   setFx('closeup', 'off');
   start();
   assert.equal(closeShot(), null);
   setFx('closeup', 'all');
-  resetBoard();
+  resetFrame();
+});
+
+test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것도 보여주지 않는 연출)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const original = { ...stage };
+  Object.assign(stage, {
+    play: (done) => done(),
+    step() {},
+    reset() {},
+    boardLook: () => ({ spot: null, zoomTo: null, pose: null, shake: null, drawEffects() {} }),
+    drawFront() {},
+  });
+  try {
+    begin('skirmish');
+    app.onEvents = stage.play;
+    for (let i = 0; i < 3000 && !app.result; i++) {
+      if (planning()) { planSide(app.state, 'player'); confirmTurn(); }
+      t.mock.timers.tick(200);
+      if (i % 20 === 0) draw(SCREENS['노트북']);
+    }
+    assert.ok(app.state.winner && app.result);
+    draw(SCREENS['노트북']);
+  } finally {
+    Object.assign(stage, original);
+    app.onEvents = () => {};
+    app.result = false;
+  }
 });

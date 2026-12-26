@@ -5,7 +5,7 @@ import { GAME_DATA } from '../data/index.js';
 import {
   createGame, planMove, planAttack, planDevice, planCharge, setTiming, startBattle, runNextTick, planOf, unitById,
   rivalPairs, rivalScore, sharedTargets, plannedFx, actualTiming, topTiming, computeDamage, clearPlan,
-} from '../src/game.js';
+} from '../src/rules/index.js';
 
 const finish = (g) => { while (g.phase === 'execute') runNextTick(g); };
 const runAll = (g) => { startBattle(g); finish(g); };

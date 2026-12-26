@@ -1,0 +1,126 @@
+// 선택과 명령 (계획 단계, 감시 대응, 추가 행동)
+//
+//   캐릭터 선택 → 확대 + 정보 / 행동 패널
+//   → 행동 버튼 → 확대 해제, 범위 표시 (이전 행동은 취소됨)
+//   → 범위 안 선택 = 행동 확정(대기 상태) / 범위 밖 선택·우클릭·Esc = 취소
+
+import { hexDistance } from '../hex.js';
+import {
+  attackableTiles, attackAim, attackOf, clearPlan, deviceOf, deviceTiles, isWatchDev, key, planAttack, planCharge,
+  planDevice, planMove, reachableTiles, skillAim, skillOf, tilesWhere, unitAt, unitById,
+} from '../rules/index.js';
+import { planning } from './phase.js';
+import { app } from './store.js';
+import { changed } from './windows.js';
+
+export function focusUnit(u) {
+  app.targeting = null;
+  app.focusId = u && u.hp > 0 ? u.id : null;
+  if (app.focusId != null) app.lastFocusId = app.focusId;
+  app.detailOpen = false;
+  app.zoomPan.x = app.zoomPan.y = 0;
+  changed();
+}
+
+export function closeFocus() {
+  app.focusId = null;
+  changed();
+}
+
+/** 행동 버튼: 이전 행동을 취소하고 범위 선택 상태로 */
+export function chooseAction(action, watchAct, skill, boost = false) {
+  const { state } = app;
+  const u = unitById(state, app.focusId);
+  if (!u || !planning()) return;
+  clearPlan(state, u);
+  app.focusId = null;
+  if (action === 'charge') {
+    planCharge(state, u);
+    app.targeting = null;
+    return changed();
+  }
+  app.targeting = action === 'none' ? null : { unitId: u.id, action, watchAct, skill, boost };
+  const fixed = app.targeting && fixedTarget(u);
+  if (fixed) {
+    planTarget(u, fixed);
+    app.targeting = null;
+  }
+  changed();
+}
+
+/** 지금 고른 기술의 지정 유형. 이동이면 null */
+export function targetingAim() {
+  const { state, targeting } = app;
+  const u = unitById(state, targeting.unitId);
+  if (targeting.action === 'attack') return attackAim(state, u);
+  return targeting.action === 'device' ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
+}
+
+/** 고를 칸이 없어서 바로 확정하는 행동이면 그 칸, 아니면 null */
+function fixedTarget(u) {
+  const { state, targeting } = app;
+  if (targeting.skill === 'fire') return u.windup; // 준비 때 고정한 칸
+  if (targetingAim() === 'self') return u;
+  // 시기형 예측의 시기는 행동 시기 노브로 정함
+  const dev = deviceOf(state, u);
+  return targeting.action === 'device' && isWatchDev(dev) && dev.mode === 'timing' ? u : null;
+}
+
+/** 고른 칸으로 계획을 정한다 */
+function planTarget(u, { x, y }) {
+  const { state } = app;
+  const { action, watchAct, skill, boost } = app.targeting;
+  if (action === 'move') planMove(state, u, x, y, boost);
+  else if (action === 'device') planDevice(state, u, x, y, { watchAct, skill });
+  else planAttack(state, u, x, y);
+}
+
+/** 한 단계 뒤로: 범위 선택 취소 또는 패널 닫기 */
+export function cancelCommand() {
+  if (app.targeting) {
+    app.targeting = null;
+    changed();
+  } else if (app.focusId != null) closeFocus();
+}
+
+/** 지금 고를 수 있는 칸들의 key */
+export function targetTiles() {
+  const { state, targeting } = app;
+  if (!targeting) return new Set();
+  const u = unitById(state, targeting.unitId);
+  if (targeting.action === 'move') {
+    return new Set([...reachableTiles(state, u, targeting.boost).keys()].filter((k) => k !== key(u.x, u.y)));
+  }
+  const tiles = targeting.action === 'device' ? deviceTiles(state, u, targeting.skill) : attackableTiles(state, u);
+  return new Set(tiles.map((t) => key(t.x, t.y)));
+}
+
+/** 대상 지정을 고를 때 옅게 보여줄 사거리 칸 */
+export function rangeTiles() {
+  const { state, targeting } = app;
+  if (!targeting || targetingAim() !== 'unit') return [];
+  const u = unitById(state, targeting.unitId);
+  const [lo, hi] = (targeting.action === 'attack' ? attackOf(state, u) : skillOf(state, u, targeting.skill)).range;
+  return tilesWhere(state, (x, y) => {
+    const d = hexDistance(u, { x, y });
+    return d >= lo && d <= hi;
+  });
+}
+
+/** 전장의 칸을 눌렀을 때 (맵 밖이면 null) */
+export function tapTile(cell) {
+  const { state, targeting } = app;
+  if (!cell) return cancelCommand();
+  const { x, y } = cell;
+  const clicked = unitAt(state, x, y);
+  if (targeting) {
+    if (targetTiles().has(key(x, y))) planTarget(unitById(state, targeting.unitId), cell);
+    app.targeting = null; // 범위 안 = 확정, 범위 밖 = 취소
+    return changed();
+  }
+  if (app.focusId != null) {
+    if (clicked && clicked.id !== app.focusId) return focusUnit(clicked);
+    return closeFocus();
+  }
+  if (clicked) focusUnit(clicked);
+}

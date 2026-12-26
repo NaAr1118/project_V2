@@ -1,0 +1,34 @@
+// 전장이 놓일 자리: 안내판과 패널을 피해 정함.
+
+import { alertInfo } from '../app/hud-text.js';
+import { canCommand } from '../app/phase.js';
+import { app } from '../app/store.js';
+import { unitById } from '../rules/index.js';
+import { ui } from '../ui/index.js';
+import { alertHeight } from './alert.js';
+import { HUD_H, SIDE_W, SLOT_H } from './layout.js';
+import { sheetSize } from './unit-panel.js';
+
+/** 전장이 놓일 자리와 확대했을 때의 가운데 */
+export function boardFrame(mode) {
+  const { W, H, safe } = ui;
+  const alert = alertInfo();
+  if (mode === 'short') {
+    const left = safe.l + (alert ? 236 : SIDE_W);
+    const x0 = safe.l + 226;
+    const x1 = W - safe.r - (canShowActions() ? 252 : 0);
+    return {
+      rect: { x: left + 6, y: safe.t + 8, w: W - safe.r - SIDE_W - left - 12, h: H - safe.t - safe.b - 16 },
+      focus: { x: (x0 + x1) / 2, y: H / 2 },
+    };
+  }
+  const top = safe.t + HUD_H + (alert ? alertHeight(alert, mode) + 14 : mode === 'wide' ? 52 : 8);
+  const bottom = H - safe.b - SLOT_H - 6;
+  const rect = { x: safe.l + 10, y: top, w: W - safe.l - safe.r - 20, h: bottom - top };
+  if (mode === 'wide') return { rect, focus: { x: W / 2, y: (top + bottom) / 2 } };
+  const u = app.focusId == null ? null : unitById(app.state, app.focusId);
+  const sheetTop = u ? H - sheetSize(u).h : bottom;
+  return { rect, focus: { x: W / 2, y: (safe.t + HUD_H + sheetTop) / 2 } };
+}
+
+const canShowActions = () => app.focusId != null && canCommand(unitById(app.state, app.focusId));

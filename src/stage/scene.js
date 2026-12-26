@@ -1,10 +1,12 @@
 // 전투 연출의 순서표: 한 시기에 일어난 일(state.events)을 언제 무엇을 보여줄지 적은 목록으로 바꿉니다.
-// 그리기와 규칙은 다루지 않습니다. (재생: board.js, 사건 기록: game.js 의 mark 설명)
+// 그리기와 규칙은 다루지 않습니다. (재생: player.js, 사건 기록: rules/state.js 의 record)
 // 클로즈업(close): 그 시기에 혼자 행동하거나 2단계 기술을 쓰면, 전장 대신 캐릭터를 크게 보여준다 (그리기: closeup.js)
 //
 // 규칙에서는 같은 시기의 행동이 동시에 처리되지만, 화면에서는 알아볼 수 있게 나누어 보여준다.
 //   충전·시너지 → 이동(모두 함께) → 밀치기 → 공격·장치(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
 // 쓰러짐을 맨 뒤에 모으는 것은, 같은 시기에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
+
+import { isMelee } from './styles.js';
 
 export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
@@ -13,8 +15,6 @@ export const SCENE_MS = {
   closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
   knock: 170, after: 420, fall: 430, final: 700,
 };
-const MELEE = ['swing', 'thrust', 'punch', 'bite'];
-export const isMelee = (style) => MELEE.includes(style);
 
 /**
  * events : 이번에 일어난 일
@@ -23,6 +23,14 @@ export const isMelee = (style) => MELEE.includes(style);
  * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음
  * finale : 이번 일로 승부가 났는지
  * 반환값 { cues: [{ at, type, ... }], length }  — at 은 시작부터의 시간(ms), 시간 순서
+ *
+ * 일의 종류 (type). 화면에 보여주는 방법은 cues.js 에 같은 이름으로 있음
+ *   spot { ids } 지금 행동하는 캐릭터들            finale { x, y } 승부를 낸 곳            close { unitId, name, big, cast, style … } 클로즈업
+ *   pop { unitId, kind, text } 떠오르는 글         stage { unitId, stage } 충전 단계        glow { unitId, ms } 기 모으기
+ *   cutin { unitId, name, ms } 기술 이름 장면      pulse { kind, x, y, radius } 구역 표시
+ *   path { unitId, cells, ms, leap, slide } 이동   act { unitId, from, to, style, self, ms } 공격 동작
+ *   impact { x, y, style, radius … } 닿은 순간      hit { unitId, damage, from } 피해         miss { x, y } 빗나감
+ *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
 export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off' } = {}) {
   const M = SCENE_MS;
