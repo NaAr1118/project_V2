@@ -6,6 +6,8 @@
 //   충전·시너지 → 이동(모두 함께) → 밀치기 → 공격·장치(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
 // 쓰러짐을 맨 뒤에 모으는 것은, 같은 시기에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
 
+import { isMelee } from './styles.js';
+
 export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
   charge: 260, cutin: 760, // 1단계 기술의 기 모으기, 2단계 기술의 이름 장면
@@ -13,8 +15,6 @@ export const SCENE_MS = {
   closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
   knock: 170, after: 420, fall: 430, final: 700,
 };
-const MELEE = ['swing', 'thrust', 'punch', 'bite'];
-export const isMelee = (style) => MELEE.includes(style);
 
 /**
  * events : 이번에 일어난 일

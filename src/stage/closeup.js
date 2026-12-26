@@ -3,18 +3,18 @@
 //
 // 흐름: 행동하는 캐릭터에게 다가감(이름) → 준비 자세 → 카메라가 물러나며 상대가 보임 → 맞음 + 피해량
 
-import { unitById, stats } from './rules/index.js';
-import { ui, PAL, label, textWidth, bigGear, blockAll, fillRect, clamp, mixNum, easeOut } from './ui.js';
-import { app, human, sideColor, fx } from './app.js';
-import { closeShot, skipShot } from './board.js';
-import { isMelee } from './scene.js';
-import { drawFigure, strikePose, actPose, hurtPose, chestOf } from './figures.js';
+import { fx } from '../app/fx.js';
+import { app, human, sideColor } from '../app/store.js';
+import { stats, unitById } from '../rules/index.js';
+import {
+  bigGear, blockAll, clamp, easeOut, fillRect, hpColor, label, mixNum, PAL, speck, textWidth, tint, ui,
+} from '../ui/index.js';
+import { actPose, chestOf, drawFigure, hurtPose, strikePose } from './figures.js';
+import { closeShot, skipShot } from './player.js';
+import { isMelee, PLAIN_TINT, STYLE_TINT } from './styles.js';
 
-const SHOT_TINT = { shell: '#ffb347', spark: '#ff7ad1', bolt: '#7fd8ff', shot: '#ffe9a8', blast: '#ff8a3c', delay: '#b59cff', heal: '#7dffb0' };
 const span = (t, from, ms) => clamp((t - from) / ms, 0, 1);
 const smooth = (t) => t * t * (3 - 2 * t);
-const speck = (seed, i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
-const mixInk = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k)).join(',')})`;
 
 export function drawCloseup() {
   const shot = closeShot();
@@ -24,7 +24,7 @@ export function drawCloseup() {
   const { at: t, actAt, hitAt, ms, cast } = shot;
   const dir = u.side === human() ? 1 : -1;
   const me = stats(app.state, u);
-  const color = SHOT_TINT[shot.style] ?? '#ffe0b0';
+  const color = STYLE_TINT[shot.style] ?? PLAIN_TINT;
   const flashy = fx.strong;
   const since = t - hitAt; // 맞은 뒤 지난 시간
   blockAll('close-skip', { onTap: skipShot });
@@ -66,14 +66,14 @@ export function drawCloseup() {
   // 배경: 진영 색의 기계실과 돌아가는 톱니
   const base = sideColor(u.side);
   const wall = ctx.createLinearGradient(0, cy - bh / 2, 0, cy + bh / 2);
-  wall.addColorStop(0, mixInk(base, 0.16));
-  wall.addColorStop(0.72, mixInk(base, 0.46));
+  wall.addColorStop(0, tint(base, 0.16));
+  wall.addColorStop(0.72, tint(base, 0.46));
   wall.addColorStop(1, '#0d0a08');
   ctx.fillStyle = wall;
   ctx.fillRect(0, cy - bh, W, bh * 2);
   const drift = (t / 40) * -dir;
-  bigGear(W / 2 - dir * W * 0.3 + drift * 0.5, cy - bh * 0.14, bh * 0.4, 18, t / 1600, mixInk(base, 0.72), 0.5);
-  bigGear(W / 2 + dir * W * 0.34 + drift * 0.8, cy + bh * 0.02, bh * 0.28, 14, -t / 1100, mixInk(base, 0.6), 0.5);
+  bigGear(W / 2 - dir * W * 0.3 + drift * 0.5, cy - bh * 0.14, bh * 0.4, 18, t / 1600, tint(base, 0.72), 0.5);
+  bigGear(W / 2 + dir * W * 0.34 + drift * 0.8, cy + bh * 0.02, bh * 0.28, 14, -t / 1100, tint(base, 0.6), 0.5);
 
   ctx.translate(W / 2 + jolt * Math.sin(t / 9), cy + jolt * Math.cos(t / 12));
   ctx.scale(zoom, zoom);
@@ -175,7 +175,7 @@ export function drawCloseup() {
     const y = Math.max(r.spot.y, cy - bh / 2 + fs * 1.6);
     fillRect(x - bw / 2 - 2, y - 2, bw + 4, 11, PAL.ink);
     fillRect(x - bw / 2, y, bw * clamp(lag / max, 0, 1), 7, '#fff1d6');
-    fillRect(x - bw / 2, y, bw * (now / max), 7, now / max > 0.5 ? PAL.good : now / max > 0.25 ? '#f2c14e' : '#ff5a4d');
+    fillRect(x - bw / 2, y, bw * (now / max), 7, hpColor(now / max));
     if (rows.length < 3) label(stats(app.state, r.v).name, x, y - fs * 0.5, { size: fs * 0.52, bold: 800, align: 'center', color: PAL.soft, stroke: PAL.ink, strokeWidth: 3 });
     if (since < 0) continue;
     const jump = 1 + 0.7 * (1 - easeOut(span(since, 0, 150)));

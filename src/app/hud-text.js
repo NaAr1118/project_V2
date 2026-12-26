@@ -1,0 +1,74 @@
+// 상단·안내판·결과 화면의 글.
+
+import {
+  aimCell, aliveUnits, attackAim, deviceOf, isSurveil, isWatchDev, planOf, sideName, skillAim, skillOf, stageOf,
+  stats, unitAt, unitById,
+} from '../rules/index.js';
+import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
+import { choosingBonus, isReady, reselecting, responding } from './phase.js';
+import { app, human } from './store.js';
+import { actionName, deviceLabel } from './unit-text.js';
+
+/** 상단에 보일 단계 이름과 곁들이는 글 */
+export function phaseText() {
+  const { state } = app;
+  if (app.showing) return ['전투 진행 중', app.showing.tick ? `시기 ${app.showing.tick}` : ''];
+  if (state.winner) return ['전투 종료', ''];
+  if (responding()) return ['대응 선택', `시기 ${state.currentTick}`];
+  if (state.phase === 'execute') return ['전투 진행 중', `시기 ${state.currentTick ?? '…'}`];
+  const mine = aliveUnits(state).filter((u) => u.side === human());
+  const name = app.revealing ? '작전 단계' : choosingBonus() ? '추가 행동 단계' : reselecting() ? '재선택 단계' : '작전 단계';
+  return [name, `${mine.filter(isReady).length}/${mine.length} 준비`];
+}
+
+export const modeText = () => `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`;
+
+/** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것] */
+export function guideText() {
+  const { state, targeting } = app;
+  const u = unitById(state, targeting.unitId);
+  const dev = deviceOf(state, u);
+  const isDev = targeting.action === 'device';
+  const aim = targeting.action === 'attack' ? attackAim(state, u) : isDev ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
+  let what = { move: '이동할 칸', attack: '공격할 칸', device: '장치를 쓸 칸' }[targeting.action];
+  if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '장치를 쓸 적';
+  if (aim === 'line') what = isDev ? '장치를 쓸 방향' : '공격할 방향';
+  if (targeting.skill === 'windup') what = '고정할 목표 칸';
+  if (targeting.skill === 'push') what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
+  if (isDev && !targeting.skill && isWatchDev(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
+  return [stats(state, u).name, `${what} 선택`];
+}
+
+export const confirmLabel = () => (responding() ? '대응 확정' : choosingBonus() ? '추가 행동 확정' : reselecting() ? '다시 확정' : '전투 시작');
+
+/** 감지·대응 안내판. 보일 필요가 없으면 null */
+export function alertInfo() {
+  const { state } = app;
+  const extra = choosingBonus();
+  const swap = responding();
+  if (!(extra || swap || reselecting()) || app.showing || app.revealing || app.targeting || app.focusId != null || state.winner) return null;
+  const swapped = swap && Object.values(state.response.plans).some((p) => p.action !== 'none');
+  const items = (swap ? state.response.threats.map((t) => t.enemyId) : state.revealed).map((id) => {
+    const e = unitById(state, id);
+    const p = planOf(state, e);
+    const c = p.target && (p.skill === 'windup' ? p.target : aimCell(state, e, p));
+    const v = c && unitAt(state, c.x, c.y);
+    const aimed = swap ? state.response.threats.find((t) => t.enemyId === id).allyIds.map((a) => stats(state, unitById(state, a)).name).join(', ') : v ? stats(state, v).name : '';
+    const what = p.action === 'device' ? deviceLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
+    return `${stats(state, e).name}: ${what}${stageOf(state, e) ? ` ⚡${stageOf(state, e)}` : ''}${aimed ? ` → ${aimed}` : ''}`;
+  });
+  return {
+    title: swap ? '적이 아군을 노리고 있어요' : '위험 감지: 적의 행동이 공개됐어요',
+    items,
+    help: swap ? '노려진 아군(금색 테두리)을 눌러 바로 할 행동으로 바꿀 수 있어요. 바꾸면 원래 행동은 하지 않아요.'
+      : !extra ? '아군의 행동과 시기를 다시 고를 수 있어요. 적의 선택은 바뀌지 않아요.'
+      : `노려진 아군(금색 테두리)은 전투 전에 ${state.bonus.moveOnly ? '한 번 이동할' : '한 번 더 행동할'} 수 있어요. 이동해서 원래 행동의 범위를 벗어나면 그 행동은 취소돼요.`,
+    button: swap && !swapped ? '바꾸지 않고 진행' : confirmLabel(),
+  };
+}
+
+export function resultText() {
+  const w = app.state.winner;
+  if (w === 'draw') return ['무승부', '승부가 나지 않았습니다'];
+  return [w === human() ? '승리' : '패배', `${sideName(app.state, w)}이(가) ${app.state.turn}턴에 전장을 차지했습니다`];
+}
