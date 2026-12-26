@@ -12,7 +12,7 @@ export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
   charge: 260, cutin: 760, // 1단계 기술의 기 모으기, 2단계 기술의 이름 장면
   strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
-  closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
+  closeIn: 800, closeName: 520, closeRest: 820, closeOut: 160, duet: 1900, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로 / 시너지 장면
   knock: 170, after: 420, fall: 430, final: 700,
 };
 
@@ -20,7 +20,7 @@ export const SCENE_MS = {
  * events : 이번에 일어난 일
  * units  : 화면에 지금 보이는 캐릭터 { id: { x, y, hp } }
  * styleOf: 캐릭터 id → 공격 모양 (data/characters.js 의 strike)
- * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음
+ * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음 (시너지 장면도)
  * finale : 이번 일로 승부가 났는지
  * 반환값 { cues: [{ at, type, ... }], length }  — at 은 시작부터의 시간(ms), 시간 순서
  *
@@ -30,6 +30,7 @@ export const SCENE_MS = {
  *   cutin { unitId, name, ms } 기술 이름 장면      pulse { kind, x, y, radius } 구역 표시
  *   path { unitId, cells, ms, leap, slide } 이동   act { unitId, from, to, style, self, ms } 공격 동작
  *   impact { x, y, style, radius … } 닿은 순간      hit { unitId, damage, from } 피해         miss { x, y } 빗나감
+ *   duet { ids, lines, ms } 시너지 장면
  *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
 export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off' } = {}) {
@@ -54,6 +55,13 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   }
 
   // ---------- 충전 · 시너지 · 감시 구역 ----------
+  const synergies = parts.before.filter((e) => e.type === 'synergy');
+  const pair = [...new Set(synergies.map((e) => e.unitId))].slice(0, 2);
+  if (closeup !== 'off' && pair.length === 2) {
+    add(t, 'duet', { ids: pair, lines: Object.fromEntries(pair.map((id) => [id, synergies.filter((e) => e.unitId === id).map((e) => e.text)])), ms: M.duet });
+    t += M.duet;
+    parts.before = parts.before.filter((e) => e.type !== 'synergy');
+  }
   if (parts.before.length) {
     for (const e of parts.before) {
       if (e.type === 'status' || e.type === 'synergy') pop(t, e);

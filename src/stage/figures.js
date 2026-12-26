@@ -54,7 +54,7 @@ const LOOKS = {
   hound: { tall: 1, cloth: '#8b5a3c', dark: '#46291d', trim: '#e2b765', beast: true },
 };
 
-let pen = null; // 그리는 중인 캔버스와 번쩍임 { ctx, white }
+let pen = null; // 그리는 중인 캔버스와 번쩍임·눈 감음 { ctx, white, blink }
 const ink = (fill, width = 1.7) => {
   const { ctx, white } = pen;
   ctx.fillStyle = white ? '#fff6e4' : fill;
@@ -220,7 +220,7 @@ function torso(key, L, t) {
 function head(key, L, t, hurt) {
   const { ctx } = pen;
   const eye = (x, y) => {
-    if (hurt) { rod([x - 1.6, y - 1.2], [x + 1.6, y + 0.8], 1.2, 1.2, PAL.ink); return; }
+    if (hurt || pen.blink) { rod([x - 1.6, y - 1.2], [x + 1.6, y + 0.8], 1.2, 1.2, PAL.ink); return; }
     ctx.beginPath();
     ctx.ellipse(x, y, 1.3, 2.3, 0, 0, 7);
     ctx.fillStyle = PAL.ink;
@@ -325,14 +325,15 @@ function beast(L, p, t, hurt) {
 
 /**
  * 캐릭터 한 명을 (x, y)를 발밑으로 그린다. size: 키 100 이 차지할 길이, dir: 1 오른쪽·-1 왼쪽을 봄
+ * big: 머리를 키우는 배율 (SD), blink: 눈 감음
  * tossed: 던지는 무기가 손을 떠났는지, hurt: 다친 표정, white: 번쩍임
  * 반환값: 무기 끝의 위치 (화면 좌표)
  */
-export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.idle, t = 0, tossed = false, hurt = false, white = false }) {
+export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.idle, t = 0, tossed = false, hurt = false, white = false, big = 1, blink = false }) {
   const key = LOOKS[character] ? character : 'guard';
   const L = LOOKS[key];
   const k = (size / 100) * L.tall;
-  pen = { ctx, white };
+  pen = { ctx, white, blink };
   const breath = Math.sin(t / 420) * 0.7;
   const p = pose;
   ctx.save();
@@ -362,7 +363,7 @@ export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.i
     boots(p.step);
     at(hip[0], hip[1] + breath * 0.5, p.lean, () => { backpack(key, L, t); torso(key, L, t); });
     const neck = spot([key === 'golem' ? 5 : 1, -h - 4 + breath]);
-    at(neck[0], neck[1], p.lean * 0.45 + p.head, () => head(key, L, t, hurt));
+    at(neck[0], neck[1], p.lean * 0.45 + p.head, () => { ctx.scale(big, big); head(key, L, t, hurt); });
     at(hand[0], hand[1], p.aim, () => WEAPONS[key]?.(t, tossed));
     limb(front, hand, L.arm, -1, L.limb, L.cloth, L.doll ? '#59524a' : L.cloth);
     if (key === 'golem') {
@@ -377,3 +378,9 @@ export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.i
 }
 /** 가슴 높이 (화면 길이) */
 export const chestOf = (character, size) => size * (character === 'hound' ? 0.38 : 0.58 * (LOOKS[character]?.tall ?? 1));
+/** 서 있을 때 머리 가운데의 위치: 발에서 앞으로 x, 위로 y (화면 길이) */
+export function headOf(character, size) {
+  if (character === 'hound') return { x: size * 0.34, y: size * 0.5 };
+  const L = LOOKS[character] ?? LOOKS.guard;
+  return { x: size * (character === 'golem' ? 0.09 : 0.04), y: ((L.leg + L.torso[2] + (character === 'golem' ? 8 : 15)) * L.tall * size) / 100 };
+}
