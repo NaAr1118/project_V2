@@ -1,0 +1,222 @@
+// 전투 연출의 순서표: 한 시기에 일어난 일(state.events)을 언제 무엇을 보여줄지 적은 목록으로 바꿉니다.
+// 그리기와 규칙은 다루지 않습니다. (재생: board.js, 사건 기록: game.js 의 mark 설명)
+// 클로즈업(close): 그 시기에 혼자 행동하거나 2단계 기술을 쓰면, 전장 대신 캐릭터를 크게 보여준다 (그리기: closeup.js)
+//
+// 규칙에서는 같은 시기의 행동이 동시에 처리되지만, 화면에서는 알아볼 수 있게 나누어 보여준다.
+//   충전·시너지 → 이동(모두 함께) → 밀치기 → 공격·장치(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
+// 쓰러짐을 맨 뒤에 모으는 것은, 같은 시기에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
+
+export const SCENE_MS = {
+  note: 420, step: 150, leap: 340, settle: 90, // 충전·시너지 글, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
+  charge: 260, cutin: 760, // 1단계 기술의 기 모으기, 2단계 기술의 이름 장면
+  strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
+  closeIn: 520, closeName: 520, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 기술 이름, 맞은 뒤, 전장으로
+  knock: 170, after: 420, fall: 430, final: 700,
+};
+const MELEE = ['swing', 'thrust', 'punch', 'bite'];
+export const isMelee = (style) => MELEE.includes(style);
+
+/**
+ * events : 이번에 일어난 일
+ * units  : 화면에 지금 보이는 캐릭터 { id: { x, y, hp } }
+ * styleOf: 캐릭터 id → 공격 모양 (data/characters.js 의 strike)
+ * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음
+ * finale : 이번 일로 승부가 났는지
+ * 반환값 { cues: [{ at, type, ... }], length }  — at 은 시작부터의 시간(ms), 시간 순서
+ */
+export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off' } = {}) {
+  const M = SCENE_MS;
+  const cues = [];
+  const pos = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, { x: u.x, y: u.y }]));
+  const hp = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, u.hp]));
+  let t = 0;
+  const add = (at, type, rest) => cues.push({ at, type, ...rest });
+  const pop = (at, e) => {
+    add(at, 'pop', { unitId: e.unitId, kind: e.type, text: e.text });
+    if (e.stage != null) add(at, 'stage', { unitId: e.unitId, stage: e.stage });
+  };
+
+  // 처리 순서의 경계(mark)로 나눔. 첫 경계 앞은 시너지와 감시 구역
+  const parts = { before: [], moves: [], pushes: [], actions: [], after: [] };
+  let part = 'before';
+  for (const e of events) {
+    if (e.type === 'mark') part = e.name;
+    else if (part === 'moves' && e.type === 'status' && e.stage != null) parts.before.push(e);
+    else parts[part].push(e);
+  }
+
+  // ---------- 충전 · 시너지 · 감시 구역 ----------
+  if (parts.before.length) {
+    for (const e of parts.before) {
+      if (e.type === 'status' || e.type === 'synergy') pop(t, e);
+      else if (e.type === 'device') add(t, 'pulse', { kind: e.kind, x: e.x, y: e.y, radius: 1 });
+      else if (e.type === 'skill') { add(t, 'pop', { unitId: e.unitId, kind: 'skill', text: e.name }); add(t, 'stage', { unitId: e.unitId, stage: 0 }); }
+      if (e.stage != null && e.type === 'status') add(t, 'glow', { unitId: e.unitId, ms: M.note });
+    }
+    t += M.note;
+  }
+
+  /** 기술 이름 장면. 걸리는 시간을 돌려줌 */
+  const announce = (skill) => {
+    if (!skill) return 0;
+    add(t, 'stage', { unitId: skill.unitId, stage: 0 });
+    const big = skill.stage >= 2;
+    const ms = big ? M.cutin : M.charge;
+    add(t, 'glow', { unitId: skill.unitId, ms });
+    if (big) add(t, 'cutin', { unitId: skill.unitId, name: skill.name, ms });
+    else add(t, 'pop', { unitId: skill.unitId, kind: 'skill', text: skill.name });
+    return ms;
+  };
+
+  // ---------- 이동 ----------
+  const travel = (at, e) => {
+    const ms = e.leap ? M.leap : M.step * (e.path.length - 1);
+    add(at, 'path', { unitId: e.unitId, cells: e.path, ms, leap: !!e.leap });
+    pos[e.unitId] = e.path.at(-1);
+    return ms;
+  };
+  const moves = parts.moves.filter((e) => e.type === 'move');
+  if (parts.moves.length) {
+    const skills = parts.moves.filter((e) => e.type === 'skill');
+    add(t, 'spot', { ids: moves.map((e) => e.unitId) });
+    t += Math.max(0, ...skills.map(announce));
+    t += Math.max(0, ...moves.map((e) => travel(t, e)));
+    const notes = parts.moves.filter((e) => e.type === 'status');
+    for (const e of notes) pop(t, e);
+    t += M.settle + (notes.length ? M.note / 2 : 0);
+  }
+
+  // ---------- 밀려남 · 충돌 ----------
+  const shoves = (at, list) => {
+    for (const e of list) {
+      if (e.type === 'knock') {
+        add(at, 'path', { unitId: e.unitId, cells: [pos[e.unitId], { x: e.x, y: e.y }], ms: M.knock, leap: false, slide: true });
+        pos[e.unitId] = { x: e.x, y: e.y };
+      } else if (e.type === 'crash') add(at, 'crash', { unitId: e.unitId, x: e.x, y: e.y, stop: 90, shake: 7 });
+      else if (e.type === 'status') pop(at + (list.some((c) => c.type === 'crash' && c.unitId === e.unitId) ? 90 : 0), e);
+    }
+  };
+
+  // ---------- 공격 · 장치: 일으킨 캐릭터별로 묶음 ----------
+  const acts = [];
+  const actOf = (id) => {
+    let a = acts.find((x) => x.id === id);
+    if (!a) acts.push(a = { id, hits: [], misses: [], notes: [], heals: [], shoves: [], device: null, skill: null, lunge: null });
+    return a;
+  };
+  const pushed = new Set();
+  let current = null;
+  const tail = []; // 승점처럼 결과가 나온 뒤에 보여줄 것
+  for (const [name, list] of [['pushes', parts.pushes], ['actions', parts.actions]]) {
+    for (const e of list) {
+      const id = e.by ?? e.attackerId ?? (['skill', 'lunge'].includes(e.type) ? e.unitId : null);
+      if (e.type === 'synergy') { tail.push(e); continue; }
+      if (id == null) {
+        // 누가 일으켰는지 없는 글 (취소, 감시): 행동하려던 자신의 차례에
+        actOf(e.unitId).notes.push(e);
+        continue;
+      }
+      current = actOf(id);
+      if (name === 'pushes') pushed.add(id);
+      if (e.type === 'skill') current.skill = e;
+      else if (e.type === 'lunge') current.lunge = e;
+      else if (e.type === 'device') current.device = e;
+      else if (e.type === 'miss') current.misses.push(e);
+      else if (e.type === 'hit') current.hits.push(e);
+      else if (e.type === 'heal') current.heals.push(e);
+      else if (e.type === 'knock' || e.type === 'crash' || (name === 'pushes' && e.type === 'status')) current.shoves.push(e);
+      else current.notes.push(e);
+    }
+  }
+  const movers = new Set(moves.map((e) => e.unitId));
+  const rank = (a) => (a.heals.length || a.device?.kind === 'heal' ? 3 : pushed.has(a.id) ? 0 : movers.has(a.id) ? 1 : 2);
+  acts.sort((a, b) => rank(a) - rank(b)); // 같은 순위끼리는 처리한 순서 그대로
+
+  // 이 시기에 행동한 캐릭터: 이동·충전·감시도 행동 (실행하지 못한 것은 세지 않음)
+  const actors = new Set([
+    ...movers, ...acts.filter((a) => a.device || a.hits.length || a.misses.length || a.heals.length).map((a) => a.id),
+    ...parts.before.filter((e) => e.type === 'device' || (e.type === 'status' && e.stage != null)).map((e) => e.attackerId ?? e.unitId),
+  ]);
+  /** 클로즈업에 함께 나올 상대. 보여줄 것이 없으면 null */
+  const castOf = (a, landing) => {
+    if (closeup === 'off' || landing || !(a.skill?.stage >= 2 || (closeup === 'all' && actors.size === 1))) return null;
+    const cast = [];
+    const slot = (id) => cast.find((c) => c.id === id) ?? cast[cast.push({ id, hp: hp[id], damage: 0, heal: 0, text: '' }) - 1];
+    for (const h of a.hits) if (h.victimId !== a.id) slot(h.victimId).damage += h.damage;
+    for (const e of a.heals) slot(e.unitId).heal += e.amount;
+    for (const e of [...a.notes, ...a.shoves]) if (e.type === 'status' && e.by === a.id && e.unitId !== a.id) slot(e.unitId).text = e.text;
+    return cast.length ? cast : null;
+  };
+
+  for (const a of acts) {
+    const landing = movers.has(a.id) && !a.device && !a.misses.length && a.hits.length + a.heals.length > 0; // 도착한 자리의 효과
+    const target = a.device ?? (landing ? pos[a.id] : a.misses[0]) ?? (a.hits[0] && pos[a.hits[0].victimId]);
+    if (!target) {
+      // 실행하지 못한 행동
+      for (const e of a.notes) pop(t, e);
+      t += M.note;
+      continue;
+    }
+    add(t, 'spot', { ids: [a.id] });
+    const cast = castOf(a, landing);
+    let shot = null;
+    if (cast) {
+      if (a.skill) add(t, 'stage', { unitId: a.id, stage: 0 });
+      const big = a.skill?.stage >= 2;
+      add(t, 'close', { unitId: a.id, name: a.skill?.name ?? null, big, cast, style: a.device ? a.device.kind : styleOf(a.id) });
+      shot = { cue: cues.at(-1), t0: t }; // actAt·hitAt·ms 는 아래에서 채움
+      t += M.closeIn + (big ? M.closeName : 0);
+    } else t += announce(a.skill);
+    if (a.lunge) {
+      const ms = M.step * 1.2;
+      add(t, 'path', { unitId: a.id, cells: a.lunge.path, ms, leap: true });
+      pos[a.id] = a.lunge.path.at(-1);
+      t += ms;
+    }
+    const style = a.device ? a.device.kind : styleOf(a.id);
+    const ends = a.device ? [a.device] : a.hits.length ? a.hits.map((h) => pos[h.victimId]) : a.misses;
+    const self = !!a.device?.self || (ends.length > 1 && isMelee(style));
+    if (shot) shot.cue.actAt = t - shot.t0;
+    if (!landing) add(t, 'act', { unitId: a.id, from: { ...pos[a.id] }, to: ends.map(({ x, y }) => ({ x, y })), style, self, ms: M.strike });
+    if (!landing) t += M.strike;
+    // 닿는 순간
+    if (shot) shot.cue.hitAt = t - shot.t0;
+    const most = Math.max(0, ...a.hits.map((h) => h.damage));
+    const heavy = a.device?.kind === 'blast' ? 3 : 0;
+    add(t, 'impact', {
+      unitId: a.id, style: !landing ? style : a.hits.length ? 'landing' : 'heal', from: { ...pos[a.id] },
+      x: a.device ? a.device.x : landing ? pos[a.id].x : target.x, y: a.device ? a.device.y : landing ? pos[a.id].y : target.y,
+      radius: a.device?.radius ?? (landing ? 1 : 0), missed: !a.hits.length && a.misses.length > 0,
+      stop: most ? Math.min(140, 35 + most * 9) : 0, shake: most ? Math.min(14, 2 + most * 0.8 + heavy) : heavy,
+    });
+    for (const h of a.hits) {
+      add(t, 'hit', { unitId: h.victimId, damage: h.damage, from: { ...pos[a.id] } });
+      hp[h.victimId] = Math.max(0, hp[h.victimId] - h.damage);
+    }
+    for (const e of a.misses) add(t, 'miss', { x: e.x, y: e.y });
+    for (const e of a.heals) {
+      add(t, 'heal', { unitId: e.unitId, amount: e.amount });
+      hp[e.unitId] += e.amount;
+    }
+    for (const e of a.notes) pop(t, e);
+    shoves(t, a.shoves);
+    t += (shot ? M.closeRest : M.rest) + (a.shoves.length ? 90 : 0);
+    if (shot) {
+      shot.cue.ms = t - shot.t0;
+      t += M.closeOut;
+    }
+  }
+
+  // ---------- 결과: 밀려남·기절, 쓰러짐 ----------
+  if (parts.after.length) {
+    shoves(t, parts.after);
+    t += M.after;
+  }
+  const fallen = Object.keys(units).filter((id) => units[id].hp > 0 && hp[id] <= 0).map(Number);
+  if (finale) add(t, 'finale', { ...(fallen.length ? pos[fallen.at(-1)] : { x: 0, y: 0 }), ms: M.final });
+  for (const e of tail) pop(t, e);
+  for (const id of fallen) add(t, 'fall', { unitId: id, ms: M.fall });
+  if (fallen.length || tail.length || finale) t += finale ? M.final : M.fall;
+
+  return { cues: cues.map((c, i) => [c, i]).sort(([a, i], [b, j]) => a.at - b.at || i - j).map(([c]) => c), length: t };
+}
