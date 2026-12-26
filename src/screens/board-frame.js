@@ -9,7 +9,7 @@ import { alertHeight } from './alert.js';
 import { HUD_H, SIDE_W, SLOT_H } from './layout.js';
 import { sheetSize } from './unit-panel.js';
 
-/** 전장이 놓일 자리와 확대했을 때의 가운데 */
+/** 전장이 놓일 자리(rect)와 확대했을 때의 가운데(focus), 캐릭터를 고른 동안 패널에 가리지 않는 자리(area) */
 export function boardFrame(mode) {
   const { W, H, safe } = ui;
   const alert = alertInfo();
@@ -20,15 +20,19 @@ export function boardFrame(mode) {
     return {
       rect: { x: left + 6, y: safe.t + 8, w: W - safe.r - SIDE_W - left - 12, h: H - safe.t - safe.b - 16 },
       focus: { x: (x0 + x1) / 2, y: H / 2 },
+      area: { x: x0, y: 0, w: x1 - x0, h: H, bust: false },
     };
   }
   const top = safe.t + HUD_H + (alert ? alertHeight(alert, mode) + 14 : mode === 'wide' ? 52 : 8);
   const bottom = H - safe.b - SLOT_H - 6;
   const rect = { x: safe.l + 10, y: top, w: W - safe.l - safe.r - 20, h: bottom - top };
-  if (mode === 'wide') return { rect, focus: { x: W / 2, y: (top + bottom) / 2 } };
+  if (mode === 'wide') {
+    const [x0, x1] = [safe.l + 316, W - safe.r - (canShowActions() ? 340 : 0)];
+    return { rect, focus: { x: W / 2, y: (top + bottom) / 2 }, area: { x: x0, y: safe.t + HUD_H, w: x1 - x0, h: H - safe.b - safe.t - HUD_H, bust: false } };
+  }
   const u = app.focusId == null ? null : unitById(app.state, app.focusId);
   const sheetTop = u ? H - sheetSize(u).h : bottom;
-  return { rect, focus: { x: W / 2, y: (safe.t + HUD_H + sheetTop) / 2 } };
+  return { rect, focus: { x: W / 2, y: (safe.t + HUD_H + sheetTop) / 2 }, area: { x: 0, y: safe.t + HUD_H, w: W, h: sheetTop - safe.t - HUD_H, bust: true } };
 }
 
 const canShowActions = () => app.focusId != null && canCommand(unitById(app.state, app.focusId));

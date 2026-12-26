@@ -10,7 +10,7 @@ import { knobText } from '../app/unit-text.js';
 import { setTimeline, timelineBusy, TL_CLOSE_MS, TL_OPEN_MS } from '../app/windows.js';
 import { actualTiming, aliveUnits, maxSpeed, planOf, setTiming, sideName, speedOf, stats, topTiming } from '../rules/index.js';
 import {
-  blockAll, button, chip, clamp, cutPath, ease, easeOut, fillRect, hit, icon, label, measure, mixNum, PAL, para,
+  blockAll, button, charMark, chip, clamp, cutPath, ease, easeOut, fillRect, hit, icon, label, measure, mixNum, PAL, para,
   plate, ui, well,
 } from '../ui/index.js';
 
@@ -194,7 +194,7 @@ function foeMark(u, x, y, r) {
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.4;
   ctx.stroke();
-  label(stats(app.state, u).symbol, x, y, { size: r * 1.15, title: 'always', align: 'center' });
+  charMark(u.character, stats(app.state, u).symbol, x, y, r * 1.15);
   ctx.restore();
 }
 
@@ -220,7 +220,7 @@ function rowLabel(u, x, cy, w, rowH, mode) {
   ctx.strokeStyle = todo ? PAL.gold : '#d8c7a6';
   ctx.lineWidth = todo ? 3 : 1.2;
   ctx.stroke();
-  label(s.symbol, cx, ty, { size: r * 1.05, title: 'always', align: 'center' });
+  charMark(u.character, s.symbol, cx, ty, r * 1.05);
   if (mode === 'tall') label(s.role ?? '', cx, cy + rowH / 2 - 9, { size: 11, bold: 800, align: 'center', color: PAL.soft, max: w - 6 });
   else {
     const tx = x + r * 2 + 12;

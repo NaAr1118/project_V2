@@ -41,11 +41,12 @@ function drawGame(mode, dt, held, pointing) {
   drawBackdrop();
   stage.step(dt);
   const look = stage.boardLook();
-  const { rect, focus } = boardFrame(mode);
+  const { rect, focus, area } = boardFrame(mode);
   updateView(rect, focus, mode === 'tall', held, dt, look.zoomTo);
   updateTokens(dt, look.pose);
   hit('board', 0, 0, ui.W, ui.H, { pan: true, cursor: 'grab', onTap: (p) => tapTile(tileAt(p)) });
   drawBoard(pointing ? tileAt(ui.pointer) : null, look);
+  stage.drawBehind(area);
   drawHud(mode);
   drawBottomSlot(mode);
   drawAlert(mode);

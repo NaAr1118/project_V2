@@ -3,15 +3,23 @@
 //
 // 지금 연출의 흐름
 //   state.events (규칙이 적은 사건) → scene.js 순서표 → player.js 재생 → cues.js 하나씩 보여줌
-//     → pose.js 말의 움직임 · effects.js 전장 위 효과 · shake.js 흔들림 · closeup.js/figures.js 클로즈업 · cutin.js 이름 장면
+//     → pose.js 말의 움직임 · effects.js 전장 위 효과 · shake.js 흔들림 · closeup.js/figures.js 클로즈업 · duet.js 시너지 · cutin.js 이름 장면
+//   말은 piece.js (문양은 emblems.js, SD 캐릭터의 동작은 sd-motion.js), 명령할 때의 캐릭터 모습은 portrait.js
 // 연출만 고칠 때: 순서와 시간은 scene.js, 보여주는 모습은 cues.js 와 그 아래 파일
 
+import { markArt } from '../ui/index.js';
 import { drawCloseup } from './closeup.js';
 import { clearCutin, drawCutin } from './cutin.js';
+import { drawDuet } from './duet.js';
 import { clearEffects, drawEffects } from './effects.js';
+import { drawMark, drawPiece } from './piece.js';
 import { closeSpot, playEvents, scenePlaying, spotlight, stepScene, stopScene } from './player.js';
+import { drawPortrait } from './portrait.js';
 import { poseToken, resetPoses } from './pose.js';
+import { resetMotions } from './sd-motion.js';
 import { shakeOffset, stopShake } from './shake.js';
+
+markArt.draw = drawMark; // 패널과 행동 시기 표의 글자 대신 문양
 
 export const stage = {
   /** 방금 일어난 일(app.state.events)을 보여주기 시작한다. 다 보여주면 done 을 한 번 부름 */
@@ -22,6 +30,7 @@ export const stage = {
   reset() {
     stopScene();
     clearEffects();
+    resetMotions();
     resetPoses();
     stopShake();
     clearCutin();
@@ -33,10 +42,14 @@ export const stage = {
     pose: scenePlaying() ? poseToken : null, // 말의 자세를 정하는 함수
     shake: shakeOffset(), // 흔들린 거리 { x, y }
     drawEffects, // 전장 위 효과
+    drawUnit: drawPiece, // 말
   }),
+  /** 전장 위, 패널 아래에 그리는 것: 명령할 캐릭터의 모습. area: 패널에 가리지 않는 자리 */
+  drawBehind: drawPortrait,
   /** 전장과 조작 화면 위에 그리는 것 */
   drawFront() {
     drawCloseup();
+    drawDuet();
     drawCutin();
   },
 };

@@ -11,6 +11,7 @@ import { time } from './clock.js';
 import { showCutin } from './cutin.js';
 import { effect, popText, tintOf } from './effects.js';
 import { addMove, fallToken, flashToken, toward } from './pose.js';
+import { motionAct, motionFall, motionHurt, motionWalk } from './sd-motion.js';
 import { startShake } from './shake.js';
 import { isMelee, STYLE_SOUND } from './styles.js';
 
@@ -38,6 +39,11 @@ const CUES = {
     playSound(c.big ? 'whistle' : 'leap');
   },
 
+  duet(c, tk, playing) {
+    playing.duet = { ...c, t0: time.clock };
+    playSound('whistle');
+  },
+
   // ---------- 알림 ----------
   pop(c, tk) {
     popText(tk.x, tk.y, c.kind, c.text);
@@ -60,6 +66,7 @@ const CUES = {
 
   // ---------- 움직임 ----------
   path(c, tk) {
+    if (!c.slide) motionWalk(c.unitId, c.cells, c.ms);
     const end = c.cells.at(-1);
     Object.assign(tk, { x: end.x, y: end.y });
     addMove(tk, { kind: 'path', ms: c.ms, cells: c.cells, leap: c.leap });
@@ -70,6 +77,7 @@ const CUES = {
     const melee = isMelee(c.style) || c.style === 'push';
     const [to] = c.to;
     const inPlace = c.self || sameCell(to, c.from);
+    motionAct(c.unitId, c.style, c.from, to, c.ms);
     if (inPlace) addMove(tk, { kind: 'spin', ms: c.ms + 180 });
     else addMove(tk, { kind: melee ? 'lunge' : 'recoil', ms: c.ms, back: 220, ...toward(c.from, to) });
     if (!melee && !inPlace) for (const p of c.to) effect(c.ms, 'flight', { style: c.style, from: c.from, x: p.x, y: p.y });
@@ -87,6 +95,7 @@ const CUES = {
     if (c.shake) startShake(c.shake);
   },
   hit(c, tk) {
+    motionHurt(c.unitId, c.from, tk);
     tk.hp = Math.max(0, tk.hp - c.damage);
     if (!calm()) flashToken(tk);
     if (!sameCell(c.from, tk)) addMove(tk, { kind: 'jolt', ms: 260, ...toward(c.from, tk) });
@@ -112,6 +121,7 @@ const CUES = {
     startShake(c.shake);
   },
   fall(c, tk) {
+    motionFall(c.unitId, c.ms);
     fallToken(tk, c.ms);
     flourish(800, 'wreck', { x: tk.x, y: tk.y, color: sideColor(unitById(app.state, c.unitId).side), seed: time.clock + c.unitId });
     playSound('fall');

@@ -53,7 +53,7 @@ function statRow(u, x, y, w, h = 42) {
 
 function unitHeader(u, x, y, w, r) {
   const s = stats(app.state, u);
-  medallion(s.symbol, sideColor(u.side), x + r, y + r, r);
+  medallion(u.character, s.symbol, sideColor(u.side), x + r, y + r, r);
   const tx = x + r * 2 + 12;
   const tw = w - r * 2 - 12;
   label(s.name, tx, y + r * 0.42, { size: 20, title: true, max: tw });
@@ -150,7 +150,7 @@ export function sheetSize(u) {
   const act = canCommand(u);
   const chrome = 14 + 60 + 10 + 60 + safe.b;
   const body = measure(() => sheetBody(u, act, false)(0, 0, w - 32));
-  return { w, act, h: Math.min(chrome + body, H * 0.66), chrome };
+  return { w, act, h: Math.min(chrome + body, H * 0.56), chrome };
 }
 
 export function drawUnitPanels(mode) {

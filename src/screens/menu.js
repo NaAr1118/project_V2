@@ -2,6 +2,7 @@
 
 import { GAME_DATA } from '../../data/index.js';
 import { startGame } from '../app/flow.js';
+import { fx, FX_PIECES, setFx } from '../app/fx.js';
 import { resultText } from '../app/hud-text.js';
 import { AIM_MODES, TURN_MODES } from '../app/names.js';
 import { openSettings, setMenuMode } from '../app/settings.js';
@@ -57,7 +58,8 @@ export function drawMenu(mode) {
     const y0 = y;
     const { turnMode, aimMode } = GAME_DATA.rules;
     const inner = (yy) => {
-      let h = chooser('m-turn', '전투 구조', TURN_MODES, turnMode, TURN_MODES[turnMode][1], tx + 16, yy, tw - 32, (v) => setMenuMode('turnMode', v)) + 12;
+      let h = chooser('m-piece', '말의 모습', FX_PIECES, fx.piece, '전장에 서 있는 말. 전투 중에도 설정에서 바꿀 수 있어요.', tx + 16, yy, tw - 32, (v) => setFx('piece', v)) + 12;
+      h += chooser('m-turn', '전투 구조', TURN_MODES, turnMode, TURN_MODES[turnMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('turnMode', v)) + 12;
       h += chooser('m-aim', '지정 방식', AIM_MODES, aimMode, AIM_MODES[aimMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('aimMode', v));
       return h;
     };

@@ -10,13 +10,14 @@ import { time } from './clock.js';
 import { calm, fireCue } from './cues.js';
 import { stopMoves } from './pose.js';
 import { buildScene } from './scene.js';
+import { resetMotions } from './sd-motion.js';
 
 /** 재생 중인 연출. 없으면 null */
 let playing = null;
 export const scenePlaying = () => !!playing;
 /** 지금 행동하는 캐릭터 id 들. 재생 중이 아니면 null */
 export const spotlight = () => playing?.spot ?? null;
-/** 전장에서 다가가 보여줄 칸 (승부를 낸 순간). 없으면 null */
+/** 전장에서 다가가 보여줄 곳 (승부를 낸 순간). 없으면 null */
 export const closeSpot = () => playing?.finale ?? null;
 
 export function stopScene() {
@@ -35,8 +36,8 @@ export function playEvents(done) {
   const { cues, length } = buildScene(state.events ?? [], units, {
     styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, closeup: ui.reduced ? 'off' : fx.closeup,
   });
-  // i: 다음에 일으킬 일, shot: 보여주는 클로즈업, rush: 이 시각까지 빨리 감음. spot·finale·shot 은 cues.js 가 채움
-  playing = { cues, length, done, i: 0, t0: time.clock, spot: [], finale: null, shot: null, rush: 0 };
+  // i: 다음에 일으킬 일, shot: 보여주는 클로즈업, rush: 이 시각까지 빨리 감음. spot·finale·shot·duet 은 cues.js 가 채움
+  playing = { cues, length, done, i: 0, t0: time.clock, spot: [], finale: null, shot: null, duet: null, rush: 0 };
   if (length && state.phase !== 'plan') playSound('tick');
 }
 
@@ -75,6 +76,7 @@ function finish() {
     stopMoves(tk);
   }
   playing = null;
+  resetMotions();
   done?.();
   if (!playing) time.hold = 0;
 }
@@ -84,7 +86,12 @@ export function closeShot() {
   const shot = playing?.shot;
   return shot && time.clock < shot.t0 + shot.ms ? { ...shot, at: time.clock - shot.t0 } : null;
 }
+/** 클로즈업이 끝난 뒤 지난 시간. 화면을 다시 여는 데 씀 (없으면 null) */
+export const sinceShot = () => (playing?.shot && !closeShot() ? time.clock - playing.shot.t0 - playing.shot.ms : null);
+const running = (it) => (it && time.clock < it.t0 + it.ms ? { ...it, at: time.clock - it.t0 } : null);
+export const duetShot = () => running(playing?.duet);
 /** 보고 있는 클로즈업을 빨리 넘김 */
 export function skipShot() {
-  if (closeShot()) playing.rush = playing.shot.t0 + playing.shot.ms;
+  const shown = closeShot() ?? duetShot();
+  if (shown) playing.rush = shown.t0 + shown.ms;
 }
