@@ -1,6 +1,8 @@
 // 스킬체크 전투(skillcheck/)의 규칙 시험
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PART_AT } from '../skillcheck/art.js';
+import { framing, GAP, HERO_AT, lens } from '../skillcheck/camera.js';
 import { CHECKS, FIGHTERS, PARTS } from '../skillcheck/data.js';
 import { enemyStrikes, heroStrikes, judge, makeChecks, newBattle } from '../skillcheck/rules.js';
 
@@ -69,4 +71,20 @@ test('맞춘 체크는 다시 맞출 수 없고, 나머지에서 가장 가까�
   assert.equal(r.hit, false);
   assert.equal(judge(cs, cs[1].at, new Set(cs.keys())), null);
   assert.ok(cs.length > CHECKS.strikes * 2, '고를 것이 남을 만큼 체크가 많음');
+});
+
+test('견착 시점: 어느 화면에서도 네 부위의 고리가 화면 안에 있고 아군의 몸에 가리지 않는다', () => {
+  // [너비, 높이, 위쪽 계기 아래, 아래쪽 계기 위]
+  for (const [W, H, top, bottom] of [[390, 844, 66, 682], [390, 844, 113, 648], [375, 667, 66, 505], [320, 568, 66, 406], [844, 390, 66, 318], [667, 375, 66, 303], [1280, 800, 66, 638]]) {
+    const usual = lens(framing(false, { W, H, top, bottom }));
+    const cam = lens(framing(true, { W, H, top, bottom }));
+    assert.ok(Math.abs(cam.foe / usual.foe - 1.5) < 0.01, '견착하면 적이 1.5배');
+    const shoulder = cam.at(HERO_AT + 27, 0).x; // 아군의 팔꿈치
+    const spots = Object.entries(PART_AT).map(([part, p]) => ({ part, ...cam.at(p.x, GAP, p.y) }));
+    for (const s of spots) {
+      const r = 10 * cam.foe; // 누를 순간의 고리
+      assert.ok(s.x - r > shoulder && s.x + r < W && s.y - r > top - 20 && s.y + r < bottom + 8, `${W}×${H} ${s.part}`);
+      for (const o of spots) if (o !== s) assert.ok(Math.hypot(o.x - s.x, o.y - s.y) > 2.5 * r, `${s.part}·${o.part} 이 떨어져 있음`);
+    }
+  }
 });

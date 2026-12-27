@@ -7,7 +7,8 @@
 import { CHECKS, FIGHTERS, PARTS } from './data.js';
 import { enemyStrikes, heroStrikes, judge, makeChecks, newBattle } from './rules.js';
 import { box, clamp, COLOR, disc, easeOut, mix, smooth, span, stick, view, write, writeLines } from './draw.js';
-import { drawBack, drawBurst, drawEnemy, drawHero, PART_AT } from './art.js';
+import { drawBurst, drawEnemy, drawHero, drawStreet, muzzleAt, PART_AT, star } from './art.js';
+import { blend, framing, GAP, HERO_AT, lens } from './camera.js';
 import { playSound, unlockSound } from './sound.js';
 
 const canvas = document.getElementById('game');
@@ -17,10 +18,7 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------- 진행 ----------
 
-const HERO_X = -46; // 서 있는 곳
-const ENEMY_X = 46;
-const POISE_X = ENEMY_X - 66; // 조종 화면에서 칼을 겨누는 곳
-const CUT_MS = 330; // 한 번 때리는 동작
+const KICK_MS = 190; // 한 번 쏘는 반동
 const FINISH = { back: 420, ms: 1000 }; // 물러나기 시작할 때, 전체
 const DOUBLE = 90; // 이보다 빨리 이어 누른 것은 손가락이 튄 것으로 봄
 const FOE = { raise: 380, hit: 470, ms: 1050 };
@@ -32,7 +30,7 @@ let checks = [];
 let played = 0; // 끝낸 공격 수 (안내를 언제까지 보여줄지)
 const shown = { hero: battle.hero, enemy: battle.enemy }; // 화면에 보이는 체력
 const trail = { hero: battle.hero, enemy: battle.enemy }; // 뒤따라 줄어드는 체력
-let cam = null; // 지금 카메라 { x, y, s }
+let cam = null; // 지금 카메라 (camera.js 의 lens)
 
 const go = (name, now, more = {}) => { st = { name, t0: now, ...more }; };
 
@@ -55,7 +53,7 @@ function cutOnce(now, result) {
   if (result.hit) st.used.add(result.index);
   st.cuts.push({ ...result, damage, t0: now });
   shown.enemy = battle.enemy;
-  playSound('swing');
+  playSound('shot');
   playSound(damage ? 'hit' : 'miss', damage);
   if (battle.winner) { playSound('fall'); playSound('win'); }
   if (battle.winner || st.cuts.length === CHECKS.strikes) finish(now);
@@ -109,130 +107,140 @@ function tune() {
 
 // ---------- 카메라 ----------
 
-function wantedCam() {
-  const { W, H } = view;
-  const wide = W > H;
-  if (st.name === 'checks' || st.name === 'finish') return { x: ENEMY_X - 15, y: wide ? -48 : -50, s: Math.min(W / 112, (H * (wide ? 0.6 : 0.56)) / 112) };
-  return { x: 0, y: wide ? -44 : -52, s: Math.min(W / 172, (H * 0.56) / 112) };
+// 평소에는 아군의 등 뒤, 공격하는 동안에는 견착하듯 어깨로 당겨짐. 첫 고리가 나타나기 전에 다 옮겨 감
+
+const CAM_MS = 85; // 옮겨 가는 빠르기 (작을수록 빠름)
+const aiming = (now) => st.name === 'checks' || (st.name === 'finish' && (now - st.t0 < FINISH.back || battle.winner === 'hero'));
+
+/** 계기에 가리지 않는 세로 범위 */
+const clear = () => ({ top: view.safe.t + 66, bottom: view.H - view.safe.b - 16 - (view.H < 480 ? 56 : 146) });
+
+function moveCam(dt, now) {
+  const to = framing(aiming(now), { W: view.W, H: view.H, ...clear() });
+  const from = cam ?? to;
+  const k = calm.matches ? 1 : 1 - Math.exp(-dt / CAM_MS);
+  cam = lens(blend(from, to, k));
 }
-function moveCam(dt) {
-  const to = wantedCam();
-  const k = cam ? 1 - Math.exp(-dt / (calm.matches ? 1 : 95)) : 1;
-  cam = { x: mix(cam?.x ?? 0, to.x, k), y: mix(cam?.y ?? 0, to.y, k), s: mix(cam?.s ?? 0, to.s, k) };
+/** 적의 발밑 기준 좌표 → 화면 좌표 */
+const toScreen = (x, y) => cam.at(x, GAP, y);
+/** 바닥의 (x, z) 에 서 있는 것을 그린다 */
+function stand(x, z, draw) {
+  const p = cam.at(x, z);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.s, p.s);
+  draw();
+  ctx.restore();
 }
-const eye = () => ({ x: view.W / 2, y: view.H * 0.5 });
-function applyCam() {
-  const e = eye();
-  ctx.translate(e.x, e.y);
-  ctx.scale(cam.s, cam.s);
-  ctx.translate(-cam.x, -cam.y);
-}
-/** 전장 좌표 → 화면 좌표 */
-const toScreen = (x, y) => ({ x: eye().x + (x - cam.x) * cam.s, y: eye().y + (y - cam.y) * cam.s });
 
 // ---------- 전장 ----------
 
 /** 떠 있는 고리 중 누를 순간이 가장 먼저 오는 것 */
 const nextCheck = (t) => checks.find((c, i) => t <= c.until && t >= c.from && !st.used?.has(i));
+const partSpot = (part) => PART_AT[part];
 
-const partSpot = (part) => ({ x: ENEMY_X + PART_AT[part].x, y: PART_AT[part].y });
+/** 아군의 어깨에서 그 부위를 보는 화면 방향 */
+function angleTo(part) {
+  const a = cam.at(HERO_AT + 15, 0, -80);
+  const b = toScreen(partSpot(part).x, partSpot(part).y);
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
 
-function drawScene(now) {
+let gunAngle = -0.2; // 총이 향한 방향. 다음 고리를 따라 움직임
+let gunAim = 0; // 견착한 정도
+
+function drawScene(now, dt) {
   const t = now - st.t0;
-  const hero = { t: now, aim: -0.55, lean: 0 };
-  const foe = { t: now, rage: 1 - battle.enemy / FIGHTERS.enemy.hp };
-  let hx = HERO_X;
+  const hero = { t: now };
+  const foe = { t: now, rage: 1 - battle.enemy / FIGHTERS.enemy.hp, x: 0, z: GAP };
   let jolt = 0;
   let burst = null;
-  if (st.name === 'checks') {
-    const c = nextCheck(t) ?? checks.at(-1);
-    const p = partSpot(c.part);
-    hx = mix(HERO_X, POISE_X, smooth(span(t, 0, 420)));
-    st.aim = mix(st.aim ?? -0.55, Math.atan2(p.y + 65, p.x - POISE_X - 4), 0.2);
-    Object.assign(hero, { aim: st.aim, lean: smooth(span(t, 100, 320)) });
-    if (t >= c.from && t <= c.until) foe.mark = c.part;
-  } else if (st.name === 'finish') {
-    const back = smooth(span(t, FINISH.back, 330));
-    hx = mix(POISE_X, HERO_X, back);
-    Object.assign(hero, { aim: -0.55, lean: 1 - back });
+  gunAim = mix(gunAim, aiming(now) ? 1 : 0, calm.matches ? 1 : 1 - Math.exp(-dt / 70));
+  const next = st.name === 'checks' ? nextCheck(t) : null;
+  if (next) {
+    foe.mark = next.part;
+    gunAngle = mix(gunAngle, angleTo(next.part), 1 - Math.exp(-dt / 60));
   }
   const last = st.cuts?.at(-1);
   if (last && now - last.t0 < 700) {
-    // 때리는 동작: 부위로 뛰어들며 베고 겨누는 자리로 돌아옴
     const since = now - last.t0;
-    const p = partSpot(last.part);
-    const aim = Math.atan2(p.y + 65, p.x - POISE_X - 4);
-    const swing = easeOut(span(since, 0, 80));
-    const home = smooth(span(since, 150, CUT_MS - 150));
-    hx = mix(mix(POISE_X, p.x - 30, swing), hx, home);
-    hero.aim = mix(aim - 1.3 + 2.1 * swing, hero.aim, home);
+    if (since < 110) gunAngle = angleTo(last.part);
+    hero.kick = (1 - span(since, 0, KICK_MS)) ** 2;
+    jolt = 3 * (1 - span(since, 0, 160)) ** 2;
     if (last.damage) {
-      burst = { ...p, k: span(since, 0, 560), power: last.damage };
+      burst = { ...partSpot(last.part), k: span(since, 0, 560), power: last.damage };
       foe.white = since < 80 ? last.part : null;
       foe.hurt = (last.damage / 16) * easeOut(span(since, 0, 60)) * (1 - smooth(span(since, 90, 240)));
-      jolt = last.damage * 0.45 * (1 - span(since, 0, 220)) ** 2;
+      jolt += last.damage * 0.35 * (1 - span(since, 0, 220)) ** 2;
     }
   }
+  let struck = null; // 아군이 맞은 뒤 지난 정도
   if (st.name === 'enemy') {
-    const near = smooth(span(t, 120, 300)) * (1 - smooth(span(t, 700, 320)));
-    foe.x = -34 * near;
-    foe.raise = smooth(span(t, 60, 300));
-    foe.blow = easeOut(span(t, FOE.raise, 90)) * (1 - smooth(span(t, 720, 300)));
-    if (foe.blow === 0 && t > 720) foe.raise = 0;
-    else foe.raise *= 1 - smooth(span(t, 720, 300));
+    // 성큼 다가와 내려치고 돌아감
+    const near = smooth(span(t, 60, 330)) * (1 - smooth(span(t, 690, 340)));
+    foe.z = mix(GAP, 34, near);
+    foe.x = -8 * near;
+    const back = 1 - smooth(span(t, 690, 300));
+    foe.raise = smooth(span(t, 60, 300)) * back;
+    foe.blow = easeOut(span(t, FOE.raise, 90)) * back;
     if (st.landed) {
       const since = t - FOE.hit;
       hero.white = since < 80;
-      hx -= 12 * easeOut(span(since, 0, 110)) * (1 - smooth(span(since, 200, 330)));
-      jolt = 8 * (1 - span(since, 0, 280)) ** 2;
-      burst = { x: HERO_X + 4, y: -56, k: span(since, 0, 480) };
+      hero.kick = 3 * (1 - span(since, 0, 300)) ** 2;
+      jolt = 11 * (1 - span(since, 0, 300)) ** 2;
+      struck = span(since, 0, 480);
     }
   }
   if (battle.winner === 'hero' && (st.name === 'over' || st.name === 'finish')) foe.down = st.name === 'over' ? 1 : smooth(span(t, 330, 700));
   if (battle.winner === 'enemy' && (st.name === 'over' || st.landed)) hero.down = st.name === 'over' ? 1 : smooth(span(t, 620, 600));
+  Object.assign(hero, { aim: gunAim, angle: gunAngle });
 
   if (calm.matches) jolt = 0;
   ctx.save();
   ctx.translate(Math.sin(now / 11) * jolt, Math.cos(now / 14) * jolt);
-  drawBack(applyCam, now);
-  applyCam();
-  const figure = (x, draw, look) => { ctx.save(); ctx.translate(x, 0); draw(look); ctx.restore(); };
-  figure(ENEMY_X + (foe.x ?? 0), drawEnemy, foe);
-  if (st.name === 'command') drawTarget(t);
-  figure(hx, drawHero, hero);
-  for (const c of st.cuts ?? []) drawSlash(now - c.t0, partSpot(c.part), c.damage);
-  if (burst) drawBurst(burst.x, burst.y, burst.k, burst.power ?? 6, battle.attacks.length);
+  drawStreet(cam, now);
+  stand(foe.x, foe.z, () => {
+    drawEnemy(foe);
+    if (st.name === 'command') drawTarget(t);
+    if (burst) drawBurst(burst.x, burst.y, burst.k, burst.power, battle.attacks.length);
+  });
+  for (const c of st.cuts ?? []) drawShot(now - c.t0, c);
+  stand(HERO_AT, 0, () => {
+    drawHero(hero);
+    if (last && now - last.t0 < 70) { const p = muzzleAt(gunAim, gunAngle); star(p.x, p.y, 13, last.t0); }
+    if (struck != null) drawBurst(8, -66, struck, 6, battle.turn);
+  });
   ctx.restore();
 }
 
 /** 고를 수 있는 적을 가리키는 표시 */
 function drawTarget(t) {
-  const y = -122 + (calm.matches ? 0 : Math.sin(t / 260) * 3);
+  const y = -124 + (calm.matches ? 0 : Math.sin(t / 260) * 3);
   ctx.beginPath();
-  ctx.moveTo(ENEMY_X - 9, y - 10);
-  ctx.lineTo(ENEMY_X + 5, y - 10);
-  ctx.lineTo(ENEMY_X - 2, y);
+  ctx.moveTo(-9, y - 11);
+  ctx.lineTo(9, y - 11);
+  ctx.lineTo(0, y);
   ctx.closePath();
   ctx.fillStyle = COLOR.gold;
   ctx.strokeStyle = COLOR.ink;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.4;
   ctx.lineJoin = 'round';
   ctx.stroke();
   ctx.fill();
 }
 
-function drawSlash(t, p, damage) {
-  const k = span(t, 0, 240);
-  if (k <= 0 || k >= 1) return;
+/** 총알이 지나간 자국. 빗나가면 부위를 스쳐 지나감 */
+function drawShot(since, c) {
+  const k = span(since, 0, 150);
+  if (k >= 1) return;
+  const m = muzzleAt(1, angleTo(c.part));
+  const a = cam.at(HERO_AT + m.x, 0, m.y);
+  const p = partSpot(c.part);
+  const b = c.damage ? toScreen(p.x, p.y) : cam.at(p.x * 1.5 + 34, GAP * 2.6, p.y - 40);
   ctx.save();
   ctx.globalAlpha = 1 - k;
-  const d = 34 * easeOut(k);
-  ctx.beginPath();
-  ctx.moveTo(p.x - d, p.y - d * 0.75);
-  ctx.quadraticCurveTo(p.x + 5, p.y - 5, p.x + d, p.y + d * 0.75);
-  ctx.quadraticCurveTo(p.x - 5, p.y + 5, p.x - d, p.y - d * 0.75);
-  ctx.fillStyle = damage ? '#fff' : 'rgba(255,255,255,.5)';
-  ctx.fill();
+  stick(a.x, a.y, b.x, b.y, 7 * (1 - k) + 1, 'rgba(255,214,130,.55)');
+  stick(mix(a.x, b.x, k), mix(a.y, b.y, k), b.x, b.y, 3, '#fffbe8');
   ctx.restore();
 }
 
@@ -255,8 +263,8 @@ function drawRings(now) {
 function drawRing(c, t, next) {
   const spot = partSpot(c.part);
   const p = toScreen(spot.x, spot.y);
-  const outer = ringAt(c.window) * cam.s;
-  const inner = ringAt(-c.window) * cam.s;
+  const outer = ringAt(c.window) * cam.foe;
+  const inner = ringAt(-c.window) * cam.foe;
   const live = Math.abs(c.at - t) <= c.window;
   const { color } = PARTS[c.part];
   ctx.save();
@@ -264,14 +272,14 @@ function drawRing(c, t, next) {
   const ring = (r, width, col) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.lineWidth = width; ctx.strokeStyle = col; ctx.stroke(); };
   ring((outer + inner) / 2, outer - inner + 5, COLOR.ink);
   ring((outer + inner) / 2, outer - inner, live ? '#fff' : color);
-  const r = ringAt(c.at - t) * cam.s;
+  const r = ringAt(c.at - t) * cam.foe;
   ring(r, next ? 9 : 6, COLOR.ink);
   ring(r, next ? 5 : 3, live ? COLOR.red : next ? '#fff' : color);
   ctx.restore();
 }
 
 /** 부위 이름과 피해, 가운데에 몇 번째로 오는지(turn, 0 이 다음 차례). 다음 차례가 크게 보임 */
-const NAME_AT = { leg: [0, 19], arm: [-7, -19], body: [6, -19], head: [0, -19] };
+const NAME_AT = { leg: [0, 19], arm: [6, -19], body: [-8, -19], head: [0, -19] };
 function drawRingName(c, t, turn) {
   const next = turn === 0;
   const spot = partSpot(c.part);
@@ -352,8 +360,8 @@ function drawCutText(now) {
     const p = partSpot(c.part);
     const s = toScreen(p.x, p.y);
     const pop = calm.matches ? 1 : 1 + 0.6 * (1 - easeOut(span(since, 0, 140)));
-    const x = clamp(s.x + (c.part === 'arm' ? -34 : 52), 60, view.W - 80);
-    const y = Math.max(view.safe.t + 84, s.y - 26 - 34 * easeOut(span(since, 0, 520)));
+    const x = clamp(s.x + ({ arm: 34, head: 56, leg: 60 }[c.part] ?? (view.H < 480 ? -92 : -56)), 60, view.W - 80);
+    const y = Math.max(view.safe.t + 84, s.y - Math.min(26, cam.foe * 9) - Math.min(34, cam.foe * 11) * easeOut(span(since, 0, 520)));
     ctx.save();
     ctx.globalAlpha = 1 - span(since, 500, 220);
     if (c.damage) write(String(c.damage), x, y, { size: (32 + c.damage * 1.5) * pop, title: true, align: 'center', color: '#fff', stroke: '#a3151c', width: 10 });
@@ -413,8 +421,8 @@ function drawHud(now) {
     }
     ctx.restore();
     // 적을 직접 눌러도 공격
-    const a = toScreen(ENEMY_X - 44, -128);
-    const b = toScreen(ENEMY_X + 36, 4);
+    const a = toScreen(-44, -136);
+    const b = toScreen(44, 4);
     buttons.push({ x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y, tap: () => startAttack(performance.now()) });
   } else if (st.name === 'checks') {
     drawCutText(now); // 피해 숫자가 다음 고리를 가리지 않게 먼저
@@ -426,7 +434,7 @@ function drawHud(now) {
     drawTotal(t);
   }
   else if (st.name === 'enemy' && st.landed) {
-    const p = toScreen(HERO_X, -104);
+    const p = cam.at(HERO_AT, 0, -112);
     const k = easeOut(span(t - FOE.hit, 0, 400));
     write(`-${FIGHTERS.enemy.damage}`, p.x, p.y - 16 * k, { size: 40, title: true, align: 'center', stroke: '#a3151c', width: 9 });
   } else if (st.name === 'over') drawOver(t, bottom, bw, short);
@@ -484,9 +492,9 @@ function frame() {
   advance(now);
   if (st.name !== 'over') tuned = false;
   for (const side of ['hero', 'enemy']) trail[side] = Math.max(shown[side], trail[side] - (gap / 1000) * 22);
-  moveCam(Math.min(gap, 50));
+  moveCam(Math.min(gap, 50), now);
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  drawScene(now);
+  drawScene(now, Math.min(gap, 50));
   drawHud(now);
   requestAnimationFrame(frame);
 }

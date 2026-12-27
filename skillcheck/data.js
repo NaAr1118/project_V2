@@ -19,6 +19,6 @@ export const CHECKS = {
 };
 
 export const FIGHTERS = {
-  hero: { name: '까마귀 검사', hp: 30 },
+  hero: { name: '까마귀 사수', hp: 30 },
   enemy: { name: '태엽 문지기', hp: 180, damage: 6 },
 };

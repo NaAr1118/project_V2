@@ -58,7 +58,7 @@ const SOUNDS = {
   rush: () => hiss('bandpass', 400, 1800, 320, 0.4),
   /** 고리가 나타남: 부위마다 높이가 다름 */
   ring: (part) => tone('triangle', PITCH[part], PITCH[part], 110, 0.22),
-  swing: () => hiss('bandpass', 700, 2600, 120, 0.5),
+  shot: () => { hiss('bandpass', 2600, 420, 150, 0.9); tone('square', 210, 60, 80, 0.25); },
   hit: (damage) => { tone('sine', 170, 45, 130 + damage * 9, 0.5 + damage * 0.025); hiss('lowpass', 2000, 250, 100 + damage * 8, 0.5 + damage * 0.02); if (damage >= 14) for (const f of [640, 1013, 1571]) tone('triangle', f, f * 0.97, 300, 0.014 * damage); },
   miss: () => hiss('bandpass', 1500, 500, 200, 0.3),
   hurt: () => { tone('sine', 120, 40, 260, 0.9); hiss('lowpass', 1500, 120, 260, 0.8); },
