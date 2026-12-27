@@ -8,7 +8,7 @@
 //
 // 새 맵을 만들려면 객체 하나를 복사해 id 와 내용을 바꾸면 맵 선택 목록에 추가됩니다.
 
-export const MAPS = [
+const BASE_MAPS = [
   {
     id: 'field',
     name: '시계탑 광장',
@@ -95,4 +95,13 @@ export const MAPS = [
       { character: 'hound', side: 'enemy', x: 11, y: 1 },
     ],
   },
+];
+
+// 충전 전투의 시험판: 같은 전장과 편성에서 전투 구조만 바꿈 (data/cast.js, src/rules/cast.js)
+const castMap = (from, id, name, description) => ({ ...BASE_MAPS.find((m) => m.id === from), id, name, description, turnMode: 'cast' });
+
+export const MAPS = [
+  ...BASE_MAPS,
+  castMap('field', 'cast4', '충전 전투 · 4명 (시험판)', '행동 대부분을 한 턴 충전 · 4명 대 5기'),
+  castMap('legion', 'cast8', '충전 전투 · 8명 (시험판)', '행동 대부분을 한 턴 충전 · 8명 대 5기'),
 ];

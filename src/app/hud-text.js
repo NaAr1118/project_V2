@@ -1,10 +1,10 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, isCast, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
-import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
+import { CAST_MODE, TURN_MODES, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, isReady, reselecting, responding } from './phase.js';
 import { app, human } from './store.js';
 import { actionName, skillLabel } from './unit-text.js';
@@ -21,7 +21,7 @@ export function phaseText() {
   return [name, `${mine.filter(isReady).length}/${mine.length} 준비`];
 }
 
-export const modeText = () => `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`;
+export const modeText = () => (isCast(app.state) ? CAST_MODE : `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`);
 
 /** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것, 지금까지 고른 길로 확정할 수 있는지] */
 export function guideText() {

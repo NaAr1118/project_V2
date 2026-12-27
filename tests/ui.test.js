@@ -14,7 +14,7 @@ import { skillBlocks, statCells } from '../src/app/unit-text.js';
 import { openMenu, setTimeline } from '../src/app/windows.js';
 import { tileAt, tilePoint, zoomBoard } from '../src/board/camera.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
-import { planSide } from '../src/rules/index.js';
+import { planSide, runNextTick, startBattle } from '../src/rules/index.js';
 import { boardFrame } from '../src/screens/board-frame.js';
 import { pickLayout } from '../src/screens/layout.js';
 import { closeShot, scenePlaying, skipShot } from '../src/stage/player.js';
@@ -106,6 +106,32 @@ for (const [name, size] of Object.entries(SCREENS)) {
     checkButtons(size, '행동 시기');
   });
 
+  test(`${name}: 충전 전투의 패널과 버튼이 안전 영역 안에 있다`, () => {
+    begin('cast8');
+    const units = app.state.units.filter((u) => u.side === 'player');
+    for (const round of ['첫 턴', '충전 중', '버린 뒤']) {
+      for (const u of units) {
+        focusUnit(u);
+        if (round === '버린 뒤') chooseAction('drop');
+        draw(size);
+        checkButtons(size, `충전 전투 ${round} ${u.character}`);
+        closeFocus();
+      }
+      if (round !== '첫 턴') continue;
+      for (const side of ['player', 'enemy']) planSide(app.state, side);
+      draw(size);
+      startBattle(app.state);
+      while (app.state.phase === 'execute') runNextTick(app.state);
+      app.state.zones.push({ watcherId: units.at(-1).id, side: 'player', effect: 'reveal', timing: 1, x: 7, y: 5, radius: 9, marked: [] });
+      for (const u of app.state.units.filter((v) => v.side === 'enemy')) { focusUnit(u); draw(size); checkButtons(size, u.character); }
+      closeFocus();
+      setTimeline(true);
+      draw(size);
+      checkButtons(size, '충전 전투 행동 시기');
+      setTimeline(false);
+    }
+  });
+
   test(`${name}: 시험판(8명 대 5기)의 아군 목록과 모든 패널이 안전 영역 안에 있고, 목록으로 캐릭터를 고른다`, () => {
     begin('legion');
     draw(size);
@@ -137,7 +163,7 @@ for (const [name, size] of Object.entries(SCREENS)) {
   });
 
   test(`${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
-    for (const map of ['field', 'skirmish', 'legion']) {
+    for (const map of ['field', 'skirmish', 'legion', 'cast4', 'cast8']) {
       begin(map);
       const { rect } = draw(size);
       const { width, height } = app.state;

@@ -3,13 +3,13 @@
 import { GAME_DATA } from '../../data/index.js';
 import {
   attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, hasAttack, secondOf, skillReady, stats,
-  skillTiles, editPlanOf, heavyOf, isSurveil, isWatchDev, maxStage, moveOf, skillAim, skillOf, speedOf, stageOf,
+  skillTiles, editPlanOf, heavyOf, isCast, isSurveil, isWatchDev, maxStage, moveOf, skillAim, skillOf, speedOf, stageOf,
   WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
 import { aimKind, aimTip, skillBrief, skillDesc, MOVE_TIP, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, reselecting, responding } from './phase.js';
 import { app } from './store.js';
-import { attackReach, formNote, pushText } from './unit-text.js';
+import { attackReach, formNote, heldForm, prepName, pushText } from './unit-text.js';
 
 export function actionTitle() {
   return responding() ? '대응 행동 · 바로 수행' : choosingBonus() ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택';
@@ -18,6 +18,7 @@ export function actionTitle() {
 /** 고를 수 있는 행동 버튼: [{ act, watch, skill, tone, icon, title, aim, desc, brief, note, disabled, cur }] */
 export function actionList(u) {
   const { state } = app;
+  if (isCast(state)) return castList(u);
   const extra = choosingBonus();
   const list = [moveItem(u)];
   if (!(extra && state.bonus.moveOnly)) {
@@ -35,6 +36,46 @@ export function actionList(u) {
 
 const isCurrent = (a, plan) => plan.action === a.act
   && (a.act !== 'skill' || ((plan.skill || null) === (a.skill ?? null) && (!a.watch || plan.watchAct === a.watch)));
+
+// ---------- 충전 전투 ----------
+
+/** 충전해 둔 행동이 있으면 발동·더 충전·버리기만, 없으면 고를 수 있는 행동들 */
+function castList(u) {
+  const { state } = app;
+  const plan = editPlanOf(state, u);
+  if (u.prep && (plan.release || plan.hold)) {
+    const next = heldForm(u);
+    return [
+      { act: 'release', tone: 'charge', icon: 'charge', title: `발동: ${prepName(u)}`, cur: plan.release, desc: '지난 턴에 정한 곳에 그대로 발동. 시기는 행동 시기 패널에서 고를 수 있음', brief: '정한 곳에 그대로 발동' },
+      { act: 'hold', tone: 'charge', icon: 'wait', title: '한 턴 더 충전', cur: plan.hold, desc: next && !u.stage ? `다음 턴에 [${next.name}]으로 발동. ${next.description}` : '충전을 그대로 들고 기다림', brief: next && !u.stage ? next.name : '들고 기다리기' },
+      { act: 'drop', tone: 'none', icon: 'close', title: '버리고 다시 정하기', cur: false, desc: '새 행동을 고르면 지금 충전은 사라짐', brief: '새 행동 고르기' },
+    ];
+  }
+  const own = skillOf(state, u);
+  const second = secondOf(state, u);
+  const push = skillOf(state, u, 'push');
+  const items = [castItem(moveItem(u), moveOf(state, u))];
+  if (hasAttack(state, u)) items.push(castItem(attackItem(u), attackOf(state, u)));
+  if (own) items.push(...ownSkillItems(u).map((a) => castItem(a, own)));
+  if (second) items.push(castItem(secondItem(u), second));
+  if (push) items.push(castItem(pushItem(u), push));
+  const aim = plan.ready ?? plan;
+  const list = items.map((a) => ({ ...a, cur: isCurrent(a, aim) }));
+  if (u.prep) list.unshift({ act: 'release', tone: 'charge', icon: 'charge', title: '충전해 둔 행동으로', cur: false, desc: `[${prepName(u)}] 발동으로 되돌림`, brief: prepName(u) });
+  else list.push({ ...waitItem(u), cur: plan.action === 'none' });
+  return list;
+}
+
+/** 행동 버튼에 충전이 필요한지, 바로 하는지를 붙임 */
+function castItem(item, def) {
+  const title = item.act === 'move' ? def.name : item.act === 'attack' ? def.name : item.title;
+  const when = def.instant ? '바로' : '1턴 충전';
+  return {
+    ...item, title, note: null, aim: item.act === 'move' ? def.type : item.aim,
+    desc: item.disabled ? item.desc : `${def.instant ? '이번 턴에 바로 함.' : '이번 턴에 충전하고 다음 턴에 발동.'} ${item.act === 'attack' ? item.desc : skillDesc(def)}`,
+    brief: item.disabled ? item.brief : `${when} · ${item.act === 'move' ? `${def.range}칸${def.ram ? ` · 충돌 ${def.ram}` : ''}${def.landHeal ? ` · 도착 수리 ${def.landHeal}` : ''}` : item.brief}`,
+  };
+}
 
 function moveItem(u) {
   const move = moveOf(app.state, u);

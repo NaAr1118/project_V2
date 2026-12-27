@@ -1,19 +1,21 @@
 // 같은 때 행동하는 캐릭터들을 함께 처리한다: 충전 → 이동 → 밀치기 → 공격·기술.
 
+import { chargeUp, dropPreps, spendPreps } from './cast.js';
 import { settleAims } from './acting.js';
 import { typed } from './aim.js';
 import { resolveMoves } from './moves.js';
 import { armWatches } from './predict.js';
 import { resolvePushes } from './shove.js';
 import { isPushing, isWatching, maxStage, stageOf, usesSkill } from './skills.js';
-import { addLog, aliveUnits, planOf, record, sideName, unitLabel } from './state.js';
+import { addLog, aliveUnits, isCast, planOf, record, sideName, unitLabel } from './state.js';
 import { resolveActions } from './strikes.js';
 import { chargeBlocked, dropOrphanZones } from './zones.js';
 
 /** 같은 때 행동하는 캐릭터들을 함께 처리 (한 시기, 감지로 얻은 추가 행동, 감시 대응). openZones 다음에 부름 */
 export function resolveTogether(state, actors, timing) {
   const doing = (test) => actors.filter((u) => test(planOf(state, u), u));
-  resolveCharges(state, doing((p) => p.action === 'charge'));
+  const releasing = dropPreps(state, actors);
+  (isCast(state) ? chargeUp : resolveCharges)(state, doing((p) => p.action === 'charge'));
   armWatches(state, doing((p, u) => isWatching(state, u)), timing);
   dropWindups(state, actors);
   // 이동·밀치기에서 생긴 피해는 공격과 함께, 수리·밀어내기·기절·노출은 피해를 모두 적용한 뒤에 처리
@@ -32,6 +34,7 @@ export function resolveTogether(state, actors, timing) {
   settleAims(state, doing(strikes));
   resolveActions(state, doing(strikes), timing, hits, after);
 
+  spendPreps(releasing);
   dropOrphanZones(state);
   checkWinner(state);
 }

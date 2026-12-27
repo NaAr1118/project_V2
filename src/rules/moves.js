@@ -29,7 +29,7 @@ export function resolveMoves(state, allMovers, timing, extraHits, after) {
   stepTogether(state, movers.filter((m) => m.def.type !== 'dash'), timing, arrived);
   dashTogether(state, movers.filter((m) => m.def.type === 'dash'), arrived);
   for (const m of arrived) {
-    if (m.p.boost && m.p.walked && m.u.hp > 0) land(state, m.u, m.def, timing, after);
+    if (m.p.walked && m.u.hp > 0) land(state, m.u, m.def, timing, after);
     m.p.path = [{ x: m.u.x, y: m.u.y }]; // 남은 길은 없음
   }
 }

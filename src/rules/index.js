@@ -12,11 +12,11 @@
 //
 // 파일은 아래로 갈수록 위의 것을 씁니다 (서로 물고 물리지 않음. tests/structure.test.js 가 확인)
 //   state 상태 → skills 기술 정의 → aim 지정 방식 · paths 경로 → threat 누구를 노리는지 · zones 감시 구역 → synergy 시너지
-//   → damage 피해 · hits 피해 적용 → plan 계획 → predict 예측 · shove 밀치기 · moves 이동 · strikes 공격과 기술 → resolve 한 시기 처리
+//   → damage 피해 · hits 피해 적용 → plan 계획 → predict 예측 · shove 밀치기 · moves 이동 · strikes 공격과 기술 · cast 충전 전투 → resolve 한 시기 처리
 //   → respond 감시 대응 · again 엘리트의 두 번째 행동 → battle 턴 진행 → detect 확정과 감지 / ai 적의 계획
 
 export {
-  key, cellOf, tilesWhere, createGame, sideName, stats, inBounds, aliveUnits, unitAt, unitById, speedOf, maxSpeed, planOf,
+  key, cellOf, tilesWhere, createGame, sideName, stats, inBounds, aliveUnits, unitAt, unitById, speedOf, maxSpeed, planOf, battleData, isCast,
 } from './state.js';
 export {
   isWatchDev, isSurveil, WATCH_ACTS, watchPenalty, usesSkill, ownSkillOf, secondOf, hasAttack, heavyOf, pushOf, skillOf, planSkillOf,
@@ -25,7 +25,7 @@ export {
 export { attackAim, skillAim, planAim, planLine, lineHits, aimCell, attackReaches, attackableTiles, skillReady, skillTiles } from './aim.js';
 export { reachableTiles, moveTiles, nextSteps, walkSteps } from './paths.js';
 export { spreadOf } from './threat.js';
-export { inWatchZone, zoneOf, isMarked, isBasicOnly, chargeBlocked, keepsZone } from './zones.js';
+export { inWatchZone, zoneOf, isMarked, isBasicOnly, chargeBlocked, isSeen, keepsZone } from './zones.js';
 export {
   signed, rivalPairs, rolePairs, rivalScore, sharedTargets, plannedFx, topTiming, actualTiming, actingAt,
 } from './synergy.js';
@@ -33,6 +33,7 @@ export { canCharge, chargeOf, chargeBonus, computeDamage } from './damage.js';
 export {
   editPlanOf, canPlan, canChargeUp, planMove, planAttack, planCharge, planSkill, clearPlan, setTiming, canStillAct,
 } from './plan.js';
+export { planRelease, planHold, readyPlan, chargeTurns } from './cast.js';
 export { pushDest } from './shove.js';
 export { startBattle, runNextTick } from './battle.js';
 export { confirmPlans } from './detect.js';

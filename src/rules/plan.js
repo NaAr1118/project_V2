@@ -2,9 +2,10 @@
 
 import { aimCell, aimFields, attackAim, canAttackTile, skillReady, skillTiles, inRange, skillAim, typed } from './aim.js';
 import { reroute, routeTo } from './paths.js';
-import { attackOf, defaultSkill, maxStage, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
-import { defaultPlan, inBounds, planOf, speedOf, unitAt } from './state.js';
+import { attackOf, defaultSkill, maxStage, moveOf, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
+import { defaultPlan, inBounds, isCast, planOf, speedOf, unitAt } from './state.js';
 import { topTiming } from './synergy.js';
+import { isSeen } from './zones.js';
 
 export const BONUS_TIMING = 99; // 어떤 행동 시기보다도 먼저
 
@@ -20,6 +21,7 @@ export const editPlanOf = (state, unit) => state.bonus?.plans[unit.id] ?? state.
 export function canPlan(state, unit) {
   if (state.response) return unit.hp > 0 && !!state.response.plans[unit.id];
   if (state.phase !== 'plan' || unit.hp <= 0 || !state.plans[unit.id]) return false;
+  if (isCast(state) && isSeen(state, unit)) return false; // 드러난 행동은 보인 그대로 발동
   if (!state.detected) return true;
   if (state.bonus) return !!state.bonus.plans[unit.id];
   return !!state.reselect && state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id);
@@ -31,7 +33,26 @@ const bonusMoveOnly = (state) => !!state.bonus?.moveOnly;
 /** 이전 행동의 흔적을 지우고 새 행동을 적는다. 시기는 유지하되, 시기가 없는 행동(충전 준비)이었으면 속도로 되돌림 */
 function fillPlan(state, unit, plan, fields) {
   const timing = plan.timing || speedOf(state, unit);
+  if (isCast(state)) Object.assign(plan, { ready: null, hold: false, release: false });
   Object.assign(plan, { path: [], target: null, targetId: null, dir: null, skill: null, boost: false, stage: stageOf(state, unit), timing }, fields);
+}
+
+/** 고른 행동을 적는다. 충전 전투에서는 바로 하는 행동(def.instant)이 아니면 이번 턴에 충전하고 다음 턴에 발동 */
+function commit(state, unit, def, fields) {
+  const plan = editPlanOf(state, unit);
+  if (isCast(state) && !def.instant) fillPlan(state, unit, plan, { action: 'charge', ready: fields });
+  else fillPlan(state, unit, plan, fields);
+  return true;
+}
+
+/** 충전 전투에서 새 행동을 고르는 동안에는 지난 충전의 단계를 쓰지 않는다. 고르지 못했으면 발동 계획으로 되돌림 */
+function afresh(state, unit, choose) {
+  const plan = planOf(state, unit);
+  const was = plan?.release;
+  if (was) plan.release = false;
+  const ok = choose();
+  if (was && !ok) plan.release = true;
+  return ok;
 }
 
 /** [충전]을 고를 수 있는지. 감시 구역 안인지는 실행하는 순간에 따짐 (chargeBlocked) */
@@ -41,8 +62,9 @@ export const canChargeUp = (state, unit) => state.turnMode === 'stage' && !state
  * 충전이 있으면 언제나 그 단계의 강화 이동이고, 충전을 모두 쓴다.
  * 돌진형은 (x, y) 가 있는 방향만 정한다. steps: 일반형에서 한 칸씩 직접 고른 경로 [{ x, y }] (없으면 가장 짧은 길)
  */
-export function planMove(state, unit, x, y, steps = null) {
-  if (!canPlan(state, unit)) return false;
+export const planMove = (state, unit, x, y, steps = null) => canPlan(state, unit) && afresh(state, unit, () => pickMove(state, unit, x, y, steps));
+
+function pickMove(state, unit, x, y, steps) {
   const plan = editPlanOf(state, unit);
   if (!steps && x === unit.x && y === unit.y) {
     fillPlan(state, unit, plan, { action: 'none' });
@@ -50,15 +72,15 @@ export function planMove(state, unit, x, y, steps = null) {
   }
   const route = routeTo(state, unit, x, y, steps);
   if (!route) return false;
-  fillPlan(state, unit, plan, { action: 'move', boost: movesBoosted(state, unit), ...route });
-  return true;
+  return commit(state, unit, moveOf(state, unit), { action: 'move', boost: movesBoosted(state, unit), ...route });
 }
 
-export function planAttack(state, unit, x, y) {
-  if (!canPlan(state, unit) || bonusMoveOnly(state) || !inBounds(state, x, y) || !canAttackTile(state, unit, x, y)) return false;
+export const planAttack = (state, unit, x, y) => canPlan(state, unit) && afresh(state, unit, () => pickAttack(state, unit, x, y));
+
+function pickAttack(state, unit, x, y) {
+  if (bonusMoveOnly(state) || !inBounds(state, x, y) || !canAttackTile(state, unit, x, y)) return false;
   const fields = aimFields(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
-  fillPlan(state, unit, editPlanOf(state, unit), { action: 'attack', ...fields });
-  return true;
+  return commit(state, unit, attackOf(state, unit), { action: 'attack', ...fields });
 }
 
 export function planCharge(state, unit) {
@@ -71,8 +93,10 @@ export function planCharge(state, unit) {
  * 기술 사용 계획. 구역형 예측은 opts.watchAct('move' | 'attack' | 'skill')로 지켜볼 행동을 정한다.
  * opts.skill 로 밀치기('push')·충전 준비('windup')·발사('fire')를 고른다. 충전 준비는 시기 없이 턴 끝에 끝남(timing 0).
  */
-export function planSkill(state, unit, x, y, opts = {}) {
-  if (!canPlan(state, unit) || bonusMoveOnly(state)) return false;
+export const planSkill = (state, unit, x, y, opts = {}) => canPlan(state, unit) && afresh(state, unit, () => pickSkill(state, unit, x, y, opts));
+
+function pickSkill(state, unit, x, y, opts) {
+  if (bonusMoveOnly(state)) return false;
   const skill = opts.skill ?? defaultSkill(state, unit);
   if (!skillReady(state, unit, skill)) return false;
   if (!skillTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;
@@ -85,8 +109,7 @@ export function planSkill(state, unit, x, y, opts = {}) {
     plan.watchAct = act;
   }
   if (dev.kind === 'watch' && dev.mode === 'target') plan.allyId = unitAt(state, x, y).id;
-  fillPlan(state, unit, editPlanOf(state, unit), plan);
-  return true;
+  return commit(state, unit, dev, plan);
 }
 
 export function clearPlan(state, unit) {

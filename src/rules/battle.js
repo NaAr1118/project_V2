@@ -1,6 +1,7 @@
 // 실행 단계: 높은 시기부터 하나씩 처리하고 턴을 넘긴다.
 
 import { queueNext } from './again.js';
+import { loadPreps } from './cast.js';
 import { chargeOf } from './damage.js';
 import { resolveTogether } from './resolve.js';
 import { openResponse, resolveResponses } from './respond.js';
@@ -113,5 +114,6 @@ function endRound(state) {
   }
   state.phase = 'plan';
   resetPlans(state);
+  loadPreps(state);
   addLog(state, `— ${state.turn}턴 계획 단계 —`);
 }

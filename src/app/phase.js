@@ -1,6 +1,6 @@
 // 지금 무엇을 하는 중인지, 무엇을 할 수 있고 무엇이 보이는지. 상태를 읽기만 합니다.
 
-import { aliveUnits, canPlan, canStillAct, ownSkillOf, planOf, zoneOf } from '../rules/index.js';
+import { aliveUnits, canPlan, canStillAct, inWatchZone, isCast, isSeen, ownSkillOf, planOf, zoneOf } from '../rules/index.js';
 import { app, human } from './store.js';
 
 /** 전투 중 감시 대응을 고르는 중인지 */
@@ -36,12 +36,15 @@ const canRespondLater = () => app.state.units.some((u) => u.side === human() && 
 export function planVisible(u) {
   const { state } = app;
   if (u.side === human() || state.revealed.includes(u.id)) return true;
-  if (state.phase === 'plan') return false;
-  if (state.winner || !canRespondLater()) return true;
+  if (state.phase === 'plan') return isCast(state) && isSeen(state, u);
+  if (state.winner || (!isCast(state) && !canRespondLater())) return true;
   const t = planOf(state, u)?.timing;
   if (responding()) return t > state.currentTick || state.response.threats.some((x) => x.enemyId === u.id);
   return state.currentTick != null && t >= state.currentTick;
 }
+
+/** 충전 전투: 무엇을 충전하는지 화면에 보여도 되는지. 적의 것은 우리 감시 구역 안에서만 */
+export const chargeVisible = (u) => u.side === human() || app.state.zones.some((z) => z.side === human() && z.effect === 'reveal' && inWatchZone(z, u.x, u.y));
 
 /** 행동을 정했는지. 감시 구역이 있는 주시자는 대기해도 감시를 유지하므로 정한 것으로 봄 (무엇을 해도 유지되는 주시자는 대기할 까닭이 없어 제외) */
 export const isReady = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action !== 'none' || (!!zoneOf(app.state, u) && !ownSkillOf(app.state, u).steady));

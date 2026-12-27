@@ -9,18 +9,20 @@
 // - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
 
 import { hexDistance } from '../hex.js';
-import { attackAim, attackReaches, skillReady, skillTiles, linePath, skillAim } from './aim.js';
+import { attackAim, attackReaches, skillReady, skillTiles, skillAim } from './aim.js';
+import { planCastSide } from './ai-cast.js';
 import { canCharge } from './damage.js';
-import { moveTiles, reachableTiles } from './paths.js';
+import { moveChoices, reachableTiles } from './paths.js';
 import { canChargeUp, planAttack, planCharge, planSkill, planMove, setTiming } from './plan.js';
-import { attackOf, ownSkillOf, heavyOf, moveOf, planMoveOf, skillOf } from './skills.js';
-import { aliveUnits, cellOf, defaultPlan, key, planOf, speedOf, stats, unitAt } from './state.js';
+import { attackOf, ownSkillOf, heavyOf, planMoveOf, skillOf } from './skills.js';
+import { aliveUnits, cellOf, defaultPlan, isCast, key, planOf, speedOf, stats, unitAt } from './state.js';
 import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
 const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피할 수 있음
 
 export function planSide(state, side) {
+  if (isCast(state)) return planCastSide(state, side);
   const mine = aliveUnits(state).filter((u) => u.side === side);
   const foes = aliveUnits(state).filter((u) => u.side !== side);
   const taken = new Set();
@@ -86,20 +88,6 @@ function planAgain(state, u, foes, taken, end) {
   first.next = timing < 1 ? null : { ...planOf(state, u), timing };
   Object.assign(u, now);
   state.plans[u.id] = first;
-}
-
-/** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */
-function moveChoices(state, u) {
-  const { type, range } = moveOf(state, u);
-  const stay = { x: u.x, y: u.y, to: u, rams: 0 };
-  if (type !== 'dash') return [stay, ...moveTiles(state, u).filter((c) => type !== 'leap' || !unitAt(state, c.x, c.y)).map((c) => ({ ...c, to: c, rams: 0 }))];
-  return [stay, ...[0, 1, 2, 3, 4, 5].flatMap((dir) => {
-    const path = linePath(state, u, dir, range);
-    const wall = path.findIndex((c) => unitAt(state, c.x, c.y));
-    const free = wall < 0 ? path : path.slice(0, wall);
-    const rams = wall >= 0 && unitAt(state, path[wall].x, path[wall].y).side !== u.side ? range - wall : 0;
-    return free.length || rams ? [{ ...(free.at(-1) ?? { x: u.x, y: u.y }), to: path[0], rams }] : [];
-  })];
 }
 
 /** 빈 옆 칸으로 비킨다 */

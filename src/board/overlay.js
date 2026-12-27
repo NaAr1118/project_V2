@@ -2,13 +2,13 @@
 
 import { rangeTiles, targetTiles } from '../app/commands.js';
 import { WATCH_ACT_NAME } from '../app/names.js';
-import { bonusOf, planVisible, responding, windupVisible } from '../app/phase.js';
+import { bonusOf, chargeVisible, planVisible, responding, windupVisible } from '../app/phase.js';
 import { app, human } from '../app/store.js';
 import { relationsOf, synergyCards } from '../app/synergy-text.js';
 import { whenText } from '../app/unit-text.js';
 import { hexDistance, hexNeighbors } from '../hex.js';
 import {
-  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, ownSkillOf, editPlanOf, inBounds, isSurveil, isWatchDev, keepsZone, lineHits, movesBoosted, planAim,
+  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, ownSkillOf, editPlanOf, inBounds, isCast, isSurveil, isWatchDev, keepsZone, lineHits, movesBoosted, planAim,
   planLine, planMoveOf, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, unitById, usesSkill, walkSteps,
 } from '../rules/index.js';
 import { glow, label, PAL, ui } from '../ui/index.js';
@@ -113,29 +113,30 @@ function drawMove(u, p) {
   const color = u.side === human() ? '#6ea8ff' : '#ff7a6b';
   const def = planMoveOf(state, u, p);
   const start = p === planOf(state, u) ? whenText(u, p) : p.timing;
+  const walked = Number.isFinite(start) ? walkSteps(p, start) : p.path.length;
   const when = p.bonus ? '추가' : p.response ? '대응' : start;
   const from = tilePoint(u.x, u.y);
   const end = p.path.at(-1);
   const to = tilePoint(end.x, end.y);
   const number = (text, c) => label(text, c.x, c.y, { size: Math.max(12, px(15)), bold: 800, align: 'center', stroke: PAL.ink });
   if (def.type === 'walk') {
-    const n = p.bonus ? 1 : walkSteps(p, start);
+    const n = p.bonus ? 1 : walked;
     let prev = from;
     p.path.forEach((c, i) => {
       const next = tilePoint(c.x, c.y);
       const gone = i >= n; // 시기가 모자라 버려지는 칸
       wire(prev, next, gone ? PAL.muted : color, gone ? 2.5 : 5, gone ? [3, 6] : []);
       ring(next, HEX * (i === p.path.length - 1 ? 0.45 : 0.34), gone ? PAL.muted : color);
-      number(gone ? '×' : i ? Math.floor(start) - i : when, next);
+      number(gone ? '×' : !Number.isFinite(start) ? i + 1 : i ? Math.floor(start) - i : when, next);
       prev = next;
     });
   } else {
     if (def.type === 'dash') for (const c of p.path) hexMark(c.x, c.y, 8, { fill: `${color}2e`, stroke: color, width: 1.8 });
     wire(from, to, color, def.type === 'dash' ? 8 : 4, def.type === 'dash' ? [] : [3, 8]);
     ring(to, HEX * 0.45, color);
-    number(when, to);
+    number(Number.isFinite(start) || p.bonus || p.response ? when : '', to);
   }
-  if (!p.boost) return;
+  if (!p.boost && !(isCast(state) && p.release)) return;
   if (def.landDelay || def.landHeal) drawAround(end, 1, def.landHeal ? PAL.good : PAL.charge);
   tag(`⚡ ${def.name}`, to, -0.95, PAL.charge);
 }
@@ -145,6 +146,7 @@ function drawPlan(u, p) {
   const when = p.bonus ? '추가' : p.response ? '대응' : whenText(u, p);
   const from = tilePoint(u.x, u.y);
   if (p.action === 'move') return drawMove(u, p);
+  if (p.ready) return drawReady(u, p, when, from);
   if (p.action === 'charge') return tag(`⚡ 충전 · ${when}`, from, -0.95, PAL.charge);
   if (!usesSkill(p)) return;
   if (p.skill === 'windup') return; // 목표 칸 표시에서 그림
@@ -170,7 +172,7 @@ function drawPlan(u, p) {
   if (spread) drawAround(cell, spread, col);
   if (attack) {
     const ch = p.bonus ? 0 : chargeOf(state, u);
-    return tag(`${dev.form ? `⚡ ${dev.name}` : '공격'} · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
+    return tag(`${dev.form || p.release ? `⚡ ${dev.name}` : '공격'} · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
   }
   const to = dev.kind === 'push' && !self && pushDest(state, u, cell);
   if (to) {
@@ -178,7 +180,34 @@ function drawPlan(u, p) {
     wire(t, d, col, 5);
     ring(d, HEX * 0.35, col, [4, 3]);
   }
-  tag(`${dev.form ? `⚡ ${dev.name}` : { fire: '⚡ 발사', push: '밀치기' }[p.skill] ?? dev.name} · ${when}${lost}`, t, self ? 1.05 : -0.95, col);
+  tag(`${dev.form || p.release ? `⚡ ${dev.name}` : { fire: '⚡ 발사', push: '밀치기' }[p.skill] ?? dev.name} · ${when}${lost}`, t, self ? 1.05 : -0.95, col);
+}
+
+/** 충전 전투: 이번 턴에 충전을 시작하는 행동. 다음 턴에 향할 곳을 옅게 */
+function drawReady(u, p, when, from) {
+  const next = { ...p.ready, path: p.ready.path ?? [], timing: '다음 턴' };
+  if (chargeVisible(u)) {
+    ui.ctx.save();
+    ui.ctx.globalAlpha *= 0.55;
+    withoutTags(() => (next.action === 'move' ? drawMove(u, next) : drawAim(u, next)));
+    ui.ctx.restore();
+  }
+  tag(`⚡ 충전 · ${when}`, from, -0.95, PAL.charge);
+}
+
+/** 공격·기술이 향하는 칸과 퍼지는 범위 */
+function drawAim(u, p) {
+  const { state } = app;
+  const def = planSkillOf(state, u, p);
+  const aim = planAim(state, u, p);
+  const cell = aim === 'self' ? u : aimCell(state, u, p) ?? p.target;
+  if (aim === 'line') for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 6, { fill: '#ff9d4d2e', stroke: PAL.charge, width: 2 });
+  else {
+    wire(tilePoint(u.x, u.y), tilePoint(cell.x, cell.y), PAL.charge, 3, [3, 6]);
+    hexMark(cell.x, cell.y, 6, { fill: '#ff9d4d44', stroke: PAL.charge, width: 3 });
+  }
+  const spread = aim === 'self' ? 1 : spreadOf(def);
+  if (spread) drawAround(cell, spread, PAL.charge);
 }
 
 /** 충전의 목표 칸과 주변 6칸 */

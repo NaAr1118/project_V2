@@ -7,7 +7,7 @@
 
 import { hexDistance } from '../hex.js';
 import {
-  attackableTiles, attackAim, attackOf, clearPlan, ownSkillOf, skillTiles, isWatchDev, key, moveOf, moveTiles, nextSteps, planAttack, planCharge,
+  attackableTiles, attackAim, attackOf, clearPlan, planHold, planRelease, ownSkillOf, skillTiles, isWatchDev, key, moveOf, moveTiles, nextSteps, planAttack, planCharge,
   planSkill, planMove, skillAim, skillOf, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
 import { planning } from './phase.js';
@@ -33,7 +33,13 @@ export function chooseAction(action, watchAct, skill) {
   const { state } = app;
   const u = unitById(state, app.focusId);
   if (!u || !planning()) return;
+  if (action === 'release' || action === 'hold') {
+    (action === 'hold' ? planHold : planRelease)(state, u);
+    app.focusId = null;
+    return changed();
+  }
   clearPlan(state, u);
+  if (action === 'drop') return changed(); // 충전 전투: 패널을 연 채로 새 행동을 고름
   app.focusId = null;
   if (action === 'charge') {
     planCharge(state, u);

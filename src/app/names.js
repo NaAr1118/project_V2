@@ -13,6 +13,8 @@ export const TURN_MODES = {
   windup: ['턴 충전', '큰 기술은 준비 1턴과 발사 1턴으로 나뉘고 목표 칸은 준비 때 고정돼요. 와해꾼이 적을 밀 수 있고, 시기를 늦춰도 공격이 강해지지 않아요.'],
 };
 
+export const CAST_MODE = '충전 전투';
+
 export const AIM_MODES = {
   typed: ['세 유형 (범위·대상·방향)', '범위는 칸을, 대상은 캐릭터를, 방향은 6방향 중 하나를 골라요. 실행할 때 범위와 대상은 사거리를 벗어나면 취소되고, 방향은 사용자를 따라가요.'],
   tile: ['이전 방식 (칸만 지정)', '모든 행동이 칸을 골라요. 밀려나도 정한 칸에 그대로 나가요.'],
@@ -40,7 +42,7 @@ export const aimKind = (attack, aim) => (aim !== 'line' ? aim : attack.pierce ? 
 export const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
 export const WATCH_ACT_NAME = { move: '진입', attack: '공격', skill: '기술' };
 export const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
-export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
+export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', reveal: '감시 · 충전 공개', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
 
 const GRADE_NAME = { major: '메이저', minor: '마이너' };
 /** 역할군과, 메이저·마이너 구성의 전투이면 그 유형 */
@@ -50,7 +52,9 @@ export const roleText = (c) => [c.role, app.state?.grades && GRADE_NAME[c.grade]
 export function skillDesc(dev) {
   if (!isWatchDev(dev)) return dev.description ?? '';
   if (isSurveil(dev)) {
-    const effect = dev.mode === 'respond'
+    const effect = dev.mode === 'reveal'
+      ? '구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다.'
+      : dev.mode === 'respond'
       ? `구역 안의 적이 아군을 노리는 순간, 아직 행동하지 않은 그 아군이 행동을 바꿔 바로 수행할 수 있다.${dev.aura === 'noCharge' ? ' 구역 안의 적은 충전할 수 없다.' : ''}${dev.exposes ? ` 구역 안의 적은 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}.` : ''}`
       : dev.mode === 'basic'
       ? '구역 안의 적은 충전 보너스와 기술의 부가 효과가 빠진다.'

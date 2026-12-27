@@ -7,6 +7,7 @@
 // 효과
 //   respond — 구역 안의 적이 아군을 노리는 행동을 하려는 순간, 아직 행동하지 않은 그 아군이 예정 행동을 즉시 수행하는
 //            다른 행동으로 바꿀 수 있음 (respond.js). 구역 안의 적에게는 고유 효과 skill.aura 가 늘 적용됨
+//   reveal — 충전 전투(cast.js)에서 구역 안의 적이 충전해 둔 행동의 종류·노리는 곳·시기를 보여줌
 //   basic  — 구역 안의 적은 기본 행동만: 충전 보너스와 기술의 부가 효과가 빠짐
 //   detect — 턴이 끝날 때 구역 안에 있던 적에게 표식(zone.marked). 다음 턴에 양쪽이 행동을 확정하면
 //            표식 붙은 적의 행동이 공개되고, 감지한 쪽은 행동 선택 단계로 돌아가 다시 고름 (detect.js)
@@ -40,6 +41,9 @@ export function logBasicOnly(state, u, what) {
 export const chargeBlocked = (state, unit) => inFoeZone(state, unit, (z) => z.aura === 'noCharge');
 /** 상대 감시 구역 때문에 노출된 위치인지 */
 export const exposedByZone = (state, unit) => inFoeZone(state, unit, (z) => z.exposes);
+
+/** 충전 전투: 충전해 둔 행동이 상대의 감시 구역에서 드러나 있는지 */
+export const isSeen = (state, unit) => !!unit.prep && inFoeZone(state, unit, (z) => z.effect === 'reveal');
 
 /** 감시를 유지한 채 하는 행동인지: 강화 이동(keepZone), 또는 무엇을 해도 감시가 유지되는 캐릭터(skill.steady) */
 export const keepsZone = (state, u, p = planOf(state, u)) => !!ownSkillOf(state, u)?.steady || p.action === 'move' && !!planMoveOf(state, u, p).keepZone;

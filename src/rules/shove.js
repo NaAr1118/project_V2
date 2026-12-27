@@ -7,7 +7,7 @@ import { skillDamage } from './damage.js';
 import { reroute } from './paths.js';
 import { triggerWatches } from './predict.js';
 import { planSkillOf } from './skills.js';
-import { addLog, barrierAt, foesNear, inBounds, planOf, record, unitAt, unitLabel } from './state.js';
+import { addLog, barrierAt, foesNear, inBounds, planOf, record, unitAt, unitById, unitLabel } from './state.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
 /** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
@@ -40,11 +40,11 @@ export function resolvePushes(state, pushers, timing, extraHits, after) {
       continue;
     }
     const v = unitAt(state, target.x, target.y);
-    const victims = aim === 'self' ? foesNear(state, a) : v && v.side !== a.side ? [v] : [];
+    const victims = aim === 'self' ? foesNear(state, a) : v && (v.side !== a.side || def.friendly) ? [v] : [];
     if (!victims.length) addLog(state, '    밀어낼 적이 없음');
     for (const e of victims) {
       jobs.push({ v: e, to: pushDest(state, a, e), by: a.id });
-      if (power) extraHits.push({ a, victim: e, damage: skillDamage(state, a, e, power) });
+      if (power && e.side !== a.side) extraHits.push({ a, victim: e, damage: skillDamage(state, a, e, power) });
       if (stun) after.stuns.push({ v: e, by: a.id });
     }
   }
@@ -66,7 +66,7 @@ export function shove(state, jobs, timing) {
     const clash = free.some((o) => o !== j && (o.v === j.v || (j.to && o.to.x === j.to.x && o.to.y === j.to.y)));
     if (!free.includes(j) || clash) {
       // 충돌: 밀려날 칸에 오브젝트가 있거나, 함께 밀려난 다른 적과 같은 칸에서 부딪힘
-      const crash = typed(state) && (j.to && !free.includes(j) || free.some((o) => o.v !== j.v && o.to.x === j.to?.x && o.to.y === j.to?.y));
+      const crash = typed(state) && !byFriend(state, j) && (j.to && !free.includes(j) || free.some((o) => o.v !== j.v && o.to.x === j.to?.x && o.to.y === j.to?.y));
       if (crash) {
         record(state, 'crash', { unitId: j.v.id, x: j.to.x, y: j.to.y, by: j.by });
         const stopped = stunUnit(state, j.v, timing, j.by);
@@ -83,6 +83,7 @@ export function shove(state, jobs, timing) {
     addLog(state, `    ${unitLabel(state, v)}을(를) 1칸 밀어냄`);
     record(state, 'knock', { unitId: v.id, x: to.x, y: to.y, by: j.by });
     record(state, 'status', { unitId: v.id, text: '밀려남', by: j.by });
+    if (!byFriend(state, j)) breakPrep(state, v, timing, j.by);
     const p = planOf(state, v);
     if (p?.action !== 'move' || p.timing >= timing) continue;
     const path = reroute(state, v, p);
@@ -94,12 +95,27 @@ export function shove(state, jobs, timing) {
   }
 }
 
+/** 같은 편이 밀었는지 (아군을 비켜 주는 밀치기) */
+const byFriend = (state, { v, by }) => by != null && unitById(state, by).side === v.side;
+
+/** 충전 전투: 밀려나거나 기절하면 충전해 둔 행동을 잃는다. 같은 시기에 발동하는 행동은 그대로 나감 */
+function breakPrep(state, v, timing, by) {
+  const p = planOf(state, v);
+  if (!v.prep || (p.release && p.timing >= timing && p.action !== 'none')) return;
+  v.prep = null;
+  v.stage = 0;
+  if (p.release || p.hold) p.action = 'none';
+  addLog(state, `    ${unitLabel(state, v)}: 충전을 잃음`);
+  record(state, 'status', { unitId: v.id, text: '충전 잃음', stage: 0, by });
+}
+
 /** 기절: 아직 행동 전이면 예정 행동이 취소됨. 취소됐는지 반환 */
 export function stunUnit(state, v, timing, by) {
   const p = planOf(state, v);
   const stopped = p.action !== 'none' && p.timing < timing;
   if (stopped) p.action = 'none';
   v.stunned = true;
+  breakPrep(state, v, timing, by);
   record(state, 'status', { unitId: v.id, text: stopped ? '기절! 행동 취소' : '기절!', by });
   return stopped;
 }
@@ -112,7 +128,7 @@ export function delayUnit(state, v, power, timing, by) {
   } else if (p.timing - power < 1) {
     p.action = 'none';
     addLog(state, `    ${unitLabel(state, v)}의 행동이 취소됨 (시기 1 미만)`);
-    record(state, 'status', { unitId: v.id, text: '취소', by });
+    record(state, 'status', { unitId: v.id, text: v.prep && p.release ? '다음 턴으로 밀림' : '취소', by });
   } else {
     p.timing -= power;
     if (!state.ticks.includes(p.timing)) state.ticks = [...state.ticks, p.timing].sort((x, y) => y - x);

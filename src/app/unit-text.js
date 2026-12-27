@@ -4,11 +4,11 @@ import { GAME_DATA } from '../../data/index.js';
 import { hexDistance } from '../hex.js';
 import {
   actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
-  computeDamage, hasAttack, ownSkillOf, secondOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, lineHits, maxStage, planSkillOf, planMoveOf, plannedFx,
+  computeDamage, hasAttack, ownSkillOf, secondOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, isCast, isSeen, chargeTurns, lineHits, maxStage, planSkillOf, planMoveOf, plannedFx,
   planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, walkSteps, zoneOf,
 } from '../rules/index.js';
 import { ACTION_NAME, aimKind, AIM_NAME, skillDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
-import { bonusOf, canCommand, planVisible, windupVisible } from './phase.js';
+import { bonusOf, canCommand, chargeVisible, planVisible, windupVisible } from './phase.js';
 import { app, human } from './store.js';
 import { synergyCards } from './synergy-text.js';
 
@@ -39,6 +39,27 @@ function watchSummary(u, p) {
 /** 걷는 이동에서 시기가 모자라 버려지는 칸 수 */
 export const lostSteps = (u, p) => (p.action === 'move' && planMoveOf(app.state, u, p).type === 'walk' ? p.path.length - walkSteps(p, whenText(u, p)) : 0);
 
+// ---------- 충전 전투 ----------
+
+/** 이동·공격·기술 계획이 쓰는 기술의 이름 */
+export function planName(u, p) {
+  return p.action === 'move' ? planMoveOf(app.state, u, p).name : planSkillOf(app.state, u, p).name;
+}
+export const prepName = (u) => planName(u, u.prep);
+
+/** 충전해 둔 행동을 한 턴 더 충전하면 바뀌는 기술. 없으면 null */
+export function heldForm(u) {
+  const s = stats(app.state, u);
+  const forms = { move: s.moveForms, attack: s.attackForms }[u.prep.action] ?? (u.prep.skill === 'second' ? s.second : s.skill)?.forms;
+  return forms?.[0] ?? null;
+}
+
+/** 이번 턴의 충전을 알리는 글 */
+function chargeText(u, p) {
+  if (p.hold) return `한 턴 더 충전 · 시기 ${whenText(u, p)}`;
+  return `충전 시작${chargeVisible(u) ? ` [${planName(u, p.ready)}]` : ''} · 시기 ${whenText(u, p)} (다음 턴에 발동)`;
+}
+
 /** 캐릭터가 하려는 행동: [{ text, warn }] */
 export function planLines(u) {
   const { state } = app;
@@ -47,10 +68,12 @@ export function planLines(u) {
   const add = (text, warn = false) => own.push({ text, warn });
   if (p && planVisible(u)) {
     if (p.responded) add('감시 대응으로 이미 행동함');
+    else if (p.release && p.action !== 'none') add(`발동 [${planName(u, p)}] · 시기 ${whenText(u, p)}`);
     else if (p.action === 'skill') add(skillLabel(u, p));
+    else if (p.action === 'charge' && isCast(state)) add(chargeText(u, p));
     else if (p.action === 'charge') add(`충전 (${stageOf(state, u) + 1}단계로) · 시기 ${whenText(u, p)}`);
     else if (p.action === 'none') {
-      add(u.windup ? '대기 · 충전 유지' : zoneOf(state, u) ? '대기 · 감시 유지'
+      add(u.windup || u.prep ? '대기 · 충전 유지' : zoneOf(state, u) ? '대기 · 감시 유지'
         : u.side === human() && state.phase === 'plan' ? '아직 행동을 정하지 않음' : `대기 · 시기 ${whenText(u, p)}`);
     } else {
       const ch = chargeOf(state, u);
@@ -78,7 +101,8 @@ export function planLines(u) {
     }
   } else {
     const { again } = stats(state, u);
-    add(again ? `한 턴에 두 번 행동 · 첫 번째는 시기 1~${speedOf(state, u)}, 두 번째는 ${again} 이하 (전투 시작 후 공개)` : `행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`);
+    if (isCast(state)) add(u.prep ? '충전 중 · 이번 턴에 무엇을 할지 알 수 없음 (감시 구역에 넣으면 보여요)' : '이번 턴에 새로 충전을 시작함');
+    else add(again ? `한 턴에 두 번 행동 · 첫 번째는 시기 1~${speedOf(state, u)}, 두 번째는 ${again} 이하 (전투 시작 후 공개)` : `행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`);
   }
   const extra = state.bonus?.plans[u.id];
   const res = state.response?.plans[u.id];
@@ -94,12 +118,16 @@ export function planLines(u) {
 /** 계획 단계의 예상 피해에 과열 경쟁 효과를 미리 반영 */
 const withPlannedFx = (u) => (app.state.phase === 'plan' ? { ...u, fx: plannedFx(app.state, u) } : u);
 
+/** 충전 없이 바로 하는 행동 */
+const knobSkill = (u, p) => (p.action === 'move' ? '이동' : { push: '밀치기', delay: '교란', watch: '감시', heal: '보호막' }[planSkillOf(app.state, u, p).kind] ?? '기술');
+
 /** 행동 시기 노브에 쓰는 글 */
 export function knobText(u) {
   const { state } = app;
   const p = planOf(state, u);
   if (p.responded) return '대응함';
-  if (p.action === 'none') return zoneOf(state, u) || u.windup ? '유지' : '대기';
+  if (isCast(state) && p.action !== 'none') return p.hold ? '더 충전' : p.ready ? '충전' : p.release ? '발동' : knobSkill(u, p);
+  if (p.action === 'none') return zoneOf(state, u) || u.windup || u.prep ? '유지' : '대기';
   if (p.action === 'skill') {
     const dev = planSkillOf(state, u, p);
     return { fire: '발사' }[p.skill] ?? { push: '밀치기', heal: dev.power ? '수리' : '보호막', mark: '노출', delay: '교란' }[state.grades || dev.kind === 'push' ? dev.kind : ''] ?? (!isWatchDev(dev) ? '기술' : isSurveil(dev) ? '감시' : '예측');
@@ -112,7 +140,10 @@ export function knobText(u) {
 export function statusNotes(u) {
   const { state } = app;
   const out = [];
-  if (stageOf(state, u)) out.push({ tone: 'charge', text: `⚡ 충전 ${stageOf(state, u)}단계: 강화된 행동을 1회 쓰면 모두 사라져요. 이동도 강화돼요. 대기로는 사라지지 않아요.` });
+  if (isCast(state)) {
+    if (u.prep && u.side === human()) out.push({ tone: 'charge', text: `⚡ 충전 ${chargeTurns(u)}턴 [${prepName(u)}]: 밀려나거나 기절하면 잃어요.` });
+    else if (u.prep) out.push({ tone: isSeen(state, u) ? 'watch' : 'charge', text: isSeen(state, u) ? `◉ 감시로 드러남 [${prepName(u)}]: 이번 턴에 보이는 대로 발동해요. 밀거나 기절시키면 막을 수 있어요.` : '⚡ 충전 중: 밀거나 기절시키면 막을 수 있어요.' });
+  } else if (stageOf(state, u)) out.push({ tone: 'charge', text: `⚡ 충전 ${stageOf(state, u)}단계: 강화된 행동을 1회 쓰면 모두 사라져요. 이동도 강화돼요. 대기로는 사라지지 않아요.` });
   if (u.shield?.amount > 0) out.push({ tone: 'plan', text: `보호막 ${u.shield.amount}: ${u.shield.until}턴 끝까지 피해를 막아요.` });
   if (u.exposed) out.push({ tone: 'watch', text: `노출: 이번 턴 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}` });
   for (const c of synergyCards()) if (c.ids.includes(u.id)) out.push({ tone: 'synergy', text: `✦ ${c.name}: ${c.text}` });
@@ -132,6 +163,7 @@ export function statCells(u) {
   const { again } = stats(state, u);
   const cells = [['속도', `${speedOf(state, u)}${plus > 0 ? '+' : ''}${plus || ''}`, plus !== 0]];
   if (again) cells.push(['두 번째 행동', `${again}`]);
+  if (isCast(state)) cells.unshift(['충전한 턴', `${chargeTurns(u)}/2`]);
   if (state.turnMode === 'stage') cells.unshift(['충전 단계', `${stageOf(state, u)}/${maxStage(state)}`]);
   return cells;
 }
@@ -145,7 +177,7 @@ export function attackReach(u) {
 }
 
 /** 밀치기 설명. 세 유형에서는 충돌 규칙이 더해짐 */
-export const pushText = (u) => (app.state.aimMode === 'typed'
+export const pushText = (u) => (isCast(app.state) ? pushOf(app.state, u).description : app.state.aimMode === 'typed'
   ? '고른 방향의 옆 칸 적을 1칸 밀어낸다. 밀려날 칸에 다른 캐릭터가 있으면 밀리지 않고 충돌해 기절하고, 그 적의 예정 행동이 취소된다. 피해는 없다.'
   : pushOf(app.state, u).description);
 
@@ -156,6 +188,8 @@ export function formNote(def) {
   return { on: false, text: `충전하면 ${def.forms.map((f) => f.name).join(' → ')}` };
 }
 
+const castWhen = (def) => (def.instant ? '바로' : '1턴 충전');
+
 const RELATION_TITLE = { rivalry: '라이벌', example: '동경' };
 
 /** 캐릭터가 가진 기술 설명: [{ title, aim, text, foot }] */
@@ -163,7 +197,8 @@ export function skillBlocks(u) {
   const { state } = app;
   const s = stats(state, u);
   const out = [];
-  if (hasAttack(state, u)) out.push({ title: `공격 · ${s.weapon}`, aim: aimKind(attackOf(state, u), attackAim(state, u)), text: attackReach(u) });
+  if (isCast(state)) out.push({ title: `이동 · ${s.move.name} (${castWhen(s.move)})`, aim: s.move.type, text: s.move.description });
+  if (hasAttack(state, u)) out.push({ title: isCast(state) ? `공격 · ${attackOf(state, u).name} (${castWhen(s.attack)})` : `공격 · ${s.weapon}`, aim: aimKind(attackOf(state, u), attackAim(state, u)), text: attackReach(u) });
   if (state.turnMode === 'stage') {
     const second = secondOf(state, u);
     for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], [s.skill?.name, s.skill?.forms], [second?.name, second?.forms], [pushOf(state, u)?.name, pushOf(state, u)?.forms]]) {
@@ -174,7 +209,7 @@ export function skillBlocks(u) {
   if (heavy) out.push({ title: `큰 기술 · ${heavy.name}`, aim: skillAim(state, heavy), text: `준비 1턴 뒤 발사. ${heavy.description}` });
   else if (s.skill) {
     out.push({
-      title: s.skill.name, aim: skillAim(state, s.skill),
+      title: s.skill.name + (isCast(state) ? ` (${castWhen(s.skill)})` : ''), aim: skillAim(state, s.skill),
       text: `${isWatchDev(s.skill) ? `${WATCH_MODE_NAME[s.skill.mode]}. ` : ''}${skillDesc(s.skill)}`,
       foot: u.cooldown > 0 ? `재사용 대기 중 (${u.cooldown}턴)` : '사용 가능',
     });
@@ -182,12 +217,15 @@ export function skillBlocks(u) {
   const second = secondOf(state, u);
   if (second) {
     out.push({
-      title: second.role === s.role ? second.name : `${second.name} · ${second.role}의 역할도 조금`, aim: skillAim(state, second), text: skillDesc(second),
+      title: (second.role === s.role ? second.name : `${second.name} · ${second.role}의 역할도 조금`) + (isCast(state) ? ` (${castWhen(second)})` : ''), aim: skillAim(state, second), text: skillDesc(second),
       foot: u.cooldown2 > 0 ? `재사용 대기 중 (${u.cooldown2}턴)` : '사용 가능',
     });
   }
   const push = pushOf(state, u);
-  if (push) out.push({ title: push.name, aim: skillAim(state, push), text: pushText(u) });
+  if (push) out.push({ title: push.name + (isCast(state) ? ' (바로)' : ''), aim: skillAim(state, push), text: pushText(u) });
+  if (isCast(state)) {
+    for (const forms of [s.moveForms, s.attackForms, s.skill?.forms, second?.forms]) if (forms) out.push({ title: `⚡ 한 턴 더 충전 · ${forms[0].name}`, text: forms[0].description });
+  }
   for (const [id, has] of [['rivalry', rivalPairs(state).filter((p) => p.units.includes(u)).flatMap((p) => p.units.filter((v) => v !== u).map((v) => stats(state, v).name))],
     ['example', rolePairs(state).flatMap(({ model, admirers }) => (model === u ? admirers.map((a) => `${stats(state, a).name}이(가) 동경함`) : admirers.includes(u) ? [`${stats(state, model).name}을(를) 동경함`] : []))]]) {
     if (has.length) out.push({ title: `${RELATION_TITLE[id]} · ${GAME_DATA.synergies[id].name}`, text: `${has.join(', ')}. ${synergyDesc(id)}` });

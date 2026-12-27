@@ -7,7 +7,7 @@ import { actualTiming, topTiming } from './synergy.js';
 import { exposedByZone } from './zones.js';
 
 /** [공격]을 턴 내 충전할 수 있는지. 턴 충전·충전 행동 구조와 대상 지정 공격(피하기 어려움)은 제외 */
-export const canCharge = (state, unit) => !['windup', 'stage'].includes(state.turnMode) && attackAim(state, unit) !== 'unit';
+export const canCharge = (state, unit) => !['windup', 'stage', 'cast'].includes(state.turnMode) && attackAim(state, unit) !== 'unit';
 
 /**
  * 충전 단계 = 속도 - 고른 시기 (최대 rules.charge.maxStage). [공격]에만 적용.

@@ -3,7 +3,7 @@
 
 import { app } from '../app/store.js';
 import { hexCenter } from '../hex.js';
-import { stageOf } from '../rules/index.js';
+import { chargeTurns, isCast, stageOf } from '../rules/index.js';
 import { ui } from '../ui/index.js';
 import { HEX } from './camera.js';
 
@@ -16,7 +16,7 @@ export const resetTokens = () => tokens.clear();
 export const tokenOf = (id) => tokens.get(id);
 
 /** 화면에 보이는 값. 연출 중에는 순서표가 바꾸고, 끝나면 실제 값에 맞춤 */
-const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: stageOf(app.state, u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
+const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: isCast(app.state) ? chargeTurns(u) : stageOf(app.state, u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
 
 const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u) });
 

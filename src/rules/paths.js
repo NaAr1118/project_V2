@@ -3,7 +3,7 @@
 import { hexDistance, hexLine, hexNeighbors } from '../hex.js';
 import { lineDir, linePath } from './aim.js';
 import { moveOf, planMoveOf } from './skills.js';
-import { barrierAt, cellOf, inBounds, key, tilesWhere } from './state.js';
+import { barrierAt, cellOf, inBounds, key, tilesWhere, unitAt } from './state.js';
 
 function moveCost(state, x, y) {
   if (barrierAt(state, x, y)) return Infinity;
@@ -57,6 +57,20 @@ export function moveTiles(state, unit) {
     });
   }
   return [...reachableTiles(state, unit).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
+}
+
+/** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */
+export function moveChoices(state, u) {
+  const { type, range } = moveOf(state, u);
+  const stay = { x: u.x, y: u.y, to: u, rams: 0 };
+  if (type !== 'dash') return [stay, ...moveTiles(state, u).filter((c) => type !== 'leap' || !unitAt(state, c.x, c.y)).map((c) => ({ ...c, to: c, rams: 0 }))];
+  return [stay, ...[0, 1, 2, 3, 4, 5].flatMap((dir) => {
+    const path = linePath(state, u, dir, range);
+    const wall = path.findIndex((c) => unitAt(state, c.x, c.y));
+    const free = wall < 0 ? path : path.slice(0, wall);
+    const rams = wall >= 0 && unitAt(state, path[wall].x, path[wall].y).side !== u.side ? range - wall : 0;
+    return free.length || rams ? [{ ...(free.at(-1) ?? { x: u.x, y: u.y }), to: path[0], rams }] : [];
+  })];
 }
 
 /**

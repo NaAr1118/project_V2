@@ -5,7 +5,7 @@
 // 전투 시작을 눌렀을 때 '감지'가 발동하면 그 적의 행동을 보여주고 계획 단계로 돌아와 다시 고름
 
 import { GAME_DATA } from '../../data/index.js';
-import { aliveUnits, confirmPlans, createGame, planOf, planSide, runNextTick, unitById } from '../rules/index.js';
+import { aliveUnits, battleData, confirmPlans, createGame, planOf, planSide, runNextTick, unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { fx } from './fx.js';
 import { choosingBonus, planning, planVisible, reselecting, responding } from './phase.js';
@@ -32,7 +32,7 @@ export function startGame(mapId) {
 
 /** 저장해 둔 진행 상태로 이어서 시작 */
 export function restoreGame(saved) {
-  app.state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], rivalries: [], scores: {}, fired: [], ...saved, data: GAME_DATA };
+  app.state = { turnMode: 'classic', aimMode: 'tile', zones: [], detected: false, reselect: null, bonus: null, response: null, resume: false, revealed: [], rivalries: [], scores: {}, fired: [], ...saved, data: battleData(GAME_DATA, saved.mapId) };
   app.menu = false;
   app.showing = null;
   app.onNewGame();
