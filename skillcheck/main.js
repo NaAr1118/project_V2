@@ -43,7 +43,7 @@ function restart(now) {
 
 function startAttack(now) {
   checks = makeChecks();
-  go('checks', now, { rung: -1 });
+  go('checks', now, { rung: new Set() });
   playSound('rush');
 }
 
@@ -59,8 +59,7 @@ function finishAttack(now, result) {
 function advance(now) {
   const t = now - st.t0;
   if (st.name === 'checks') {
-    const i = checks.findLastIndex((c) => t >= c.from);
-    if (i !== st.rung) { st.rung = i; if (i >= 0) playSound('ring', checks[i].part); }
+    checks.forEach((c, i) => { if (t >= c.from && !st.rung.has(i)) { st.rung.add(i); playSound('ring', c.part); } });
     if (t > checks.at(-1).until + lag() + LATE) finishAttack(now, null);
   } else if (st.name === 'strike') {
     if (!st.landed && t >= STRIKE.hit) {
@@ -130,6 +129,9 @@ const toScreen = (x, y) => ({ x: eye().x + (x - cam.x) * cam.s, y: eye().y + (y 
 
 // ---------- 전장 ----------
 
+/** 떠 있는 고리 중 누를 순간이 가장 먼저 오는 것 */
+const nextCheck = (t) => checks.find((c) => t <= c.until && t >= c.from);
+
 const partSpot = (part) => ({ x: ENEMY_X + PART_AT[part].x, y: PART_AT[part].y });
 
 function drawScene(now) {
@@ -140,7 +142,7 @@ function drawScene(now) {
   let jolt = 0;
   let burst = null;
   if (st.name === 'checks') {
-    const c = checks[Math.max(0, checks.findLastIndex((k) => t >= k.from))];
+    const c = nextCheck(t) ?? checks.at(-1);
     const p = partSpot(c.part);
     hx = mix(HERO_X, POISE_X, smooth(span(t, 0, 420)));
     st.aim = mix(st.aim ?? -0.55, Math.atan2(p.y + 65, p.x - POISE_X - 4), 0.2);
@@ -232,35 +234,54 @@ function drawSlash(t, p) {
 
 // ---------- 스킬체크 ----------
 
-const RING = { goal: 10, start: 33 }; // 가장 좋은 순간과 나타날 때의 반지름 (전장 단위)
+// 남은 시간 → 반지름 (전장 단위). 모든 고리가 같은 식을 쓰므로 고리가 클수록 나중에 옴.
+// 멀리 있을 때는 천천히, 누를 순간에 가까울수록 빠르게 줄어서 여러 개가 떠 있어도 서로 덜 겹침
+const RING = { goal: 8.5, spread: 14.5, pace: 480 };
+const ringAt = (ms) => Math.max(0.6, RING.goal + RING.spread * (1 - Math.exp(-ms / RING.pace)));
 
-/** 줄어드는 고리와 금색 띠. 띠의 두께가 곧 판정 범위 */
-function drawRing(now) {
-  // 판정과 같은 시계를 씀. lag 는 누를 때만 뺌
-  const t = now - st.t0;
-  const c = checks.findLast((k) => t >= k.from);
-  if (!c || t > c.until) return;
+/** 떠 있는 고리들. 나중에 올 것부터 그려서 다음 차례가 맨 위에 옴 */
+function drawRings(now) {
+  const t = now - st.t0; // 판정과 같은 시계. lag 는 누를 때만 뺌
+  const next = nextCheck(t);
+  const up = checks.filter((c) => t >= c.from && t <= c.until);
+  for (const c of up.toReversed()) drawRing(c, t, c === next);
+  for (const [i, c] of [...up.entries()].reverse()) drawRingName(c, t, i);
+}
+
+/** 줄어드는 하얀 고리와 부위 색의 띠. 띠의 두께가 곧 판정 범위 */
+function drawRing(c, t, next) {
   const spot = partSpot(c.part);
   const p = toScreen(spot.x, spot.y);
-  const speed = (RING.start - RING.goal) / (c.at - c.from);
-  const radius = (ms) => (RING.goal + ms * speed) * cam.s; // 가장 좋은 순간까지 남은 시간 → 반지름
-  const outer = radius(c.window);
-  const inner = Math.max(1, radius(-c.window));
+  const outer = ringAt(c.window) * cam.s;
+  const inner = ringAt(-c.window) * cam.s;
   const live = Math.abs(c.at - t) <= c.window;
+  const { color } = PARTS[c.part];
   ctx.save();
-  ctx.globalAlpha = span(t, c.from, 90);
-  const ring = (r, width, color) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); };
-  ring((outer + inner) / 2, outer - inner + 5, 'rgba(27,15,23,.85)');
-  ring((outer + inner) / 2, outer - inner, live ? '#fff0b8' : COLOR.gold);
-  const r = radius(c.at - t);
-  ring(r, 8, COLOR.ink);
-  ring(r, 4, live ? COLOR.red : '#fff');
+  ctx.globalAlpha = span(t, c.from, 120) * (next ? 1 : 0.72);
+  const ring = (r, width, col) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.lineWidth = width; ctx.strokeStyle = col; ctx.stroke(); };
+  ring((outer + inner) / 2, outer - inner + 5, COLOR.ink);
+  ring((outer + inner) / 2, outer - inner, live ? '#fff' : color);
+  const r = ringAt(c.at - t) * cam.s;
+  ring(r, next ? 9 : 6, COLOR.ink);
+  ring(r, next ? 5 : 3, live ? COLOR.red : next ? '#fff' : color);
+  ctx.restore();
+}
+
+/** 부위 이름과 피해, 가운데에 몇 번째로 오는지(turn, 0 이 다음 차례). 다음 차례가 크게 보임 */
+const NAME_AT = { leg: [0, 19], arm: [-7, -19], body: [6, -19], head: [0, -19] };
+function drawRingName(c, t, turn) {
+  const next = turn === 0;
+  const spot = partSpot(c.part);
+  const [dx, dy] = NAME_AT[c.part];
+  const p = toScreen(spot.x + dx, spot.y + dy);
   const kill = c.damage >= battle.enemy;
-  // 이름과 피해: 고리 위. 위가 좁은 가로 화면에서는 고리 옆
-  const room = RING.start * cam.s * 0.62 + 18;
-  const beside = view.H < 480;
-  const text = `${PARTS[c.part].name} ${c.damage}${kill ? ' 마무리' : ''}`;
-  write(text, beside ? p.x + RING.start * cam.s + 12 : clamp(p.x, 70, view.W - 70), beside ? p.y : p.y - room, { size: 27, title: true, align: beside ? 'left' : 'center', color: kill ? COLOR.gold : '#fff', stroke: COLOR.ink, width: 7 });
+  ctx.save();
+  ctx.globalAlpha = span(t, c.from, 120);
+  const x = clamp(p.x, 52, view.W - 52);
+  write(`${PARTS[c.part].name} ${c.damage}`, x, Math.max(p.y, view.safe.t + 62), { size: next ? 26 : 18, title: true, align: 'center', color: next ? '#fff' : PARTS[c.part].color, stroke: COLOR.ink, width: next ? 7 : 5 });
+  const mid = toScreen(spot.x, spot.y);
+  if (!next) write(String(turn + 1), mid.x, mid.y, { size: 20, title: true, align: 'center', stroke: COLOR.ink, width: 6 });
+  if (kill && next) write('마무리', x, Math.max(p.y, view.safe.t + 62) + (dy > 0 ? 24 : -24), { size: 17, title: true, align: 'center', color: COLOR.gold, stroke: COLOR.ink, width: 5 });
   ctx.restore();
 }
 
@@ -284,20 +305,23 @@ function drawChips(now, y) {
   const ids = [...Object.keys(PARTS), 'extra'];
   const w = Math.min(74, (W - 32 - 6 * 4) / 5);
   const x0 = W / 2 - (w * 5 + 24) / 2;
-  const seen = st.name === 'checks' ? checks.filter((c) => now - st.t0 >= c.from) : [];
-  const current = seen.length && now - st.t0 <= seen.at(-1).until ? seen.length - 1 : -1;
+  const t = now - st.t0;
+  const live = st.name === 'checks' ? checks : [];
+  const next = nextCheck(t);
   ids.forEach((id, i) => {
     // 같은 부위가 두 번째로 나오면 '?' 자리
-    const at = id === 'extra' ? seen.findIndex((c, k) => seen.findIndex((d) => d.part === c.part) < k) : seen.findIndex((c) => c.part === id);
-    const on = at >= 0 && at === current;
+    const c = id === 'extra' ? live.find((d, k) => t >= d.from && live.findIndex((e) => e.part === d.part) < k) : live.find((d) => d.part === id);
+    const on = !!c && c === next;
+    const past = !!c && t > c.until;
+    const color = PARTS[c?.part ?? id]?.color;
     const kill = id !== 'extra' && PARTS[id].damage >= battle.enemy;
     const x = x0 + i * (w + 6);
     ctx.save();
-    if (at >= 0 && !on) ctx.globalAlpha = 0.32;
-    box(x, y, w, 52, 9, on ? COLOR.gold : 'rgba(27,15,23,.86)', kill ? COLOR.gold : 'rgba(251,238,221,.3)', kill ? 3 : 1.5);
+    if (past) ctx.globalAlpha = 0.32;
+    box(x, y, w, 52, 9, on ? color : 'rgba(27,15,23,.86)', kill ? COLOR.gold : c && t >= c.from ? color : 'rgba(251,238,221,.3)', kill ? 3 : 2);
     const ink = on ? COLOR.ink : COLOR.text;
-    write(id === 'extra' ? '한 번 더' : PARTS[id].name, x + w / 2, y + 16, { size: 14, align: 'center', color: ink, max: w - 8 });
-    write(id === 'extra' ? '?' : String(PARTS[id].damage), x + w / 2, y + 36, { size: 21, title: true, align: 'center', color: on ? COLOR.ink : COLOR.gold });
+    write(id === 'extra' && !c ? '한 번 더' : PARTS[c?.part ?? id].name, x + w / 2, y + 16, { size: 14, align: 'center', color: ink, max: w - 8 });
+    write(id === 'extra' && !c ? '?' : String(PARTS[c?.part ?? id].damage), x + w / 2, y + 36, { size: 21, title: true, align: 'center', color: on ? COLOR.ink : color ?? COLOR.gold });
     ctx.restore();
   });
 }
@@ -361,7 +385,7 @@ function drawHud(now) {
     } else {
       button('공격', W / 2 - bw / 2, bottom - 64, bw, 58, () => startAttack(performance.now()));
       drawChips(now, bottom - 132);
-      if (!played) writeLines('공격하면 부위마다 고리가 차례로 지나가요. 때리고 싶은 부위에서 한 번만 누르세요.', W / 2, bottom - 190, Math.min(inner, 420), { size: 16, stroke: COLOR.ink });
+      if (!played) writeLines('공격하면 부위마다 고리가 떠요. 숫자는 오는 순서예요. 때리고 싶은 부위에서 한 번만 누르세요.', W / 2, bottom - 190, Math.min(inner, 420), { size: 16, stroke: COLOR.ink });
     }
     ctx.restore();
     // 적을 직접 눌러도 공격
@@ -369,9 +393,9 @@ function drawHud(now) {
     const b = toScreen(ENEMY_X + 36, 4);
     buttons.push({ x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y, tap: () => startAttack(performance.now()) });
   } else if (st.name === 'checks') {
-    drawRing(now);
+    drawRings(now);
     drawChips(now, bottom - (short ? 50 : 72));
-    if (played < 2 && !short) write('하얀 고리가 금색 띠에 겹칠 때 화면을 누르세요', W / 2, bottom - 96, { size: 16, align: 'center', stroke: COLOR.ink, max: inner });
+    if (played < 2 && !short) write('하얀 고리가 띠에 겹칠 때 화면을 누르세요', W / 2, bottom - 96, { size: 16, align: 'center', stroke: COLOR.ink, max: inner });
   } else if (st.name === 'strike') drawStrikeText(t);
   else if (st.name === 'enemy' && st.landed) {
     const p = toScreen(HERO_X, -104);
