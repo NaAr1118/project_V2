@@ -42,7 +42,7 @@ export const aimKind = (attack, aim) => (aim !== 'line' ? aim : attack.pierce ? 
 export const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
 export const WATCH_ACT_NAME = { move: '진입', attack: '공격', skill: '기술' };
 export const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
-export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', reveal: '감시 · 충전 공개', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
+export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', reveal: '감시 · 충전 공개와 대응 이동', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
 
 const GRADE_NAME = { major: '메이저', minor: '마이너' };
 /** 역할군과, 메이저·마이너 구성의 전투이면 그 유형 */
@@ -53,7 +53,7 @@ export function skillDesc(dev) {
   if (!isWatchDev(dev)) return dev.description ?? '';
   if (isSurveil(dev)) {
     const effect = dev.mode === 'reveal'
-      ? '구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다.'
+      ? '구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다. 그 적이 아군을 노리는 순간, 노려진 아군은 충전과 남은 행동을 버리고 바로 1칸 피할 수 있다.'
       : dev.mode === 'respond'
       ? `구역 안의 적이 아군을 노리는 순간, 아직 행동하지 않은 그 아군이 행동을 바꿔 바로 수행할 수 있다.${dev.aura === 'noCharge' ? ' 구역 안의 적은 충전할 수 없다.' : ''}${dev.exposes ? ` 구역 안의 적은 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}.` : ''}`
       : dev.mode === 'basic'

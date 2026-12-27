@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
+import { hexDistance } from '../src/hex.js';
 import {
-  canCharge, createGame, isSeen, planAttack, planHold, planMove, planOf, planRelease, planSide, planSkill, runNextTick, setTiming, startBattle, stats,
+  canCharge, clearPlan, createGame, isSeen, moveTiles, planAttack, planHold, planMove, planOf, planRelease, planSide, planSkill, runNextTick, setTiming, startBattle, stats,
 } from '../src/rules/index.js';
 
 GAME_DATA.relations = [];
@@ -163,4 +164,68 @@ test('엘리트는 발동한 턴에 다시 충전하고, 적끼리의 자동 대
 test('시기를 늦춰도 피해가 늘지 않는다 (다른 충전 방식은 섞지 않음)', () => {
   const g = createGame(GAME_DATA, 'cast4');
   assert.ok(g.units.every((u) => !canCharge(g, u)));
+});
+
+/** 감시 구역 안의 경비병이 수선인을 노리고 발동하기 직전에 멈춘 전투. setup 은 그 턴의 계획을 정함 */
+function ambush(setup) {
+  const { g, put } = field();
+  const e = put('guard', 6, 5);
+  const o = put('oracle', 1, 5);
+  const m = put('mender', 5, 5);
+  planAttack(g, e, 5, 5);
+  planSkill(g, o, 6, 5);
+  setup?.first?.(g, m, put);
+  turn(g);
+  setup?.second?.(g, m, put);
+  startBattle(g);
+  while (g.phase === 'execute' && !g.response) runNextTick(g);
+  return { g, e, o, m, put };
+}
+/** 창이 지나가는 길(5번 줄) 밖의 피할 칸 */
+const aside = (g, u) => moveTiles(g, u).find((c) => c.y !== 5);
+const finish = (g) => { while (g.phase === 'execute') runNextTick(g); };
+
+test('감시 대응: 노려진 아군은 바로 1칸 피하고, 충전과 남은 행동을 모두 잃는다', () => {
+  const { g, m } = ambush({ first: (s, u) => assert.ok(planAttack(s, u, u.x, u.y)), second: (s, u) => setTiming(s, u, 1) });
+  assert.ok(g.response.plans[m.id]);
+  assert.ok(m.prep);
+  assert.equal(planAttack(g, m, m.x, m.y), false);
+  assert.equal(planRelease(g, m), false);
+  assert.equal(planHold(g, m), false);
+  assert.ok(moveTiles(g, m).every((c) => hexDistance(c, m) === 1 && !g.units.some((u) => u.hp > 0 && u.x === c.x && u.y === c.y)));
+  const to = aside(g, m);
+  assert.ok(planMove(g, m, to.x, to.y));
+  finish(g);
+  assert.deepEqual([m.x, m.y], [to.x, to.y]);
+  assert.equal(m.prep, null);
+  assert.equal(lost(g, m), 0);
+  assert.notEqual(planOf(g, m).release, true);
+});
+
+test('감시 대응: 피하지 않거나 고른 것을 되돌리면 충전한 행동을 그대로 발동한다', () => {
+  const { g, e, m } = ambush({ first: (s, u) => planAttack(s, u, u.x, u.y), second: (s, u) => setTiming(s, u, 1) });
+  assert.ok(planMove(g, m, 4, 5));
+  assert.ok(clearPlan(g, m));
+  assert.equal(planOf(g, m).release, true);
+  finish(g);
+  assert.deepEqual([m.x, m.y], [5, 5]);
+  assert.ok(lost(g, m) > 0);
+  assert.ok(lost(g, e) > 0);
+});
+
+test('감시 대응: 이번 턴에 막 충전을 마친 아군도 그 충전을 내놓고 피할 수 있다', () => {
+  const { g, e, m } = ambush({ second: (s, u) => { planAttack(s, u, u.x, u.y); planOf(s, s.units.find((v) => v.character === 'guard')).timing = 1; } });
+  assert.ok(m.prep && g.response.plans[m.id]);
+  const to = aside(g, m);
+  assert.ok(planMove(g, m, to.x, to.y));
+  finish(g);
+  assert.equal(m.prep, null);
+  assert.equal(lost(g, m) + lost(g, e), 0);
+});
+
+test('감시 대응: 내놓을 것이 없는 아군과 구역 밖의 적에게는 열리지 않는다', () => {
+  assert.equal(ambush().g.response, null);
+  const away = ambush({ first: (s, u, put) => { planAttack(s, u, u.x, u.y); s.units.find((v) => v.character === 'oracle').x = 0; planSkill(s, s.units.find((v) => v.character === 'oracle'), 0, 5); } });
+  assert.equal(away.g.response, null);
+  assert.ok(lost(away.g, away.m) > 0);
 });

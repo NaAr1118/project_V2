@@ -108,10 +108,10 @@ export function planLines(u) {
   const res = state.response?.plans[u.id];
   if (!extra && !res) return own;
   const x = extra ?? res;
-  const what = x.action === 'none' ? (extra ? '아직 고르지 않음' : '바꾸지 않음') : x.action === 'skill' ? `[${planSkillOf(state, u, x).name}]` : actionName(u, x);
+  const what = x.action === 'none' ? (extra ? '아직 고르지 않음' : isCast(state) ? '피하지 않음' : '바꾸지 않음') : x.action === 'skill' ? `[${planSkillOf(state, u, x).name}]` : actionName(u, x);
   const out = [{ text: `${extra ? '추가' : '대응'} 행동: ${what}` }, { ...own[0], text: `원래 행동: ${own[0].text}` }, ...own.slice(1)];
   if (extra && bonusOf(u)?.breaks && p.action !== 'none') out.push({ text: '추가 행동을 하면 원래 행동이 취소돼요', warn: true });
-  if (res && res.action !== 'none') out.push({ text: '원래 행동 대신 대응 행동을 바로 해요', warn: true });
+  if (res && res.action !== 'none') out.push({ text: isCast(state) ? '피하면 충전해 둔 것과 이번 턴에 남은 행동을 모두 잃어요' : '원래 행동 대신 대응 행동을 바로 해요', warn: true });
   return out;
 }
 

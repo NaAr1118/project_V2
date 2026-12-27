@@ -2,7 +2,7 @@
 
 import { aimCell, aimFields, attackAim, canAttackTile, skillReady, skillTiles, inRange, skillAim, typed } from './aim.js';
 import { reroute, routeTo } from './paths.js';
-import { attackOf, defaultSkill, maxStage, moveOf, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
+import { attackOf, defaultSkill, isDodging, maxStage, moveOf, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
 import { defaultPlan, inBounds, isCast, planOf, speedOf, unitAt } from './state.js';
 import { topTiming } from './synergy.js';
 import { isSeen } from './zones.js';
@@ -27,8 +27,8 @@ export function canPlan(state, unit) {
   return !!state.reselect && state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id);
 }
 
-/** 추가 행동이 이동으로 제한되는 중인지 */
-const bonusMoveOnly = (state) => !!state.bonus?.moveOnly;
+/** 이동만 고를 수 있는 중인지: 추가 이동, 충전 전투의 감시 대응 */
+const moveOnly = (state) => !!state.bonus?.moveOnly || isDodging(state);
 
 /** 이전 행동의 흔적을 지우고 새 행동을 적는다. 시기는 유지하되, 시기가 없는 행동(충전 준비)이었으면 속도로 되돌림 */
 function fillPlan(state, unit, plan, fields) {
@@ -48,7 +48,7 @@ function commit(state, unit, def, fields) {
 /** 충전 전투에서 새 행동을 고르는 동안에는 지난 충전의 단계를 쓰지 않는다. 고르지 못했으면 발동 계획으로 되돌림 */
 function afresh(state, unit, choose) {
   const plan = planOf(state, unit);
-  const was = plan?.release;
+  const was = plan?.release && !state.response; // 대응은 원래 계획을 건드리지 않음
   if (was) plan.release = false;
   const ok = choose();
   if (was && !ok) plan.release = true;
@@ -72,13 +72,15 @@ function pickMove(state, unit, x, y, steps) {
   }
   const route = routeTo(state, unit, x, y, steps);
   if (!route) return false;
-  return commit(state, unit, moveOf(state, unit), { action: 'move', boost: movesBoosted(state, unit), ...route });
+  const def = moveOf(state, unit);
+  // 대응 이동은 대응이 끝난 뒤에도 같은 정의로 처리되게 적어 둠
+  return commit(state, unit, def, { action: 'move', boost: movesBoosted(state, unit), ...route, ...(isDodging(state) && { going: def }) });
 }
 
 export const planAttack = (state, unit, x, y) => canPlan(state, unit) && afresh(state, unit, () => pickAttack(state, unit, x, y));
 
 function pickAttack(state, unit, x, y) {
-  if (bonusMoveOnly(state) || !inBounds(state, x, y) || !canAttackTile(state, unit, x, y)) return false;
+  if (moveOnly(state) || !inBounds(state, x, y) || !canAttackTile(state, unit, x, y)) return false;
   const fields = aimFields(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
   return commit(state, unit, attackOf(state, unit), { action: 'attack', ...fields });
 }
@@ -96,7 +98,7 @@ export function planCharge(state, unit) {
 export const planSkill = (state, unit, x, y, opts = {}) => canPlan(state, unit) && afresh(state, unit, () => pickSkill(state, unit, x, y, opts));
 
 function pickSkill(state, unit, x, y, opts) {
-  if (bonusMoveOnly(state)) return false;
+  if (moveOnly(state)) return false;
   const skill = opts.skill ?? defaultSkill(state, unit);
   if (!skillReady(state, unit, skill)) return false;
   if (!skillTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;

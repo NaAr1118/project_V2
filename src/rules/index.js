@@ -20,7 +20,7 @@ export {
 } from './state.js';
 export {
   isWatchDev, isSurveil, WATCH_ACTS, watchPenalty, usesSkill, ownSkillOf, secondOf, hasAttack, heavyOf, pushOf, skillOf, planSkillOf,
-  maxStage, stageOf, attackOf, attackBoost, moveOf, planMoveOf, movesBoosted,
+  maxStage, stageOf, attackOf, attackBoost, moveOf, isDodging, planMoveOf, movesBoosted,
 } from './skills.js';
 export { attackAim, skillAim, planAim, planLine, lineHits, aimCell, attackReaches, attackableTiles, skillReady, skillTiles } from './aim.js';
 export { reachableTiles, moveTiles, nextSteps, walkSteps } from './paths.js';

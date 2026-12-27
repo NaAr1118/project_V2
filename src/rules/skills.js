@@ -75,14 +75,18 @@ export const attackBoost = (state, unit) => attackOf(state, unit).damage - stats
  * [이동]의 정의. 충전이 있으면 언제나 그 단계의 강화 이동 (시너지로 더해진 단계는 이동에 쓰지 않음)
  * type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js
  */
-export const moveOf = (state, unit, boost = movesBoosted(state, unit)) =>
-  formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, ...stats(state, unit).move, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0);
+export const moveOf = (state, unit, boost = movesBoosted(state, unit)) => (isDodging(state) ? DODGE : formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, ...stats(state, unit).move, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0));
+
+/** 충전 전투의 감시 대응에서 할 수 있는 단 하나의 행동 */
+const DODGE = { name: '대응 이동', type: 'walk', range: 1, instant: true, description: '바로 1칸 이동한다.' };
+/** 충전 전투에서 감시 대응을 고르는 중인지 (1칸 이동만 할 수 있음) */
+export const isDodging = (state) => isCast(state) && !!state.response;
 
 /** 계획한 이동의 정의. 걷는 중이면 출발할 때의 것 (충전은 첫 칸에서 이미 사라짐) */
 export const planMoveOf = (state, unit, plan = planOf(state, unit)) => plan.going ?? moveOf(state, unit, !!plan.boost);
 
 /** 지금 이동하면 강화 이동이 되는지. 감지의 추가 이동은 충전을 쓰지 않음 */
-export const movesBoosted = (state, unit) => stageOf(state, unit) > 0 && !state.bonus && !!stats(state, unit).moveForms;
+export const movesBoosted = (state, unit) => stageOf(state, unit) > 0 && !state.bonus && !isDodging(state) && !!stats(state, unit).moveForms;
 
 /** 기술 자리에서 쓰는 기술의 원래 정의 (강화 없음) */
 export function baseSkillOf(state, unit, skill) {

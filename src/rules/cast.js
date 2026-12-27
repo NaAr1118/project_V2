@@ -6,6 +6,7 @@
 //   - 충전한 뒤 밀려나거나 기절하면 충전을 잃음 (shove.js 의 breakPrep). 교란탄에 밀려 못 하면 충전은 남아 다음 턴에 발동
 //   - instant 인 행동은 충전 없이 바로 함
 //   - 상대에게는 충전 중이라는 것만 보임. 상대의 감시 구역 안에 있으면 행동·노리는 곳·시기가 드러나고, 드러난 그대로 발동 (zones.js 의 isSeen)
+//   - 감시 구역 안의 적이 아군을 노리면, 그 아군은 바로 1칸 피할 수 있음. 대신 충전해 둔 것과 이번 턴에 남은 행동을 모두 잃음 (respond.js)
 
 import { reroute } from './paths.js';
 import { canPlan } from './plan.js';
@@ -42,14 +43,14 @@ export function loadPreps(state) {
 
 /** 충전해 둔 행동을 이번 턴에 발동하기로 함 */
 export function planRelease(state, unit) {
-  if (!canPlan(state, unit) || !unit.prep) return false;
+  if (!canPlan(state, unit) || !unit.prep || state.response) return false;
   setRelease(state, unit);
   return true;
 }
 
 /** 한 턴 더 충전하기로 함. 이미 다 충전했으면 그대로 들고 기다림 */
 export function planHold(state, unit) {
-  if (!canPlan(state, unit) || !unit.prep) return false;
+  if (!canPlan(state, unit) || !unit.prep || state.response) return false;
   state.plans[unit.id] = { ...defaultPlan(state, unit), action: 'charge', hold: true };
   return true;
 }

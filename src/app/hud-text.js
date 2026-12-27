@@ -1,13 +1,13 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, isCast, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, isCast, isDodging, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
 import { CAST_MODE, TURN_MODES, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, isReady, reselecting, responding } from './phase.js';
 import { app, human } from './store.js';
-import { actionName, skillLabel } from './unit-text.js';
+import { actionName, planName, skillLabel } from './unit-text.js';
 
 /** 상단에 보일 단계 이름과 곁들이는 글 */
 export function phaseText() {
@@ -33,6 +33,7 @@ export function guideText() {
   let what = { move: '이동할 칸', attack: '공격할 칸', skill: '기술을 쓸 칸' }[targeting.action];
   if (targeting.action === 'move') {
     const { type, range } = moveOf(state, u);
+    if (isDodging(state)) what = '피할 칸';
     if (type === 'dash') what = '돌진할 방향';
     if (targeting.steps) what = `${targeting.steps.length + 1}/${range}번째 칸`;
   }
@@ -59,16 +60,17 @@ export function alertInfo() {
     const c = p.target && (p.skill === 'windup' ? p.target : aimCell(state, e, p));
     const v = c && unitAt(state, c.x, c.y);
     const aimed = swap ? state.response.threats.find((t) => t.enemyId === id).allyIds.map((a) => stats(state, unitById(state, a)).name).join(', ') : v ? stats(state, v).name : '';
-    const what = p.action === 'skill' ? skillLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
+    const what = isDodging(state) ? `시기 ${p.timing} · ${planName(e, p)}` : p.action === 'skill' ? skillLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
     return `${stats(state, e).name}: ${what}${stageOf(state, e) ? ` ⚡${stageOf(state, e)}` : ''}${aimed ? ` → ${aimed}` : ''}`;
   });
   return {
     title: swap ? '적이 아군을 노리고 있어요' : '위험 감지: 적의 행동이 공개됐어요',
     items,
-    help: swap ? '노려진 아군(금색 테두리)을 눌러 바로 할 행동으로 바꿀 수 있어요. 바꾸면 원래 행동은 하지 않아요.'
+    help: isDodging(state) ? '노려진 아군(금색 테두리)을 눌러 바로 1칸 피할 수 있어요. 피하면 충전해 둔 것과 이번 턴에 남은 행동을 모두 잃어요.'
+      : swap ? '노려진 아군(금색 테두리)을 눌러 바로 할 행동으로 바꿀 수 있어요. 바꾸면 원래 행동은 하지 않아요.'
       : !extra ? '아군의 행동과 시기를 다시 고를 수 있어요. 적의 선택은 바뀌지 않아요.'
       : `노려진 아군(금색 테두리)은 전투 전에 ${state.bonus.moveOnly ? '한 번 이동할' : '한 번 더 행동할'} 수 있어요. 이동해서 원래 행동의 범위를 벗어나면 그 행동은 취소돼요.`,
-    button: swap && !swapped ? '바꾸지 않고 진행' : confirmLabel(),
+    button: swap && !swapped ? (isDodging(state) ? '피하지 않고 진행' : '바꾸지 않고 진행') : confirmLabel(),
   };
 }
 

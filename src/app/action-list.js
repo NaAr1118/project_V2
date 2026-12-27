@@ -3,7 +3,7 @@
 import { GAME_DATA } from '../../data/index.js';
 import {
   attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, hasAttack, secondOf, skillReady, stats,
-  skillTiles, editPlanOf, heavyOf, isCast, isSurveil, isWatchDev, maxStage, moveOf, skillAim, skillOf, speedOf, stageOf,
+  skillTiles, editPlanOf, heavyOf, isCast, isDodging, isSurveil, isWatchDev, maxStage, moveOf, moveTiles, skillAim, skillOf, speedOf, stageOf,
   WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
 import { aimKind, aimTip, skillBrief, skillDesc, MOVE_TIP, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
@@ -12,7 +12,7 @@ import { app } from './store.js';
 import { attackReach, formNote, heldForm, prepName, pushText } from './unit-text.js';
 
 export function actionTitle() {
-  return responding() ? '대응 행동 · 바로 수행' : choosingBonus() ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택';
+  return isDodging(app.state) ? '감시 대응 · 피할지 고르기' : responding() ? '대응 행동 · 바로 수행' : choosingBonus() ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택';
 }
 
 /** 고를 수 있는 행동 버튼: [{ act, watch, skill, tone, icon, title, aim, desc, brief, note, disabled, cur }] */
@@ -43,6 +43,7 @@ const isCurrent = (a, plan) => plan.action === a.act
 function castList(u) {
   const { state } = app;
   const plan = editPlanOf(state, u);
+  if (isDodging(state)) return dodgeList(u, plan);
   if (u.prep && (plan.release || plan.hold)) {
     const next = heldForm(u);
     return [
@@ -64,6 +65,19 @@ function castList(u) {
   if (u.prep) list.unshift({ act: 'release', tone: 'charge', icon: 'charge', title: '충전해 둔 행동으로', cur: false, desc: `[${prepName(u)}] 발동으로 되돌림`, brief: prepName(u) });
   else list.push({ ...waitItem(u), cur: plan.action === 'none' });
   return list;
+}
+
+/** 감시 대응: 1칸 피하거나, 그대로 두거나 */
+function dodgeList(u, plan) {
+  const lost = u.prep ? `[${prepName(u)}] 충전` : '이번 턴 행동';
+  const stuck = !moveTiles(app.state, u).length;
+  return [
+    {
+      act: 'move', tone: 'move', icon: 'move', title: '1칸 피하기', cur: plan.action === 'move', disabled: stuck,
+      desc: stuck ? '옆에 빈 칸이 없음' : `바로 옆 칸으로 이동. 대신 ${lost}을 잃고, 이번 턴에는 더 행동할 수 없음`, brief: stuck ? '옆에 빈 칸이 없음' : `대신 ${lost}을 잃음`,
+    },
+    { act: 'none', tone: 'none', icon: 'wait', title: '피하지 않기', cur: plan.action === 'none', desc: '충전과 정한 행동을 그대로 지킴', brief: '충전과 행동을 지킴' },
+  ];
 }
 
 /** 행동 버튼에 충전이 필요한지, 바로 하는지를 붙임 */
