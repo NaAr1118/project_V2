@@ -42,6 +42,10 @@ export const WATCH_ACT_NAME = { move: '진입', attack: '공격', skill: '기술
 export const PENALTY_NAME = { stop: '이동 정지', reflect: '피해 반사', expose: '노출', counter: '반격' };
 export const WATCH_MODE_NAME = { respond: '감시 · 대응 행동', basic: '감시 · 기본 행동만', detect: '감시 · 감지 (전원 재선택)', detectMove: '감시 · 감지 (추가 이동)', detectAct: '감시 · 감지 (추가 행동)', zone: '예측 · 구역형', timing: '예측 · 시기형', target: '예측 · 표적형' };
 
+const GRADE_NAME = { major: '메이저', minor: '마이너' };
+/** 역할군과, 메이저·마이너 구성의 전투이면 그 유형 */
+export const roleText = (c) => [c.role, app.state?.grades && GRADE_NAME[c.grade]].filter(Boolean).join(' ');
+
 /** 기술 설명. 예측은 방식(mode)에 따라 설명을 만들어 씀 (설정에서 방식을 바꿀 수 있으므로) */
 export function skillDesc(dev) {
   if (!isWatchDev(dev)) return dev.description ?? '';
@@ -55,7 +59,7 @@ export function skillDesc(dev) {
         detectMove: '그 행동에 노려진 아군은 전투 전에 1칸 추가로 이동할 수 있다. 원래 행동의 범위를 벗어나면 그 행동은 취소된다.',
         detectAct: '그 행동에 노려진 아군은 전투 전에 이동·공격·고유 기술 중 하나를 추가로 할 수 있다. 원래 행동을 할 수 없게 되면 취소된다.',
       }[dev.mode]}`;
-    return `목표 칸과 주변 ${dev.radius ?? 1}칸을 감시한다. 이동이나 공격을 할 때까지 턴이 지나도 유지. ${effect}`;
+    return `목표 칸과 주변 ${dev.radius ?? 1}칸을 감시한다. ${dev.steady ? '다른 행동을 해도 계속 유지.' : '이동이나 공격을 할 때까지 턴이 지나도 유지.'} ${effect}`;
   }
   const pens = WATCH_ACTS.map((a) => [a, watchPenalty(app.state ?? { data: GAME_DATA }, dev, a)]).filter(([, v]) => v)
     .map(([a, v]) => `${WATCH_ACT_NAME[a]} → ${PENALTY_NAME[v]}`).join(', ');
@@ -70,7 +74,9 @@ export function skillDesc(dev) {
 /** 좁은 화면의 행동 버튼에 쓰는 한 줄 설명 */
 export function skillBrief(dev) {
   return {
-    heal: `${dev.aim === 'self' ? '주변 ' : ''}아군 체력 +${dev.power}${dev.shield ? ` · 보호막 ${dev.shield}` : ''}`,
+    heal: `${dev.aim === 'self' ? '주변 ' : ''}아군 ${[dev.power && `체력 +${dev.power}`, dev.shield && `보호막 ${dev.shield}`].filter(Boolean).join(' · ')}`,
+    push: `${dev.aim === 'self' ? '주변 적을 모두' : '옆 칸 적을'} 1칸 밀기 · 피해 ${dev.power}`,
+    mark: `${dev.splashRadius ? `${dev.splashRadius}칸 안 ` : ''}적이 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}`,
     blast: `피해 ${dev.power} · 주변 ${Math.round((dev.splash ?? 0) * 100)}%`,
     delay: `${dev.splashRadius ? `${dev.splashRadius}칸 안 ` : ''}적의 시기를 ${dev.power} 늦춤`,
     watch: isSurveil(dev) ? `반경 ${dev.radius ?? 1}칸 감시` : WATCH_MODE_NAME[dev.mode],

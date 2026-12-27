@@ -1,5 +1,6 @@
 // 실행 단계: 높은 시기부터 하나씩 처리하고 턴을 넘긴다.
 
+import { queueNext } from './again.js';
 import { chargeOf } from './damage.js';
 import { resolveTogether } from './resolve.js';
 import { openResponse, resolveResponses } from './respond.js';
@@ -72,6 +73,7 @@ function finishTick(state) {
   checkExample(state, timing, false);
   resolveTogether(state, aliveUnits(state).filter((u) => planOf(state, u)?.timing === timing), timing);
   endExample(state);
+  if (!state.winner) queueNext(state, timing);
 
   if (state.winner) state.phase = 'over';
   else if (!state.ticks.length) endRound(state);
@@ -82,6 +84,7 @@ function endRound(state) {
   state.currentTick = null;
   for (const u of state.units) {
     if (u.cooldown > 0) u.cooldown -= 1;
+    if (u.cooldown2 > 0) u.cooldown2 -= 1;
     u.exposed = false;
     u.stunned = false;
     if (u.shield && u.shield.until <= state.turn) u.shield = null;

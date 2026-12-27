@@ -2,7 +2,7 @@
 
 import { actionList, actionTitle } from '../app/action-list.js';
 import { chooseAction, closeFocus } from '../app/commands.js';
-import { AIM_NAME } from '../app/names.js';
+import { AIM_NAME, roleText } from '../app/names.js';
 import { canCommand } from '../app/phase.js';
 import { app, sideColor } from '../app/store.js';
 import { planLines, skillBlocks, statCells, statusNotes } from '../app/unit-text.js';
@@ -60,7 +60,7 @@ function unitHeader(u, x, y, w, r) {
   const tx = x + r * 2 + 12;
   const tw = w - r * 2 - 12;
   label(s.name, tx, y + r * 0.42, { size: 20, title: true, max: tw });
-  const rw = label(s.role ?? '', tx, y + r * 1.08, { size: 12.5, bold: 800, color: PAL.gold });
+  const rw = label(roleText(s), tx, y + r * 1.08, { size: 12.5, bold: 800, color: PAL.gold });
   label(`· ${sideName(app.state, u.side)}`, tx + rw + 5, y + r * 1.08, { size: 12.5, color: PAL.muted, max: tw - rw - 5 });
   hpGauge(u, tx, y + r * 1.42, tw, 17);
   return r * 2;

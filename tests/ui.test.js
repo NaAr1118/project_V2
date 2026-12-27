@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { setFx } from '../src/app/fx.js';
-import { chooseAction, cancelCommand, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
+import { chooseAction, cancelCommand, closeFocus, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
 import { confirmTurn, startGame } from '../src/app/flow.js';
 import { battleOrder, planning } from '../src/app/phase.js';
 import { applyOverrides, loadOverrides, openSettings } from '../src/app/settings.js';
@@ -12,7 +12,7 @@ import { app } from '../src/app/store.js';
 import { synergyCards } from '../src/app/synergy-text.js';
 import { skillBlocks, statCells } from '../src/app/unit-text.js';
 import { openMenu, setTimeline } from '../src/app/windows.js';
-import { tileAt, tilePoint } from '../src/board/camera.js';
+import { tileAt, tilePoint, zoomBoard } from '../src/board/camera.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
 import { planSide } from '../src/rules/index.js';
 import { boardFrame } from '../src/screens/board-frame.js';
@@ -106,8 +106,38 @@ for (const [name, size] of Object.entries(SCREENS)) {
     checkButtons(size, '행동 시기');
   });
 
+  test(`${name}: 시험판(8명 대 5기)의 아군 목록과 모든 패널이 안전 영역 안에 있고, 목록으로 캐릭터를 고른다`, () => {
+    begin('legion');
+    draw(size);
+    checkButtons(size, '시험판 전장');
+    const mine = app.state.units.filter((u) => u.side === 'player');
+    for (const u of mine) {
+      draw(size);
+      const key = ui.hits.find((h) => h.id === `crew-${u.id}`);
+      assert.ok(key, `${u.character} 목록 버튼`);
+      key.onTap();
+      assert.equal(app.focusId, u.id);
+      draw(size);
+      checkButtons(size, `시험판 ${u.character}`);
+      chooseAction('skill', null, 'second');
+      draw(size);
+      checkButtons(size, `시험판 ${u.character} 둘째 기술`);
+      cancelCommand();
+      closeFocus();
+    }
+    for (const u of app.state.units.filter((x) => x.side === 'enemy')) {
+      focusUnit(u);
+      draw(size);
+      checkButtons(size, `시험판 ${u.character}`);
+    }
+    closeFocus();
+    setTimeline(true);
+    draw(size);
+    checkButtons(size, '시험판 행동 시기');
+  });
+
   test(`${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
-    for (const map of ['field', 'skirmish']) {
+    for (const map of ['field', 'skirmish', 'legion']) {
       begin(map);
       const { rect } = draw(size);
       const { width, height } = app.state;
@@ -213,6 +243,21 @@ test('세로 화면에서는 아군이 아래, 적이 위', () => {
   draw(SCREENS['아이폰 세로']);
   const at = (side) => { const u = app.state.units.find((v) => v.side === side); return tilePoint(u.x, u.y); };
   assert.ok(at('player').y > at('enemy').y);
+});
+
+test('전장을 확대해도 누른 곳이 그대로 있고, 다시 줄이면 처음 자리로 돌아온다', () => {
+  begin('legion');
+  const size = SCREENS['아이폰 세로'];
+  draw(size);
+  const at = tilePoint(4, 5);
+  zoomBoard(at, 2);
+  draw(size);
+  const now = tilePoint(4, 5);
+  assert.ok(Math.hypot(now.x - at.x, now.y - at.y) < 1);
+  const far = tilePoint(5, 5);
+  assert.deepEqual([tileAt(far).x, tileAt(far).y], [5, 5]);
+  zoomBoard(at, 0.1);
+  assert.deepEqual([app.zoom, app.pan.x, app.pan.y], [1, 0, 0]);
 });
 
 test('캐릭터 선택 → 행동 → 칸 선택으로 이동이 확정되고, 범위 밖을 누르면 취소된다', () => {

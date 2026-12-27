@@ -1,7 +1,7 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
 import { TURN_MODES, WATCH_ACT_NAME } from './names.js';
@@ -27,8 +27,8 @@ export const modeText = () => `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app
 export function guideText() {
   const { state, targeting } = app;
   const u = unitById(state, targeting.unitId);
-  const dev = ownSkillOf(state, u);
   const isDev = targeting.action === 'skill';
+  const dev = isDev && targeting.skill === 'second' ? skillOf(state, u, 'second') : ownSkillOf(state, u);
   const aim = targetingAim();
   let what = { move: '이동할 칸', attack: '공격할 칸', skill: '기술을 쓸 칸' }[targeting.action];
   if (targeting.action === 'move') {
@@ -36,11 +36,11 @@ export function guideText() {
     if (type === 'dash') what = '돌진할 방향';
     if (targeting.steps) what = `${targeting.steps.length + 1}/${range}번째 칸`;
   }
-  if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? '수리할 아군' : '기술을 쓸 적';
+  if (aim === 'unit') what = !isDev ? '공격할 적' : dev?.kind === 'heal' ? (dev.power ? '수리할 아군' : '보호막을 줄 아군') : '기술을 쓸 적';
   if (aim === 'line') what = isDev ? '기술을 쓸 방향' : '공격할 방향';
   if (targeting.skill === 'windup') what = '고정할 목표 칸';
-  if (targeting.skill === 'push') what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
-  if (isDev && !targeting.skill && isWatchDev(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
+  if (targeting.skill === 'push' || (isDev && dev?.kind === 'push')) what = aim === 'line' ? '밀어낼 방향' : '밀어낼 적이 있는 칸';
+  if (isDev && isWatchDev(dev)) what = isSurveil(dev) ? '감시 구역의 가운데 칸' : dev.mode === 'target' ? '엄호할 아군' : `주시할 구역(${WATCH_ACT_NAME[targeting.watchAct]})의 가운데 칸`;
   return [stats(state, u).name, `${what} 선택`, !!targeting.steps?.length];
 }
 

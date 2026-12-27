@@ -22,6 +22,7 @@ export function startGame(mapId) {
   app.focusId = null;
   app.targeting = null;
   app.pan.x = app.pan.y = 0;
+  app.zoom = 1;
   app.menu = app.result = app.settings = false;
   app.tl = { open: false, anim: null, t0: 0 };
   app.onNewGame();

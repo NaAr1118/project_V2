@@ -4,13 +4,15 @@
 import { app } from '../app/store.js';
 import { hexCenter } from '../hex.js';
 import { unitById } from '../rules/index.js';
-import { ui } from '../ui/index.js';
+import { clamp, ui } from '../ui/index.js';
 
 /** 맵 좌표에서 헥스 반지름 */
 export const HEX = 34;
 const FOCUS_ZOOM = 1.5;
 
 export const view = { k: 1, x: 0, y: 0, turned: false, ready: false };
+const MAX_ZOOM = 2.6;
+const middle = { x: 0, y: 0 }; // 전장이 놓인 자리의 가운데
 export const resetView = () => { view.ready = false; };
 
 const mapSize = () => {
@@ -43,6 +45,8 @@ export function updateView(rect, focus, turned, held, dt, spot = null) {
   const m = mapSize();
   const [mw, mh] = turned ? [m.h, m.w] : [m.w, m.h];
   const fit = Math.min(rect.w / mw, rect.h / mh, 2);
+  const wide = fit * app.zoom;
+  Object.assign(middle, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
   /** 그 칸이 (x, y) 에 오는 시점 */
   const lookAt = (cell, k, x, y) => {
     const { cx, cy } = hexCenter(cell.x, cell.y, HEX);
@@ -56,7 +60,7 @@ export function updateView(rect, focus, turned, held, dt, spot = null) {
     goal = lookAt(u, Math.max(fit, 0.75) * FOCUS_ZOOM, focus.x, focus.y);
     goal.x += app.zoomPan.x;
     goal.y += app.zoomPan.y;
-  } else goal = { k: fit, x: rect.x + (rect.w - mw * fit) / 2 + app.pan.x, y: rect.y + (rect.h - mh * fit) / 2 + app.pan.y };
+  } else goal = { k: wide, x: middle.x - (mw * wide) / 2 + app.pan.x, y: middle.y - (mh * wide) / 2 + app.pan.y };
   const near = Math.abs(goal.x - view.x) + Math.abs(goal.y - view.y) + Math.abs(goal.k - view.k) * 400 < 0.6;
   if (!view.ready || held || ui.reduced || near) Object.assign(view, goal, { ready: true });
   else {
@@ -64,6 +68,15 @@ export function updateView(rect, focus, turned, held, dt, spot = null) {
     for (const f of ['k', 'x', 'y']) view[f] += (goal[f] - view[f]) * t;
     ui.animating = true;
   }
+}
+
+/** 평소 화면을 ratio 배로 확대한다. 화면의 p 에 보이던 곳은 그대로 p 에 둠 */
+export function zoomBoard(p, ratio) {
+  const zoom = clamp(app.zoom * ratio, 1, MAX_ZOOM);
+  const k = zoom / app.zoom;
+  app.zoom = zoom;
+  for (const f of ['x', 'y']) app.pan[f] = p[f] - middle[f] - (p[f] - middle[f] - app.pan[f]) * k;
+  if (zoom === 1) app.pan.x = app.pan.y = 0;
 }
 
 /** 화면 위치에 있는 칸 (맵 밖이면 null) */

@@ -37,7 +37,7 @@ export function drawMenu(mode, open) {
     const size = Math.min(tw / 6, mode === 'short' ? 40 : 62);
     label('헥사 택틱스', tx + tw / 2, y + size * 0.6, { size, title: true, align: 'center', color: PAL.gold, stroke: '#3b210a', strokeWidth: 9 });
     y += size * 1.2 + 4;
-    return y + para('증기와 톱니의 도시. 놋쇠 까마귀단의 네 사람이 시계탑에 맞선다', tx, y, tw, { size: 14, align: 'center', color: PAL.soft }) - y0;
+    return y + para('증기와 톱니의 도시. 놋쇠 까마귀단이 시계탑에 맞선다', tx, y, tw, { size: 14, align: 'center', color: PAL.soft }) - y0;
   };
   const maps = (tx, y, tw) => {
     const y0 = y;

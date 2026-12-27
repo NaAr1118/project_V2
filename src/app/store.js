@@ -16,6 +16,7 @@ export const app = {
   // 화면 드래그 이동량: 평소 화면용(pan)과 확대 화면용(zoomPan, 캐릭터를 고를 때마다 0으로)
   pan: { x: 0, y: 0 },
   zoomPan: { x: 0, y: 0 },
+  zoom: 1, // 평소 화면을 손으로 확대한 정도 (두 손가락, 휠)
   draft: null, draftId: null, // 설정 화면에서 고치는 중인 값과 고른 캐릭터
   banner: null, toast: null,
   reduced: false, // 움직임 줄이기

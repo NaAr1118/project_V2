@@ -1,7 +1,7 @@
 // 밀치기와 밀려남, 충돌, 기절, 시기 늦추기.
 
 import { hexBeyond, hexCenter, hexNeighbors, hexStep } from '../hex.js';
-import { showForm, spendStage } from './acting.js';
+import { showForm, spendStage, startCooldown } from './acting.js';
 import { typed } from './aim.js';
 import { skillDamage } from './damage.js';
 import { reroute } from './paths.js';
@@ -25,14 +25,15 @@ export function pushDest(state, from, target) {
 export function resolvePushes(state, pushers, timing, extraHits, after) {
   const jobs = [];
   for (const a of pushers) {
-    const { target } = planOf(state, a);
+    const { target, skill } = planOf(state, a);
     const suppressed = isBasicOnly(state, a);
     if (triggerWatches(state, a, 'skill', null, extraHits).cancel) continue;
     const def = planSkillOf(state, a);
-    const { name, power = 0, aim, stun } = def; // 피해는 충전했을 때만
+    const { name, power = 0, aim, stun } = def; // 밀치기(push)의 피해는 충전했을 때만
     addLog(state, `  ${unitLabel(state, a)}: [${name}]`);
     if (!suppressed) showForm(state, a, def);
     spendStage(state, a);
+    if (skill !== 'push') startCooldown(a, def, skill); // 밀치기(push)에는 재사용 대기가 없음
     record(state, 'cast', { attackerId: a.id, kind: 'push', self: aim === 'self', x: target.x, y: target.y });
     if (suppressed) {
       logBasicOnly(state, a, '기술 효과 없음');

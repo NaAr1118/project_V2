@@ -26,6 +26,12 @@ export const ownSkillOf = (state, unit) => stats(state, unit).skill ?? null;
 /** 턴 충전 구조의 큰 기술 (고유 기술을 대신함). 없으면 null */
 export const heavyOf = (state, unit) => (state.turnMode === 'windup' && ownSkillOf(state, unit)?.windup) || null;
 
+/** 둘째 기술: 메이저는 자기 역할, 마이너는 다른 역할의 기술 (맵의 grades 가 켜진 전투에서만). 없으면 null */
+export const secondOf = (state, unit) => (state.grades && stats(state, unit).second) || null;
+
+/** [공격]을 할 수 있는 캐릭터인지 */
+export const hasAttack = (state, unit) => !stats(state, unit).noAttack;
+
 /** 밀치기. 없으면 null */
 export const pushOf = (state, unit) => (['push', 'windup', 'stage'].includes(state.turnMode) && stats(state, unit).push) || null;
 
@@ -55,8 +61,8 @@ function formOf(state, def, stage) {
 
 /** 지금 단계로 쓰는 [공격]의 정의 */
 export function attackOf(state, unit) {
-  const { range, damage, aim, pierce, attackForms } = stats(state, unit);
-  return formOf(state, { name: '공격', range, damage, aim, pierce, forms: attackForms }, powerStage(state, unit));
+  const { range, damage, aim, pierce, lunge, attackForms } = stats(state, unit);
+  return formOf(state, { name: '공격', range, damage, aim, pierce, lunge, forms: attackForms }, powerStage(state, unit));
 }
 
 /** 충전으로 [공격]에 더해지는 피해 */
@@ -77,6 +83,7 @@ export const movesBoosted = (state, unit) => stageOf(state, unit) > 0 && !state.
 
 /** 기술 자리에서 쓰는 기술의 원래 정의 (강화 없음) */
 export function baseSkillOf(state, unit, skill) {
+  if (skill === 'second') return secondOf(state, unit);
   if (skill === 'push') return pushOf(state, unit) && { ...pushOf(state, unit), kind: 'push' };
   if (skill === 'windup' || skill === 'fire') {
     return heavyOf(state, unit) && { ...heavyOf(state, unit), kind: skill === 'fire' ? 'blast' : 'windup' };
@@ -102,4 +109,7 @@ export const isWatching = (state, unit) => {
 /** 그중 감시 구역을 정하는 계획인지 */
 export const isSurveying = (state, unit) => isWatching(state, unit) && isSurveil(ownSkillOf(state, unit));
 /** 밀치기 계획인지 */
-export const isPushing = (state, unit) => planOf(state, unit).action === 'skill' && planOf(state, unit).skill === 'push';
+export const isPushing = (state, unit) => {
+  const p = planOf(state, unit);
+  return p.action === 'skill' && baseSkillOf(state, unit, p.skill)?.kind === 'push';
+};

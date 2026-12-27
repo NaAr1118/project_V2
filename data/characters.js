@@ -15,6 +15,12 @@
 //            line(방향 지정: 6방향 중 하나. 사용자를 따라 움직이고 취소되지 않음. 길이 = 최대 사거리, 최소 사거리는 무시)
 //              투사체형 — 길에서 처음 만나는 캐릭터 하나만 맞음 (아군도 막고 맞음). 기본
 //              범위형   — 길 위의 모든 캐릭터가 맞음 (아군도 맞음). pierce: true 를 적음
+// grade    : 메이저('major' — 자기 역할만, 대신 강함) / 마이너('minor' — 자기 역할이 주, 다른 역할도 조금). 화면 표시용
+// second   : 둘째 기술 { role: 그 기술의 역할군, 나머지는 skill 과 같음 }. 맵에 grades 가 켜진 전투에서만 씀 (data/maps.js)
+//            메이저는 자기 역할의 기술, 마이너는 다른 역할의 약한 기술. 재사용 대기는 고유 기술과 따로 셈
+// noAttack : true 면 [공격]이 없음 (자기 역할만 하는 메이저)
+// elite    : true 면 엘리트 (말이 크게 나옴)
+// again    : 한 턴에 두 번 행동하는 캐릭터의 두 번째 행동 시기 (src/rules/again.js)
 // weapon   : 공격 수단 (설명용)
 // strike   : 공격 연출의 모양 (src/stage/styles.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
 //            다가가서: swing(휘두르기)·thrust(찌르기)·punch(주먹)·bite(물기). 규칙에는 영향 없음
@@ -33,13 +39,14 @@
 // push     : 밀치기 { name, power(피해), range, description } — rules.turnMode 가 push·stage·windup 일 때만 사용
 // skill    : 고유 기술
 //   name     : 기술 이름
-//   kind     : blast(범위 피해) / delay(적 행동 시기 늦추기) / heal(아군 수리) / barrier(증기 장막)
+//   kind     : blast(범위 피해) / delay(적 행동 시기 늦추기) / heal(아군 수리) / barrier(증기 장막) / push(밀치기, power 는 피해) / mark(이번 턴 노출)
 //              watch(주시자의 예측 — 조건에 걸린 적 전원이 대가를 치름)
 //   range    : 사용 거리 [최소, 최대]  (0 = 자기 자신의 칸)
 //   power    : 위력 — blast·heal 은 피해/회복량, delay 는 늦추는 시기 수
 //   splash   : (blast) 주변 칸에 주는 피해 비율
 //   duration : (barrier) 장막이 남아 있는 추가 턴 수
 //   cooldown : 사용 후 쉬어야 하는 턴 수 (0 = 매 턴 사용 가능)
+//   steady   : (watch) true 면 이동이나 다른 기술을 써도 감시가 유지됨
 //   aura     : (watch respond) 구역 안의 적에게 늘 적용되는 고유 효과. noCharge(충전 행동 불가)
 //   mode     : (watch) respond(감시 구역: 구역 안의 적이 아군을 노리는 순간, 아직 행동하지 않은 그 아군이 행동을 즉시 수행으로 바꿀 수 있음 + aura)
 //                      basic(감시 구역: 구역 안의 적은 충전 보너스와 기술 부가 효과가 빠짐)
@@ -58,7 +65,7 @@ export const CHARACTERS = {
 
   // 청소부 — 강한 화력으로 적을 제거
   sweeper: {
-    name: '브론웬 크레인', role: '청소부', symbol: '청',
+    name: '브론웬 크레인', role: '청소부', grade: 'major', symbol: '청',
     hp: 11, speed: 4, range: [1, 2], damage: 7, aim: 'line',
     weapon: '증기압 산탄포', strike: 'shell',
     moveForms: [
@@ -85,7 +92,7 @@ export const CHARACTERS = {
   },
   // 와해꾼 — 높은 기동력과 장치로 방해·교란
   disruptor: {
-    name: '핀치', role: '와해꾼', symbol: '와',
+    name: '핀치', role: '와해꾼', grade: 'major', symbol: '와',
     hp: 8, speed: 7, range: [1, 2], damage: 3, aim: 'unit',
     weapon: '태엽 폭죽과 갈고리 장치', strike: 'spark',
     moveForms: [
@@ -117,7 +124,7 @@ export const CHARACTERS = {
   },
   // 수선인 — 현장에서 기계 결함·손상을 수리
   mender: {
-    name: '오토 브래스웰', role: '수선인', symbol: '수',
+    name: '오토 브래스웰', role: '수선인', grade: 'minor', symbol: '수',
     hp: 20, speed: 3, range: [1, 1], damage: 3, aim: 'unit',
     weapon: '대형 렌치', strike: 'swing',
     moveForms: [
@@ -136,11 +143,15 @@ export const CHARACTERS = {
         { name: '증기 보호막', aim: 'self', shield: 4, description: '자신과 주변 6칸의 아군을 모두 수리하고, 다음 턴 끝까지 피해를 4 막는 보호막을 준다.' },
       ],
     },
+    second: {
+      role: '와해꾼', name: '렌치로 밀기', kind: 'push', aim: 'line', range: [1, 1], power: 1, cooldown: 1,
+      description: '옆 칸의 적에게 1 피해를 주고 1칸 밀어낸다. 뒤가 막혀 있으면 부딪혀 기절한다.',
+    },
     description: '강철 앞치마를 두른 노련한 정비공. 가장 단단해서 앞줄을 버틴다.',
   },
   // 주시자 — 복잡한 장치로 환경과 변수를 파악·통제
   watcher: {
-    name: '이졸데 렌즈', role: '주시자', symbol: '주',
+    name: '이졸데 렌즈', role: '주시자', grade: 'minor', symbol: '주',
     hp: 8, speed: 5, range: [2, 4], damage: 4, aim: 'area',
     weapon: '망원 조준경이 달린 전기 투사기', strike: 'bolt',
     moveForms: [
@@ -159,7 +170,122 @@ export const CHARACTERS = {
         { name: '분석 렌즈', radius: 2, exposes: true, description: '감시 구역이 2칸까지 넓어지고, 구역 안의 적은 늘 노출되어 받는 피해가 늘어난다.' },
       ],
     },
+    second: {
+      role: '와해꾼', name: '섬광 신호', kind: 'delay', aim: 'unit', range: [1, 4], power: 2, cooldown: 1,
+      description: '목표한 적이 아직 행동 전이면 행동 시기를 2 늦춘다. 쓰면 감시가 끝난다.',
+    },
     description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 적의 다음 수를 미리 읽고 덫을 놓는다.',
+  },
+
+  // ---------- 8 대 5 시험판에서 더해진 까마귀단 (이름과 수치는 Claude 제안) ----------
+
+  // 청소부 마이너 — 화력이 주, 응급 수리도 조금
+  riveter: {
+    name: '카시안 리벳', role: '청소부', grade: 'minor', symbol: '못',
+    hp: 12, speed: 5, range: [1, 3], damage: 5, aim: 'line',
+    weapon: '연발 리벳총', strike: 'shot',
+    moveForms: [
+      { name: '반동 달리기', type: 'walk', range: 2, description: '시기마다 1칸씩 2칸까지 걷는다.' },
+      { name: '반동 도약', type: 'leap', range: 3, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
+    ],
+    attackForms: [
+      { name: '긴 리벳', range: [1, 4], plus: 2, pierce: true, description: '4칸까지 뻗어 길 위의 캐릭터를 모두 맞힌다. 아군도 맞는다.' },
+      { name: '말뚝 리벳', range: [1, 5], plus: 4, pierce: true, description: '5칸까지 뻗어 길 위의 캐릭터를 모두 맞힌다. 아군도 맞는다.' },
+    ],
+    skill: {
+      name: '리벳 세례', kind: 'blast', aim: 'area', range: [1, 3], power: 4, splash: 0.5, cooldown: 1,
+      description: '목표 칸에 4 피해, 주변 6칸의 적에게 절반 피해.',
+      forms: [
+        { name: '달군 리벳 세례', plus: 2, description: '달군 리벳을 쏟아 목표 칸과 주변 6칸에 더 큰 피해를 준다.' },
+        { name: '리벳 폭풍', plus: 4, splashRadius: 2, description: '리벳이 2칸까지 쏟아진다.' },
+      ],
+    },
+    second: {
+      role: '수선인', name: '응급 용접', kind: 'heal', aim: 'unit', range: [0, 1], power: 3, cooldown: 1,
+      description: '자신 또는 인접한 아군의 체력을 3 수리한다.',
+    },
+    description: '조선소에서 배를 꿰매던 리벳공. 쏘는 것도 때우는 것도 할 줄 안다.',
+  },
+  // 와해꾼 마이너 — 밀치기가 주, 폭약도 조금
+  breaker: {
+    name: '로완 크로우', role: '와해꾼', grade: 'minor', symbol: '쇠',
+    hp: 13, speed: 6, range: [1, 1], damage: 4, aim: 'unit',
+    weapon: '긴 쇠지레', strike: 'swing',
+    moveForms: [
+      { name: '지붕 타기', type: 'leap', range: 2, description: '다른 캐릭터를 뛰어넘어 2칸까지 이동한다.' },
+      { name: '굴뚝 넘기', type: 'leap', range: 3, landDelay: 2, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동하고, 도착한 곳 주변 적의 시기를 2 늦춘다.' },
+    ],
+    attackForms: [
+      { name: '다리 걸기', plus: 2, knock: true, description: '맞은 적을 1칸 밀어낸다.' },
+      { name: '태엽 부수기', plus: 3, stun: true, description: '맞은 적은 기절해 예정 행동이 취소된다.' },
+    ],
+    skill: {
+      name: '지렛대 밀치기', kind: 'push', aim: 'line', range: [1, 1], power: 2, cooldown: 0,
+      description: '옆 칸의 적에게 2 피해를 주고 1칸 밀어낸다. 뒤가 막혀 있으면 부딪혀 기절하고 예정 행동이 취소된다.',
+      forms: [
+        { name: '크게 휘젓기', aim: 'self', plus: 1, description: '주변 6칸의 적을 모두 때리고 바깥으로 1칸 밀어낸다.' },
+        { name: '지렛대 폭풍', aim: 'self', plus: 2, stun: true, description: '주변 6칸의 적을 모두 밀어내고, 부딪히지 않아도 기절시킨다.' },
+      ],
+    },
+    second: {
+      role: '청소부', name: '화약통', kind: 'blast', aim: 'area', range: [1, 2], power: 4, splash: 0.5, cooldown: 2,
+      description: '목표 칸에 4 피해, 주변 6칸의 적에게 절반 피해.',
+    },
+    description: '잠긴 문도 닫힌 대열도 쇠지레 하나로 여는 도둑.',
+  },
+  // 수선인 메이저 — 수리만 한다 (공격 없음)
+  medic: {
+    name: '마리온 코일', role: '수선인', grade: 'major', symbol: '코',
+    hp: 10, speed: 4, range: [1, 1], damage: 1, aim: 'unit', noAttack: true,
+    strike: 'swing',
+    moveForms: [
+      { name: '정비 순회', type: 'walk', range: 2, landHeal: 4, description: '시기마다 1칸씩 2칸까지 걷고, 도착하면 자신과 주변 아군을 4 수리한다.' },
+      { name: '긴급 투입', type: 'leap', range: 3, landHeal: 6, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동하고, 도착하면 자신과 주변 아군을 6 수리한다.' },
+    ],
+    skill: {
+      name: '원격 수리', kind: 'heal', aim: 'unit', range: [0, 3], power: 6, cooldown: 0,
+      description: '3칸 안의 아군 하나를 6 수리한다. 매 턴 쓸 수 있다.',
+      forms: [
+        { name: '연결 수리', splashRadius: 1, description: '3칸 안의 아군과 그 주변 6칸의 아군을 모두 수리한다.' },
+        { name: '대정비', plus: 2, splashRadius: 1, shield: 4, description: '3칸 안의 아군과 그 주변 6칸의 아군을 모두 수리하고, 다음 턴 끝까지 피해를 4 막는 보호막을 준다.' },
+      ],
+    },
+    second: {
+      role: '수선인', name: '증기 방벽', kind: 'heal', aim: 'unit', range: [0, 3], power: 0, shield: 6, cooldown: 1,
+      description: '3칸 안의 아군 하나에게 다음 턴 끝까지 피해를 6 막는 보호막을 준다.',
+      forms: [
+        { name: '이중 방벽', splashRadius: 1, description: '3칸 안의 아군과 그 주변 6칸의 아군 모두에게 보호막을 준다.' },
+        { name: '강철 방벽', splashRadius: 1, shield: 9, description: '3칸 안의 아군과 그 주변 6칸의 아군 모두에게 피해를 9 막는 보호막을 준다.' },
+      ],
+    },
+    description: '무기를 들지 않는 정비사. 긴 용접관으로 멀리서도 동료를 고친다.',
+  },
+  // 주시자 메이저 — 감시와 약점 노출만 한다 (공격 없음)
+  oracle: {
+    name: '에스텔 프리즘', role: '주시자', grade: 'major', symbol: '경',
+    hp: 9, speed: 8, range: [1, 1], damage: 1, aim: 'unit', noAttack: true,
+    strike: 'bolt',
+    moveForms: [
+      { name: '관측 이동', type: 'walk', range: 2, description: '시기마다 1칸씩 2칸까지 걷는다.' },
+      { name: '기구 활공', type: 'leap', range: 3, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
+    ],
+    skill: {
+      name: '대형 렌즈', kind: 'watch', mode: 'respond', aura: 'noCharge', aim: 'area', range: [0, 5], radius: 2, steady: true, cooldown: 0,
+      description: '목표 칸과 2칸 안을 감시한다. 이동이나 다른 기술을 써도 감시가 유지된다.',
+      forms: [
+        { name: '전장 렌즈', radius: 3, description: '감시 구역이 3칸까지 넓어진다.' },
+        { name: '분광 렌즈', radius: 3, exposes: true, description: '감시 구역이 3칸까지 넓어지고, 구역 안의 적은 늘 노출되어 받는 피해가 늘어난다.' },
+      ],
+    },
+    second: {
+      role: '주시자', name: '약점 조명', kind: 'mark', aim: 'unit', range: [1, 5], splashRadius: 1, cooldown: 0,
+      description: '적 하나와 그 주변 6칸의 적을 이번 턴 동안 노출시켜 받는 피해를 2 늘린다. 더 늦은 시기의 공격부터 적용된다.',
+      forms: [
+        { name: '넓은 조명', range: [1, 6], splashRadius: 2, description: '6칸 안의 대상과 거기서 2칸 안의 적을 모두 이번 턴 동안 노출시킨다.' },
+        { name: '전장 조명', range: [1, 7], splashRadius: 3, description: '7칸 안의 대상과 거기서 3칸 안의 적을 모두 이번 턴 동안 노출시킨다.' },
+      ],
+    },
+    description: '프리즘 등불로 적의 약점을 비추는 관측사. 직접 싸우지 않고 모두의 눈이 된다.',
   },
 
   // ---------- 적: 시계탑 경비대 (태엽 자동인형) ----------
@@ -239,5 +365,43 @@ export const CHARACTERS = {
       { name: '덮치기', range: [1, 3], plus: 3, lunge: true, knock: true, description: '3칸 안의 대상 옆으로 뛰어들어 물고 1칸 밀어낸다.' },
     ],
     description: '빠르게 달려드는 네발 자동인형.',
+  },
+
+  // 엘리트 — 한 턴에 두 번 행동한다 (이름과 수치는 Claude 제안)
+  colossus: {
+    name: '강철 거상', role: '엘리트 중장', elite: true, symbol: '거',
+    hp: 36, speed: 4, again: 1, range: [1, 2], damage: 5, aim: 'line', pierce: true,
+    weapon: '증기 망치 팔', strike: 'punch',
+    moveForms: [
+      { name: '거상 돌진', type: 'dash', range: 2, ram: 4, description: '한 방향으로 2번 전진한다. 적이 막으면 부딪힐 때마다 4 피해.' },
+      { name: '성문 부수기', type: 'dash', range: 3, ram: 5, description: '한 방향으로 3번 전진한다. 적이 막으면 부딪힐 때마다 5 피해.' },
+    ],
+    attackForms: [
+      { name: '대지 강타', aim: 'self', plus: 3, knock: true, description: '주변 6칸의 적을 모두 때리고 1칸 밀어낸다.' },
+      { name: '거상의 분노', aim: 'self', plus: 5, knock: true, description: '주변 6칸의 적을 모두 크게 때리고 1칸 밀어낸다.' },
+    ],
+    skill: {
+      name: '증기 대분출', kind: 'blast', aim: 'area', range: [1, 2], power: 6, splash: 0.5, cooldown: 1,
+      description: '목표 칸에 6 피해, 주변 6칸의 적에게 절반 피해.',
+      forms: [
+        { name: '압력 대분출', plus: 2, knock: true, description: '목표 칸과 주변 6칸에 피해를 주고, 주변의 적을 바깥으로 1칸 밀어낸다.' },
+        { name: '화로 개방', plus: 4, knock: true, splashRadius: 2, description: '폭발이 2칸까지 퍼지고, 휘말린 적을 바깥으로 1칸 밀어낸다.' },
+      ],
+    },
+    description: '시계탑의 문을 지키던 거대한 자동인형. 충전을 마치면 다음 턴에 주변을 통째로 내려친다.',
+  },
+  duelist: {
+    name: '시곗바늘 기사', role: '엘리트 추격', elite: true, symbol: '침',
+    hp: 22, speed: 7, again: 3, range: [1, 2], damage: 3, aim: 'unit', lunge: true,
+    weapon: '초침 장검', strike: 'thrust',
+    moveForms: [
+      { name: '초침 걸음', type: 'leap', range: 2, description: '다른 캐릭터를 뛰어넘어 2칸까지 이동한다.' },
+      { name: '분침 걸음', type: 'leap', range: 3, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
+    ],
+    attackForms: [
+      { name: '정각 찌르기', range: [1, 3], plus: 1, chain: 1, description: '3칸 안의 대상 옆으로 뛰어들어 찌르고, 2칸 안의 다른 적 1명도 벤다.' },
+      { name: '자정의 춤', range: [1, 4], plus: 3, chain: 2, description: '4칸 안의 대상 옆으로 뛰어들어 찌르고, 다른 적 2명까지 벤다.' },
+    ],
+    description: '초침처럼 빠른 검사 자동인형. 체력이 낮은 상대부터 노리고 뛰어든다.',
   },
 };

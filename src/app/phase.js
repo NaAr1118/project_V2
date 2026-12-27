@@ -43,8 +43,8 @@ export function planVisible(u) {
   return state.currentTick != null && t >= state.currentTick;
 }
 
-/** 행동을 정했는지. 감시 구역이 있는 주시자는 대기해도 감시를 유지하므로 정한 것으로 봄 */
-export const isReady = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action !== 'none' || !!zoneOf(app.state, u));
+/** 행동을 정했는지. 감시 구역이 있는 주시자는 대기해도 감시를 유지하므로 정한 것으로 봄 (무엇을 해도 유지되는 주시자는 대기할 까닭이 없어 제외) */
+export const isReady = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action !== 'none' || (!!zoneOf(app.state, u) && !ownSkillOf(app.state, u).steady));
 
 export const canCommand = (u) => u.side === human() && planning() && canPlan(app.state, u);
 export const canSetTiming = (u) => planning() && canPlan(app.state, u) && !app.state.bonus && !app.state.response;
