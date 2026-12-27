@@ -4,6 +4,7 @@ import { cancelCommand } from './app/commands.js';
 import { confirmTurn } from './app/flow.js';
 import { app } from './app/store.js';
 import { setTimeline } from './app/windows.js';
+import { zoomBoard } from './board/camera.js';
 import { unlockSound } from './sound.js';
 import { clamp, hitAt, pressDown, pressUp, scrollAt, ui } from './ui/index.js';
 
@@ -12,8 +13,10 @@ const REPEAT_EVERY = 90;
 
 let press = null; // 누르고 있는 것 { pid, id, hit, start, last, moved, slop, scroll, scrollY, pan, repeated, timer }
 
-/** 전장을 끄는 중인지 */
-export const panning = () => !!press?.pan;
+let pinch = null; // 두 손가락으로 전장을 확대하는 중 { points: Map<포인터 id, 위치> }
+
+/** 전장을 끌거나 확대하는 중인지 */
+export const panning = () => !!press?.pan || !!pinch;
 /** 마우스가 다른 것에 가리지 않은 전장을 가리키는 중인지 (끄는 중은 제외) */
 export const pointingBoard = () => !!ui.pointer && !press?.moved && ui.hoverId === 'board';
 
@@ -37,6 +40,7 @@ export function listen(canvas, redraw) {
     clearTimeout(press.timer);
     pressUp(press.id);
     press = null;
+    pinch = null;
     ui.pressId = null;
   };
 
@@ -45,6 +49,7 @@ export function listen(canvas, redraw) {
   canvas.addEventListener('pointerdown', (e) => {
     canvas.focus({ preventScroll: true });
     unlockSound();
+    if (startPinch(e, pointOf(e))) return;
     if (press || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const p = pointOf(e);
     ui.pointer = e.pointerType === 'mouse' ? p : null;
@@ -64,6 +69,10 @@ export function listen(canvas, redraw) {
     const p = pointOf(e);
     if (e.pointerType === 'mouse') ui.pointer = p;
     if (!press) return redraw();
+    if (pinch) {
+      movePinch(e.pointerId, p);
+      return redraw();
+    }
     if (e.pointerId !== press.pid) return;
     press.last = p;
     if (press.hit.onDrag) return press.hit.onDrag(p);
@@ -73,6 +82,10 @@ export function listen(canvas, redraw) {
 
   canvas.addEventListener('pointerup', (e) => {
     unlockSound(); // 터치는 손을 뗄 때부터 소리가 허용됨
+    if (pinch?.points.has(e.pointerId)) {
+      release(); // 한 손가락을 떼면 끝. 남은 손가락은 다시 눌러야 함
+      return redraw();
+    }
     if (!press || e.pointerId !== press.pid) return;
     const { id, moved, repeated, hit: from } = press;
     release();
@@ -85,7 +98,7 @@ export function listen(canvas, redraw) {
     redraw();
   });
   canvas.addEventListener('pointercancel', (e) => {
-    if (!press || e.pointerId !== press.pid) return;
+    if (!press || (e.pointerId !== press.pid && !pinch?.points.has(e.pointerId))) return;
     release();
     redraw();
   });
@@ -98,9 +111,12 @@ export function listen(canvas, redraw) {
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const s = scrollAt(pointOf(e));
-    if (!s) return;
-    s.y = clamp(s.y + (e.deltaY * (e.deltaMode === 1 ? 20 : 1)) / ui.s, 0, s.max);
+    const p = pointOf(e);
+    const s = scrollAt(p);
+    const dy = e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+    if (s) s.y = clamp(s.y + dy / ui.s, 0, s.max);
+    else if (canZoom(hitAt(p))) zoomBoard(p, Math.exp(-dy * 0.0016));
+    else return;
     redraw();
   }, { passive: false });
 
@@ -128,6 +144,34 @@ export function listen(canvas, redraw) {
 }
 
 const overlayOpen = () => app.menu || app.settings || app.result;
+
+/** 손으로 확대할 수 있는 자리인지: 캐릭터를 고르지 않은 평소 전장 */
+const canZoom = (h) => h?.id === 'board' && !!app.state && app.focusId == null;
+
+/** 전장을 누른 채 두 번째 손가락이 전장에 닿으면 확대를 시작한다 */
+function startPinch(e, p) {
+  if (!press || pinch || e.pointerType !== 'touch' || !canZoom(press.hit) || !canZoom(hitAt(p))) return false;
+  pinch = { points: new Map([[press.pid, press.last], [e.pointerId, p]]) };
+  press.moved = true; // 손을 떼도 칸이 눌리지 않게
+  press.pan = null;
+  ui.pressId = null;
+  return true;
+}
+
+/** 두 손가락 사이가 벌어진 만큼 확대하고, 가운데가 움직인 만큼 옮긴다 */
+function movePinch(id, p) {
+  if (!pinch.points.has(id)) return;
+  const shape = () => {
+    const [a, b] = [...pinch.points.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+  };
+  const from = shape();
+  pinch.points.set(id, p);
+  const to = shape();
+  app.pan.x += to.x - from.x;
+  app.pan.y += to.y - from.y;
+  zoomBoard(to, to.d / from.d);
+}
 
 /** 누르고 있는 동안 반복 */
 function repeatPress() {
@@ -157,7 +201,7 @@ function dragTo(p) {
   if (press.scroll) {
     press.scroll.y = clamp(press.scrollY - dy, 0, press.scroll.max);
   } else if (press.pan) {
-    press.pan.target.x = clamp(press.pan.x + dx, -ui.W * 0.6, ui.W * 0.6);
-    press.pan.target.y = clamp(press.pan.y + dy, -ui.H * 0.6, ui.H * 0.6);
+    press.pan.target.x = clamp(press.pan.x + dx, -ui.W * 0.6 * app.zoom, ui.W * 0.6 * app.zoom);
+    press.pan.target.y = clamp(press.pan.y + dy, -ui.H * 0.6 * app.zoom, ui.H * 0.6 * app.zoom);
   }
 }

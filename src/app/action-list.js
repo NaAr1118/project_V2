@@ -2,7 +2,7 @@
 
 import { GAME_DATA } from '../../data/index.js';
 import {
-  attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, skillReady,
+  attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, hasAttack, secondOf, skillReady, stats,
   skillTiles, editPlanOf, heavyOf, isSurveil, isWatchDev, maxStage, moveOf, skillAim, skillOf, speedOf, stageOf,
   WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
@@ -21,7 +21,9 @@ export function actionList(u) {
   const extra = choosingBonus();
   const list = [moveItem(u)];
   if (!(extra && state.bonus.moveOnly)) {
-    list.push(attackItem(u), ...ownSkillItems(u));
+    if (hasAttack(state, u)) list.push(attackItem(u));
+    list.push(...ownSkillItems(u));
+    if (secondOf(state, u)) list.push(secondItem(u));
     if (skillOf(state, u, 'push')) list.push(pushItem(u));
     if (state.turnMode === 'stage' && !extra) list.push(chargeItem(u));
   }
@@ -80,14 +82,24 @@ const zoneWatchItems = (dev, off) => WATCH_ACTS.map((watch) => {
   };
 });
 
-function plainSkillItem(u, dev, cooling) {
+/** 둘째 기술. 마이너의 기술이면 어느 역할군의 것인지 함께 씀 */
+function secondItem(u) {
+  const { state } = app;
+  const { role } = secondOf(state, u);
+  const off = skillReady(state, u, 'second') ? null : `재사용 대기 중 · ${u.cooldown2}턴 뒤 사용 가능`;
+  const item = plainSkillItem(u, skillOf(state, u, 'second'), off, 'second');
+  if (role !== stats(state, u).role) item.note ??= { on: false, text: `다른 역할: ${role}` };
+  return item;
+}
+
+function plainSkillItem(u, dev, cooling, skill = null) {
   const { state } = app;
   const aim = skillAim(state, dev);
-  const noTarget = aim === 'unit' && !skillTiles(state, u, null).length;
+  const noTarget = aim === 'unit' && !skillTiles(state, u, skill).length;
   const off = cooling ?? (noTarget ? `사거리 안에 ${dev.kind === 'heal' ? '아군' : '적'}이 없음` : null);
   const [tone, kind] = isWatchDev(dev) ? ['watch', '예측: '] : ['skill', ''];
   return {
-    act: 'skill', tone, icon: isWatchDev(dev) ? 'watch' : 'gear', title: `${kind}${dev.name}`, aim, disabled: !!off, note: formNote(dev),
+    act: 'skill', skill, tone, icon: isWatchDev(dev) ? 'watch' : dev.kind === 'push' ? 'push' : 'gear', title: `${kind}${dev.name}`, aim, disabled: !!off, note: formNote(dev),
     desc: off ?? skillDesc(dev), brief: off ?? skillBrief(dev),
   };
 }
@@ -130,7 +142,7 @@ function chargeItem(u) {
   const blocked = chargeBlocked(state, u);
   return {
     ...base, disabled: false,
-    desc: `이번 턴의 행동으로 1단계 충전. 이동·공격·고유 기술이 다른 기술로 바뀌고, 쓸 때까지 남아요${blocked ? '. 지금은 감시 구역 안이라 실패해요' : ''}`,
+    desc: `이번 턴의 행동으로 1단계 충전. 이동·공격·기술이 다른 기술로 바뀌고, 쓸 때까지 남아요${blocked ? '. 지금은 감시 구역 안이라 실패해요' : ''}`,
     brief: blocked ? '감시 구역 안이라 실패' : '행동이 다른 기술로 바뀜',
   };
 }

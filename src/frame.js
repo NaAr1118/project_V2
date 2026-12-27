@@ -11,6 +11,7 @@ import { boardFrame } from './screens/board-frame.js';
 import { drawBottomSlot, drawHud } from './screens/hud.js';
 import { drawMenu, drawResult } from './screens/menu.js';
 import { drawBanner, drawLog } from './screens/notices.js';
+import { drawRoster } from './screens/roster.js';
 import { drawSettings } from './screens/settings-screen.js';
 import { drawTimeline } from './screens/timeline.js';
 import { drawUnitPanels } from './screens/unit-panel.js';
@@ -54,6 +55,7 @@ function drawGame(mode, dt, held, pointing, deck) {
   mounted({ ...deck, live: true }, MECH.deck, 'down', { x: 0, y: 0, w: ui.W, h: ui.H }, () => drawBoard(pointing ? tileAt(ui.pointer) : null, look));
   stage.drawBehind(area);
   drawHud(mode, open);
+  drawRoster(mode, open);
   drawBottomSlot(mode, open);
   drawAlert(mode);
   drawLog(mode);

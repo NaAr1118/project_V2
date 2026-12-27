@@ -109,7 +109,7 @@ function useSkill(state, a, timing, hits, after) {
   const basicOnly = isBasicOnly(state, a);
   const dev = basicOnly ? baseSkillOf(state, a, skill) : planSkillOf(state, a);
   if (skill === 'fire') a.windup = null;
-  else startCooldown(a, dev);
+  else startCooldown(a, dev, skill);
   addLog(state, `  ${unitLabel(state, a)}: [${dev.name}]`);
   if (!basicOnly) showForm(state, a, dev);
   spendStage(state, a);
@@ -137,10 +137,12 @@ const SKILL_EFFECTS = {
     }
     if (!hits.some((h) => h.a === a)) addLog(state, '    맞은 적 없음');
   },
-  /** 목표 칸의 아군(aim 'self' 면 자신과 주변 아군) 체력을 power 만큼 회복 */
+  /** 목표 칸의 아군(aim 'self' 면 자신과 주변 아군, splashRadius 가 있으면 그 안의 아군도) 체력을 power 만큼 회복. shield: 보호막 */
   heal(state, a, dev, target, { after }) {
     const ally = unitAt(state, target.x, target.y);
-    const allies = dev.aim === 'self' ? alliesNear(state, a) : ally && ally.side === a.side ? [ally] : [];
+    const allies = dev.aim === 'self' ? alliesNear(state, a)
+      : dev.splashRadius ? aliveUnits(state).filter((v) => v.side === a.side && hexDistance(target, v) <= dev.splashRadius)
+      : ally && ally.side === a.side ? [ally] : [];
     for (const v of allies) after.heals.push({ a, ally: v, amount: dev.power, shield: dev.shield });
     if (!allies.length) addLog(state, '    수리할 대상이 없음');
   },
@@ -149,6 +151,11 @@ const SKILL_EFFECTS = {
     const victims = dev.splashRadius ? foesNear(state, a, dev.splashRadius, target) : [victimAt(state, a, target.x, target.y)].filter(Boolean);
     if (!victims.length) addLog(state, '    빗나감 (빈 칸)');
     for (const v of victims) delayUnit(state, v, dev.power, timing, a.id);
+  },
+  /** 목표 칸(splashRadius 가 있으면 그 안)의 적을 이번 턴 동안 노출. 피해를 적용한 뒤에 걸리므로 더 늦은 시기의 공격부터 세짐 */
+  mark(state, a, dev, target, { after }) {
+    const victims = dev.splashRadius ? foesNear(state, a, dev.splashRadius, target) : [victimAt(state, a, target.x, target.y)].filter(Boolean);
+    for (const v of victims) after.exposes.push({ v, by: a.id });
   },
   /** 목표 칸에 증기 장막: 다음 턴이 끝날 때까지 아무도 그 칸으로 이동할 수 없음 */
   barrier(state, a, dev, target) {
@@ -167,6 +174,7 @@ function applyHeals(state, heals) {
       record(state, 'status', { unitId: ally.id, text: `보호막 ${ally.shield.amount}`, by: a.id });
       addLog(state, `    ${unitLabel(state, ally)}: 보호막 ${ally.shield.amount}`);
     }
+    if (!power) continue;
     const amount = Math.min(power, stats(state, ally).hp - ally.hp);
     if (amount <= 0) {
       addLog(state, `    ${unitLabel(state, ally)}은(는) 이미 멀쩡함`);

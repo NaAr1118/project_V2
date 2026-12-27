@@ -8,7 +8,7 @@
 // 판정은 모두 행동하는 순간의 위치 기준. state.aimMode 가 tile 이면 유형 없이 칸만 보고 취소도 없음(이전 규칙).
 
 import { hexDistance, hexStep } from '../hex.js';
-import { attackOf, defaultSkill, heavyOf, planSkillOf, skillOf } from './skills.js';
+import { attackOf, defaultSkill, hasAttack, heavyOf, planSkillOf, skillOf } from './skills.js';
 import { inBounds, tilesWhere, unitAt, unitById } from './state.js';
 
 /** 세 지정 유형을 쓰는 게임인지 */
@@ -80,6 +80,7 @@ export function aimCell(state, unit, plan, pos = unit) {
 
 /** pos 에 있을 때 [공격]이 foe 에게 닿는지 (AI·화면용). 방향 공격은 앞을 막은 캐릭터가 없고, 아군이 적보다 많이 맞지 않아야 함 */
 export function attackReaches(state, unit, foe, pos = unit) {
+  if (!hasAttack(state, unit)) return false;
   const attack = attackOf(state, unit);
   const aim = skillAim(state, attack);
   const { range } = attack;
@@ -110,7 +111,7 @@ export function aimFields(state, unit, aim, range, x, y) {
   return { target: { x, y } };
 }
 
-export const canAttackTile = (state, unit, x, y) => aimable(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
+export const canAttackTile = (state, unit, x, y) => hasAttack(state, unit) && aimable(state, unit, attackAim(state, unit), attackOf(state, unit).range, x, y);
 
 /** 공격 가능한 칸 (사거리 안의 모든 칸, 유형에 따라 좁혀짐). */
 export const attackableTiles = (state, unit) => tilesWhere(state, (x, y) => canAttackTile(state, unit, x, y));
@@ -120,6 +121,7 @@ export function skillReady(state, unit, skill = defaultSkill(state, unit)) {
   if (!skillOf(state, unit, skill)) return false;
   if (skill === 'fire') return !!unit.windup && (!typed(state) || inRange(heavyOf(state, unit).range, unit, unit.windup));
   if (skill === 'windup') return !state.bonus; // 추가 행동으로는 준비할 수 없음
+  if (skill === 'second') return (unit.cooldown2 ?? 0) <= 0;
   return skill === 'push' || (unit.cooldown ?? 0) <= 0;
 }
 

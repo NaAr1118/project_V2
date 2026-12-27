@@ -4,7 +4,7 @@ import { GAME_DATA } from '../../data/index.js';
 import { hexDistance } from '../hex.js';
 import {
   actualTiming, aimCell, aliveUnits, attackAim, attackOf, chargeBlocked, chargeBonus, chargeOf,
-  computeDamage, ownSkillOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, lineHits, maxStage, planSkillOf, planMoveOf, plannedFx,
+  computeDamage, hasAttack, ownSkillOf, secondOf, heavyOf, isMarked, isSurveil, isWatchDev, keepsZone, lineHits, maxStage, planSkillOf, planMoveOf, plannedFx,
   planOf, pushOf, rivalPairs, rolePairs, skillAim, speedOf, stageOf, stats, topTiming, unitAt, unitById, walkSteps, zoneOf,
 } from '../rules/index.js';
 import { ACTION_NAME, aimKind, AIM_NAME, skillDesc, synergyDesc, WATCH_ACT_NAME, WATCH_MODE_NAME } from './names.js';
@@ -77,7 +77,8 @@ export function planLines(u) {
       add(!at ? '지금은 대상이 사거리 밖' : foe ? `지금 그 칸의 ${stats(state, v).name}에게 ${computeDamage(state, withPlannedFx(u), v)} 피해` : '지금은 빈 칸');
     }
   } else {
-    add(`행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`);
+    const { again } = stats(state, u);
+    add(again ? `한 턴에 두 번 행동 · 첫 번째는 시기 1~${speedOf(state, u)}, 두 번째는 ${again} 이하 (전투 시작 후 공개)` : `행동 시기는 1~${speedOf(state, u)} 중 하나 (전투 시작 후 공개)`);
   }
   const extra = state.bonus?.plans[u.id];
   const res = state.response?.plans[u.id];
@@ -100,8 +101,8 @@ export function knobText(u) {
   if (p.responded) return '대응함';
   if (p.action === 'none') return zoneOf(state, u) || u.windup ? '유지' : '대기';
   if (p.action === 'skill') {
-    const dev = ownSkillOf(state, u);
-    return { fire: '발사', push: '밀치기' }[p.skill] ?? (!isWatchDev(dev) ? '기술' : isSurveil(dev) ? '감시' : '예측');
+    const dev = planSkillOf(state, u, p);
+    return { fire: '발사' }[p.skill] ?? { push: '밀치기', heal: dev.power ? '수리' : '보호막', mark: '노출', delay: '교란' }[state.grades || dev.kind === 'push' ? dev.kind : ''] ?? (!isWatchDev(dev) ? '기술' : isSurveil(dev) ? '감시' : '예측');
   }
   const ch = chargeOf(state, u);
   return ACTION_NAME[p.action] + (ch ? `⚡${ch}` : '');
@@ -128,7 +129,9 @@ export function statusNotes(u) {
 export function statCells(u) {
   const { state } = app;
   const plus = topTiming(state, u) - speedOf(state, u);
+  const { again } = stats(state, u);
   const cells = [['속도', `${speedOf(state, u)}${plus > 0 ? '+' : ''}${plus || ''}`, plus !== 0]];
+  if (again) cells.push(['두 번째 행동', `${again}`]);
   if (state.turnMode === 'stage') cells.unshift(['충전 단계', `${stageOf(state, u)}/${maxStage(state)}`]);
   return cells;
 }
@@ -160,9 +163,10 @@ export function skillBlocks(u) {
   const { state } = app;
   const s = stats(state, u);
   const out = [];
-  if (s.weapon) out.push({ title: `공격 · ${s.weapon}`, aim: aimKind(attackOf(state, u), attackAim(state, u)), text: attackReach(u) });
+  if (hasAttack(state, u)) out.push({ title: `공격 · ${s.weapon}`, aim: aimKind(attackOf(state, u), attackAim(state, u)), text: attackReach(u) });
   if (state.turnMode === 'stage') {
-    for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], [s.skill?.name, s.skill?.forms], [pushOf(state, u)?.name, pushOf(state, u)?.forms]]) {
+    const second = secondOf(state, u);
+    for (const [name, forms] of [['이동', s.moveForms], ['공격', s.attackForms], [s.skill?.name, s.skill?.forms], [second?.name, second?.forms], [pushOf(state, u)?.name, pushOf(state, u)?.forms]]) {
       if (forms) out.push({ title: `⚡ 충전한 ${name}`, text: forms.map((f, i) => `${i + 1}단계 [${f.name}]${f.type ? ` (${AIM_NAME[f.type]}형)` : ''} ${f.description}`).join(' ') });
     }
   }
@@ -173,6 +177,13 @@ export function skillBlocks(u) {
       title: s.skill.name, aim: skillAim(state, s.skill),
       text: `${isWatchDev(s.skill) ? `${WATCH_MODE_NAME[s.skill.mode]}. ` : ''}${skillDesc(s.skill)}`,
       foot: u.cooldown > 0 ? `재사용 대기 중 (${u.cooldown}턴)` : '사용 가능',
+    });
+  }
+  const second = secondOf(state, u);
+  if (second) {
+    out.push({
+      title: second.role === s.role ? second.name : `${second.name} · ${second.role}의 역할도 조금`, aim: skillAim(state, second), text: skillDesc(second),
+      foot: u.cooldown2 > 0 ? `재사용 대기 중 (${u.cooldown2}턴)` : '사용 가능',
     });
   }
   const push = pushOf(state, u);

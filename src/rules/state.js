@@ -37,13 +37,14 @@ export function createGame(data, mapId) {
   const units = map.units.map((u, i) => {
     const c = data.characters[u.character];
     if (!c) throw new Error(`맵 "${map.id}": 알 수 없는 캐릭터 "${u.character}"`);
-    return { id: i, character: u.character, side: u.side, x: u.x, y: u.y, hp: c.hp, cooldown: 0, stage: 0 };
+    return { id: i, character: u.character, side: u.side, x: u.x, y: u.y, hp: c.hp, cooldown: 0, cooldown2: 0, stage: 0 };
   });
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
     // 이 게임의 전투 구조와 지정 방식 (설정을 바꿔도 진행 중인 게임은 그대로)
     turnMode: data.rules.turnMode ?? 'classic', aimMode: data.rules.aimMode ?? 'tile',
+    grades: !!map.grades, // 메이저·마이너 구성의 전투인지 (둘째 기술을 씀)
     turn: 1, phase: 'plan', winner: null, log: [],
     plans: {}, // 캐릭터 id → 행동 계획
     // 실행 단계: 남은 시기들, 지금 시기, 방금 일어난 일
@@ -85,7 +86,8 @@ export const maxSpeed = (state) => Math.max(...state.units.map((u) => speedOf(st
 
 /**
  * 행동 계획: { action: 'none' | 'move' | 'attack' | 'skill' | 'charge', path, target: {x,y}, timing,
- *             skill (기술 자리를 쓰는 다른 기술: 'push' | 'windup' | 'fire', 없으면 고유 기술),
+ *             skill (기술 자리를 쓰는 다른 기술: 'second' | 'push' | 'windup' | 'fire', 없으면 고유 기술),
+ *             next (한 턴에 두 번 행동하는 엘리트의 두 번째 계획. again.js),
  *             boost (강화 이동), dir (방향 지정·돌진의 방향), walked (걷기 시작한 뒤 지나온 칸 수), going (걷는 중인 이동의 정의),
  *             watchAct (구역형 예측의 지정 행동), allyId (표적형 예측의 아군), charge (전투 시작 때 고정) }
  */

@@ -3,6 +3,7 @@
 import { focusUnit } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
 import { confirmLabel } from '../app/hud-text.js';
+import { roleText } from '../app/names.js';
 import { canSetTiming, isReady, planning, planVisible } from '../app/phase.js';
 import { aiSide, app, human, sideColor } from '../app/store.js';
 import { synergyCards } from '../app/synergy-text.js';
@@ -56,22 +57,24 @@ function timelineBox(mode) {
   const top = Math.max(maxSpeed(state), ...mine.filter((u) => u.hp > 0).map((u) => topTiming(state, u)));
   const wide = mode === 'wide';
   const tall = mode === 'tall';
-  const pad = wide ? 18 : 12;
+  const many = !wide && !tall && mine.length >= 6; // 낮은 화면에 행이 많으면 머리와 여백을 줄여 행을 키움
+  const pad = wide ? 18 : many ? 6 : 12;
   const labelW = wide ? 176 : tall ? 58 : 118;
   const w = Math.min(W - safe.l - safe.r - 12, wide ? labelW + top * 60 + pad * 2 : tall ? 620 : 660);
-  const headH = wide ? 62 : tall ? 58 : 54;
+  const headH = wide ? 62 : tall ? 58 : many ? 44 : 54;
+  const speedH = many ? 20 : 28; // 시기 숫자 줄
   const footH = tall ? 62 : 0;
-  const cards = synergyCards();
+  const cards = many ? [] : synergyCards(); // 자리가 없으면 시너지는 캐릭터 패널에서만 보여줌
   const synH = cards.length ? measure(() => synergyLines(cards, 0, 0, w - pad * 2 - 8)) + 6 : 0;
-  const room = H - safe.t - safe.b - 16;
-  const rowH = Math.min(wide ? 42 : tall ? 50 : 44, (room - headH - footH - synH - 24 - pad) / (mine.length + 1));
-  const h = headH + 22 + rowH * (mine.length + 1) + synH + footH + pad;
+  const room = H - safe.t - safe.b - (many ? 6 : 16);
+  const rowH = Math.min(wide ? 42 : tall ? 50 : 44, (room - headH - footH - synH - (speedH - 4) - pad) / (mine.length + 1));
+  const h = headH + speedH - 6 + rowH * (mine.length + 1) + synH + footH + pad;
   const x = W / 2 - w / 2;
-  const y = H - safe.b - h - 8;
+  const y = H - safe.b - h - (many ? 3 : 8);
   return {
     mode, mine, cards, x, y, w, h, pad, labelW, headH, rowH,
     speeds: Array.from({ length: top }, (_, i) => top - i),
-    gx: x + pad + labelW, cw: (w - pad * 2 - labelW) / top, rowsY: y + headH + 28,
+    gx: x + pad + labelW, cw: (w - pad * 2 - labelW) / top, speedY: y + headH + (many ? 10 : 16), rowsY: y + headH + speedH,
   };
 }
 
@@ -103,10 +106,10 @@ function drawHead({ mode, x, y, w, h, pad }) {
 }
 
 /** 시기 숫자 */
-function drawSpeeds({ speeds, gx, cw, y, headH }) {
+function drawSpeeds({ speeds, gx, cw, speedY }) {
   speeds.forEach((sp, i) => {
     const now = app.state.currentTick === sp;
-    label(sp, gx + (i + 0.5) * cw, y + headH + 16, { size: now ? 18 : 14, title: true, align: 'center', color: now ? PAL.gold : PAL.muted });
+    label(sp, gx + (i + 0.5) * cw, speedY, { size: now ? 18 : 14, title: true, align: 'center', color: now ? PAL.gold : PAL.muted });
   });
 }
 
@@ -183,15 +186,19 @@ function foeRow({ mode, x, w, pad, labelW, rowH, gx, cw, speeds }, y) {
   label(mode === 'tall' ? '경비대' : sideName(state, aiSide()), x + pad + 4, y + rowH / 2, { size: 13, bold: 800, color: '#ffab9c', max: labelW - 8 });
   speeds.forEach((sp, i) => {
     well(gx + i * cw + 2, y + 4, cw - 4, rowH - 6, { cut: 5, fill: '#33201c', edge: state.currentTick === sp ? PAL.gold : '#56342b' });
-    const here = foes.filter((u) => (planVisible(u) ? planOf(state, u)?.timing : speedOf(state, u)) === sp);
+    // 엘리트는 전투 전에 두 번째 행동의 자리에도 표시
+    const here = foes.filter((u) => (planVisible(u) ? planOf(state, u)?.timing === sp : speedOf(state, u) === sp || (state.phase === 'plan' && stats(state, u).again === sp)));
     const r = Math.min(11, rowH * 0.3, cw * 0.3);
     const gap = here.length > 1 ? Math.min(r * 2 + 2, (cw - 8 - r * 2) / (here.length - 1)) : 0;
-    here.forEach((u, j) => foeMark(u, gx + (i + 0.5) * cw + (j - (here.length - 1) / 2) * gap, y + rowH / 2 + 1, r));
+    // 칸이 좁아 겹치면 위아래로 엇갈리게
+    const stagger = here.length > 1 && gap < r * 2 ? Math.max(0, Math.min(r * 0.85, rowH / 2 - r - 4)) : 0;
+    here.forEach((u, j) => foeMark(u, gx + (i + 0.5) * cw + (j - (here.length - 1) / 2) * gap, y + rowH / 2 + 1 + (j % 2 ? stagger : -stagger), r));
   });
 }
 
-function foeMark(u, x, y, r) {
+function foeMark(u, x, y, size) {
   const { ctx } = ui;
+  const r = size * (stats(app.state, u).elite ? 1.25 : 1);
   const hidden = !planVisible(u);
   ctx.save();
   if (hidden) ctx.globalAlpha *= 0.62;
@@ -230,13 +237,13 @@ function rowLabel(u, x, cy, w, rowH, mode) {
   ctx.lineWidth = todo ? 3 : 1.2;
   ctx.stroke();
   charMark(u.character, s.symbol, cx, ty, r * 1.05);
-  if (mode === 'tall') label(s.role ?? '', cx, cy + rowH / 2 - 9, { size: 11, bold: 800, align: 'center', color: PAL.soft, max: w - 6 });
+  if (mode === 'tall') label(app.state.grades ? s.name.split(' ')[0] : s.role ?? '', cx, cy + rowH / 2 - 9, { size: 11, bold: 800, align: 'center', color: PAL.soft, max: w - 6 });
   else {
     const tx = x + r * 2 + 12;
-    if (mode === 'short') label(s.role ?? s.name, tx, cy, { size: 13, bold: 800, max: w - r * 2 - 16 });
+    if (mode === 'short') label(app.state.grades ? s.name.split(' ')[0] : s.role ?? s.name, tx, cy, { size: 13, bold: 800, max: w - r * 2 - 16 });
     else {
       label(s.name, tx, cy - 7, { size: 13.5, bold: 800, max: w - r * 2 - 16 });
-      label(s.role ?? '', tx, cy + 9, { size: 11, color: PAL.muted });
+      label(roleText(s), tx, cy + 9, { size: 11, color: PAL.muted });
     }
   }
 }

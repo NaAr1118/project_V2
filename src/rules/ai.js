@@ -13,8 +13,8 @@ import { attackAim, attackReaches, skillReady, skillTiles, linePath, skillAim } 
 import { canCharge } from './damage.js';
 import { moveTiles, reachableTiles } from './paths.js';
 import { canChargeUp, planAttack, planCharge, planSkill, planMove, setTiming } from './plan.js';
-import { attackOf, ownSkillOf, heavyOf, moveOf, skillOf } from './skills.js';
-import { aliveUnits, cellOf, key, speedOf, stats, unitAt } from './state.js';
+import { attackOf, ownSkillOf, heavyOf, moveOf, planMoveOf, skillOf } from './skills.js';
+import { aliveUnits, cellOf, defaultPlan, key, planOf, speedOf, stats, unitAt } from './state.js';
 import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
@@ -23,39 +23,69 @@ const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피
 export function planSide(state, side) {
   const mine = aliveUnits(state).filter((u) => u.side === side);
   const foes = aliveUnits(state).filter((u) => u.side !== side);
-  const specials = !!state.data.rules.aiSpecials;
   const taken = new Set();
   for (const u of mine) {
-    setTiming(state, u, speedOf(state, u));
-    const marked = isMarked(state, u);
-    const slowTurn = (state.turn + u.id) % 2 === 1;
-    if (specials && planAiSkill(state, u, foes)) continue;
-    if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) continue;
-    const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
-    if (reach.length) {
-      const at = attackAim(state, u) === 'self' ? u : reach[0];
-      planAttack(state, u, at.x, at.y);
-      if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
-      continue;
-    }
-    if (specials && slowTurn && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) continue;
-    const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
-    if (!target) continue;
-    const [, maxR] = attackOf(state, u).range;
-    let best = null;
-    for (const { x, y, to, rams } of moveChoices(state, u)) {
-      const k = key(x, y);
-      if (taken.has(k)) continue;
-      const d = hexDistance({ x, y }, target);
-      const watched = marked && state.zones.some((z) => z.side !== side && inWatchZone(z, x, y));
-      const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0) - rams;
-      if (!best || score < best.score) best = { score, to, k };
-    }
-    if (best) {
-      taken.add(best.k);
-      planMove(state, u, best.to.x, best.to.y);
-    }
+    const end = planUnit(state, u, foes, taken);
+    if (stats(state, u).again) planAgain(state, u, foes, taken, end);
   }
+}
+
+/** 한 캐릭터의 행동을 정하고, 그 행동이 끝났을 때 서 있을 칸을 돌려준다 */
+function planUnit(state, u, foes, taken) {
+  const specials = !!state.data.rules.aiSpecials;
+  const stay = { x: u.x, y: u.y };
+  setTiming(state, u, speedOf(state, u));
+  const marked = isMarked(state, u);
+  const slowTurn = isSlowTurn(state, u);
+  if (specials && planAiSkill(state, u, foes)) return stay;
+  if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) return planOf(state, u).path.at(-1);
+  const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
+  if (reach.length) {
+    const at = attackAim(state, u) === 'self' ? u : reach[0];
+    planAttack(state, u, at.x, at.y);
+    if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
+    return stay;
+  }
+  if (specials && slowTurn && !stats(state, u).again && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) return stay;
+  const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
+  if (!target) return stay;
+  const [, maxR] = attackOf(state, u).range;
+  let best = null;
+  for (const { x, y, to, rams } of moveChoices(state, u)) {
+    const k = key(x, y);
+    if (taken.has(k)) continue;
+    const d = hexDistance({ x, y }, target);
+    const watched = marked && state.zones.some((z) => z.side !== u.side && inWatchZone(z, x, y));
+    const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0) - rams;
+    if (!best || score < best.score) best = { score, to, k };
+  }
+  if (!best) return stay;
+  taken.add(best.k);
+  planMove(state, u, best.to.x, best.to.y);
+  return cellOf(best.k);
+}
+
+/** 두 턴에 한 번 오는, 충전이나 회피를 하는 턴 */
+const isSlowTurn = (state, u) => (state.turn + u.id) % 2 === 1;
+
+/**
+ * 한 턴에 두 번 행동하는 캐릭터의 두 번째 행동 (again.js). 첫 행동을 마친 모습이라고 치고 정한다.
+ * 충전하는 턴에는 충전으로 끝내서, 다음 턴에 큰 공격이 온다는 것이 전장에 보임
+ */
+function planAgain(state, u, foes, taken, end) {
+  const first = planOf(state, u);
+  const now = { x: u.x, y: u.y, stage: u.stage, cooldown: u.cooldown };
+  const steps = first.action === 'move' && planMoveOf(state, u).type === 'walk' ? first.path.length : 1;
+  Object.assign(u, end);
+  if (first.action !== 'none') u.stage = 0;
+  if (first.action === 'skill') u.cooldown = 1;
+  state.plans[u.id] = defaultPlan(state, u);
+  const rest = state.data.rules.aiSpecials && isSlowTurn(state, u) && canChargeUp(state, u) && !chargeBlocked(state, u);
+  if (!rest || !planCharge(state, u)) planUnit(state, u, foes, taken);
+  const timing = Math.min(stats(state, u).again, first.timing - steps);
+  first.next = timing < 1 ? null : { ...planOf(state, u), timing };
+  Object.assign(u, now);
+  state.plans[u.id] = first;
 }
 
 /** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */

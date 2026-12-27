@@ -1185,7 +1185,7 @@ const near = (x, y) => hexNeighbors(x, y);
 
 test('단계별 기술: 모든 캐릭터의 이동·공격·기술에 두 단계가 있고, 지정 방식은 원래와 같거나 자기 주변', () => {
   for (const [id, c] of Object.entries(GAME_DATA.characters)) {
-    for (const [def, forms] of [[c, c.moveForms], [c, c.attackForms], ...(c.skill ? [[c.skill, c.skill.forms]] : []), ...(c.push ? [[c.push, c.push.forms]] : [])]) {
+    for (const [def, forms] of [[c, c.moveForms], ...(c.noAttack ? [] : [[c, c.attackForms]]), ...(c.skill ? [[c.skill, c.skill.forms]] : []), ...(c.push ? [[c.push, c.push.forms]] : [])]) {
       assert.equal(forms?.length, GAME_DATA.rules.chargeAction.maxStage, id);
       let { aim } = def;
       let [lo, hi] = def.range;

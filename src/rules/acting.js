@@ -36,4 +36,4 @@ export function spendStage(state, unit) {
 }
 
 /** 기술을 썼으니 재사용 대기 시작 (이번 턴 끝에 1 줄어들므로 +1) */
-export const startCooldown = (unit, dev) => { unit.cooldown = (dev.cooldown ?? 0) + 1; };
+export const startCooldown = (unit, dev, skill) => { unit[skill === 'second' ? 'cooldown2' : 'cooldown'] = (dev.cooldown ?? 0) + 1; };
