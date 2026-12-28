@@ -3,7 +3,7 @@
 import { GAME_DATA } from '../../data/index.js';
 import {
   attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, hasAttack, secondOf, skillReady, stats,
-  skillTiles, editPlanOf, heavyOf, isBeat, isCast, isDodging, isSurveil, isWatchDev, maxStage, moveOf, moveTiles, skillAim, skillOf, speedOf, stageOf,
+  skillTiles, editPlanOf, heavyOf, isBeat, isCast, isDodging, isMovingOn, isSurveil, isWatchDev, maxStage, moveOf, moveTiles, skillAim, skillOf, speedOf, stageOf,
   turnsLeft, turnsSpent, WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
 import { aimKind, aimTip, skillBrief, skillDesc, MOVE_TIP, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
@@ -103,7 +103,8 @@ function beatList(u) {
       { act: 'drop', tone: 'none', icon: 'close', title: '그만두고 다시 정하기', cur: false, desc: `지금까지 충전한 ${turnsSpent(state, u)}턴은 사라짐`, brief: `충전한 ${turnsSpent(state, u)}턴은 사라짐` },
     ];
   }
-  const list = castItems(u).map((a) => ({ ...a, cur: isCurrent(a, plan) }));
+  const again = isMovingOn(state, u) ? { on: true, text: `연속 이동 +${state.data.rules.beat.againMove}턴` } : null;
+  const list = castItems(u).map((a) => ({ ...a, cur: isCurrent(a, plan), note: a.act === 'move' ? again : a.note }));
   if (u.kept) list.unshift({ act: 'keep', tone: 'charge', icon: 'charge', title: '하던 충전 계속하기', cur: false, desc: '그만두지 않은 것으로 되돌림', brief: '그만두지 않고 되돌리기' });
   for (const turns of [1, 3]) {
     list.push({ act: 'wait', watch: turns, tone: 'none', icon: 'wait', title: `${turns}턴 기다리기`, cur: !!plan.wait && plan.cost === turns, desc: '그동안 아무것도 하지 않고, 끝나면 다시 정함', brief: '끝나면 다시 정하기' });

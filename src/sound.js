@@ -61,6 +61,7 @@ function hiss(filter, from, to, ms, vol, delay = 0) {
 }
 
 const SOUNDS = {
+  clock: () => tone('square', 1100, 700, 28, 0.07),
   tick: () => { tone('square', 1500, 900, 35, 0.12); tone('square', 900, 600, 40, 0.1, 70); },
   step: () => { tone('triangle', 190, 90, 70, 0.35); hiss('lowpass', 700, 200, 60, 0.2); },
   leap: () => hiss('bandpass', 400, 1800, 260, 0.35),

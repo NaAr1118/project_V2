@@ -85,7 +85,7 @@ export function shove(state, jobs, timing) {
     record(state, 'status', { unitId: v.id, text: '밀려남', by: j.by });
     if (!byFriend(state, j)) breakPrep(state, v, timing, j.by);
     const p = planOf(state, v);
-    if (p?.action !== 'move' || p.timing >= timing) continue;
+    if (p?.action !== 'move' || !isPending(state, p, timing)) continue;
     const path = reroute(state, v, p);
     if (path) p.path = path;
     else {
@@ -95,6 +95,9 @@ export function shove(state, jobs, timing) {
   }
 }
 
+/** 아직 하지 않은 행동인지. 작은 턴 전투의 이동은 같은 턴의 공격이 끝난 뒤에 함 */
+const isPending = (state, p, timing) => p.action !== 'none' && (p.timing < timing || (isBeat(state) && p.action === 'move' && p.timing === timing));
+
 /** 같은 편이 밀었는지 (아군을 비켜 주는 밀치기) */
 const byFriend = (state, { v, by }) => by != null && unitById(state, by).side === v.side;
 
@@ -102,7 +105,7 @@ const byFriend = (state, { v, by }) => by != null && unitById(state, by).side ==
 function breakPrep(state, v, timing, by) {
   const p = planOf(state, v);
   if (isBeat(state)) {
-    if (p.action === 'none' || p.timing >= timing) return;
+    if (!isPending(state, p, timing)) return;
     p.action = 'none';
     addLog(state, `    ${unitLabel(state, v)}: 충전을 잃음`);
     record(state, 'status', { unitId: v.id, text: '충전 잃음', stage: 0, by });
@@ -119,7 +122,7 @@ function breakPrep(state, v, timing, by) {
 /** 기절: 아직 행동 전이면 예정 행동이 취소됨. 취소됐는지 반환 */
 export function stunUnit(state, v, timing, by) {
   const p = planOf(state, v);
-  const stopped = p.action !== 'none' && p.timing < timing;
+  const stopped = isPending(state, p, timing);
   if (stopped) p.action = 'none';
   v.stunned = true;
   breakPrep(state, v, timing, by);

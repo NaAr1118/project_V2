@@ -8,6 +8,7 @@ export const app = {
   focusId: null, // 확대해서 보고 있는 캐릭터
   lastFocusId: null, // 패널이 닫히는 동안 보여줄 캐릭터
   targeting: null, // { unitId, action, watchAct, skill, steps } — 범위를 표시하고 대상을 기다리는 중
+  passed: [], // 작은 턴 전투: 이번에 명령을 미루고 닫은 캐릭터 id 들 (저절로 다시 열지 않음)
   revealing: false, // 확정 ~ 감지 공개 연출 중 (조작 불가)
   menu: false, settings: false, result: false, // 열려 있는 화면
   logOpen: false,

@@ -54,6 +54,8 @@ const hasAction = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action 
 /** 작은 턴 전투: 다음 행동을 정해야 하는 아군 / 그중 아직 정하지 않은 아군 */
 export const idleCrew = () => app.state.units.filter((u) => u.side === human() && isIdle(app.state, u));
 export const unordered = () => idleCrew().filter((u) => !hasOrder(app.state, u));
+/** 전장에서 명령을 기다리는 표시를 할 캐릭터인지 */
+export const waitsOrder = (id) => isBeat(app.state) && app.state.phase === 'plan' && planning() && unordered().some((u) => u.id === id);
 
 export const canCommand = (u) => u.side === human() && planning() && canPlan(app.state, u);
 export const canSetTiming = (u) => planning() && canPlan(app.state, u) && !app.state.bonus && !app.state.response;

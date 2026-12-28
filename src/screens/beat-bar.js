@@ -5,6 +5,7 @@
 import { focusUnit } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
 import { battling, planVisible, planning, responding, unordered } from '../app/phase.js';
+import { turnSlide } from '../board/token-view.js';
 import { app, human, sideColor } from '../app/store.js';
 import { planName } from '../app/unit-text.js';
 import { aliveUnits, isBeat, isIdle, planOf, stats, turnsLeft, turnsSpent } from '../rules/index.js';
@@ -88,10 +89,17 @@ function rows(x, y, w) {
   const gx = x + NAME_W;
   const gw = w - NAME_W;
   const team = allyRows();
-  label('턴', x + NAME_W / 2, y + HEAD / 2, { size: 11, bold: 800, align: 'center', color: PAL.muted });
+  label(`${app.state.turn}턴`, x + NAME_W / 2 - 2, y + HEAD / 2, { size: 12, bold: 800, align: 'center', color: PAL.gold });
   const cw = grid(gx, y, gw, HEAD + team.length * rh + FOE_H);
   team.forEach((u, i) => crewRow(u, x, y + HEAD + i * rh, w, rh, gx, gw, cw));
   foeRows(x, y + HEAD + team.length * rh, w, gx, cw);
+  nowLine(gx, y + HEAD, HEAD + team.length * rh + FOE_H - HEAD);
+}
+
+/** 왼쪽 끝의 '지금' 선. 턴이 넘어갈 때마다 번쩍임 */
+function nowLine(x, y, h) {
+  const k = turnSlide();
+  fillRect(x - 2 - 3 * k, y, 3 + 6 * k, h, `rgba(255,214,120,${(0.5 + 0.5 * k).toFixed(2)})`);
 }
 
 function crewRow(u, x, y, w, h, gx, gw, cw) {
@@ -113,7 +121,8 @@ function crewRow(u, x, y, w, h, gx, gw, cw) {
   if (todo) return note('▶ 행동을 정해 주세요', PAL.gold, 0.6 + 0.4 * glow(1200));
   if (isIdle(app.state, u) && !plan.wait && plan.action === 'none') return note('…', PAL.muted);
   const left = turnsLeft(app.state, u);
-  const bw = Math.max(cw * 0.5, cw * Math.min(left, SPAN) - 2);
+  const slide = turnsSpent(app.state, u) ? turnSlide() : 0; // 한 턴이 지날 때마다 한 칸씩 당겨짐
+  const bw = Math.max(cw * 0.5, cw * Math.min(left + slide, SPAN) - 2);
   const color = plan.wait ? '#6b5d4c' : plan.action === 'move' ? '#3d6fb8' : plan.action === 'attack' ? '#b06a1c' : '#7a4bb0';
   cutPath(gx, y + 4, bw, h - 8, 4);
   ctx.fillStyle = color;
@@ -135,7 +144,7 @@ function foeRows(x, y, w, gx, cw) {
   for (const u of seen) {
     const at = Math.max(1, Math.min(SPAN, turnsLeft(app.state, u)));
     const n = used[at] = (used[at] ?? 0) + 1;
-    unitDisc(u, gx + cw * (at - 0.5) + (n - 1) * 9, y + FOE_H / 2, 10);
+    unitDisc(u, gx + cw * (Math.min(SPAN, at + turnSlide()) - 0.5) + (n - 1) * 9, y + FOE_H / 2, 10);
   }
   hidden(foes.filter((u) => !seen.includes(u)), x, y + FOE_H, w);
 }
@@ -159,7 +168,8 @@ function oneLine({ x, y, w, h }) {
   for (const u of list) {
     const at = Math.max(1, Math.min(SPAN, turnsLeft(app.state, u)));
     const n = used[at] = (used[at] ?? 0) + 1;
-    unitDisc(u, gx + cw * (at - 1) + 11 + (n - 1) * 15, cy, 10);
+    unitDisc(u, gx + cw * (Math.min(SPAN, at + turnSlide()) - 1) + 11 + (n - 1) * 15, cy, 10);
   }
+  nowLine(gx, y + 3 + HEAD, h - 6 - HEAD);
   if (!list.length) label('행동을 정하면 발동하는 턴이 여기에 보여요', x + w / 2, cy, { size: 12, align: 'center', color: PAL.soft, max: w - 20 });
 }

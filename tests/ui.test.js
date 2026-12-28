@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { setFx } from '../src/app/fx.js';
 import { chooseAction, cancelCommand, closeFocus, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
-import { confirmTurn, startGame } from '../src/app/flow.js';
-import { battleOrder, planning } from '../src/app/phase.js';
+import { autoFlow, confirmTurn, startGame } from '../src/app/flow.js';
+import { battleOrder, planning, unordered } from '../src/app/phase.js';
 import { applyOverrides, loadOverrides, openSettings } from '../src/app/settings.js';
 import { app } from '../src/app/store.js';
 import { synergyCards } from '../src/app/synergy-text.js';
@@ -484,5 +484,38 @@ test('이전 버전에서 저장한 설정: 고유 기술 값과 고친 체력�
   } finally {
     globalThis.localStorage = saved;
     applyOverrides({});
+  }
+});
+
+test('작은 턴 전투: 명령할 캐릭터가 차례로 크게 나오고, 닫으면 다시 열지 않으며, 다 내리면 저절로 진행한다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  app.onChange = autoFlow;
+  try {
+    begin('beat4');
+    const ids = unordered().map((u) => u.id);
+    t.mock.timers.tick(3000);
+    assert.equal(app.focusId, ids[0]);
+    chooseAction('wait', 3);
+    t.mock.timers.tick(1000);
+    assert.equal(app.focusId, ids[1]);
+    closeFocus();
+    t.mock.timers.tick(1000);
+    assert.equal(app.focusId, ids[2]);
+    chooseAction('wait', 3);
+    t.mock.timers.tick(1000);
+    chooseAction('wait', 3);
+    t.mock.timers.tick(5000);
+    assert.deepEqual([app.focusId, app.state.turn], [null, 1]);
+    focusUnit(app.state.units.find((u) => u.id === ids[1]));
+    chooseAction('wait', 3);
+    t.mock.timers.tick(5000);
+    assert.ok(app.state.turn > 1);
+    setFx('focus', false);
+    t.mock.timers.tick(5000);
+    assert.equal(app.focusId, null);
+  } finally {
+    setFx('focus', true);
+    app.onChange = () => {};
+    t.mock.timers.reset();
   }
 });

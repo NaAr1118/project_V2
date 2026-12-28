@@ -35,7 +35,16 @@ export const SCENE_MS = {
  *   duet { ids, lines, ms } 시너지 장면
  *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
-export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off', heavy = null } = {}) {
+export function buildScene(events, units, opts = {}) {
+  // 공격이 모두 끝난 뒤에 이동하는 전투(작은 턴)에서는 둘로 나누어 이어 붙임
+  const cut = events.findIndex((e) => e.type === 'mark' && e.name === 'next');
+  if (cut < 0) return sceneOf(events, units, opts);
+  const first = sceneOf(events.slice(0, cut), units, { ...opts, finale: false });
+  const next = sceneOf(events.slice(cut + 1), first.end, opts);
+  return { ...next, cues: [...first.cues, ...next.cues.map((c) => ({ ...c, at: c.at + first.length }))], length: first.length + next.length };
+}
+
+function sceneOf(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off', heavy = null } = {}) {
   const M = SCENE_MS;
   const cues = [];
   const pos = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, { x: u.x, y: u.y }]));
@@ -270,5 +279,5 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   for (const id of fallen) if (!wrecked.has(id)) add(t, 'fall', { unitId: id, ms: M.fall });
   if (fallen.length || tail.length || finale) t += finale ? M.final : M.fall;
 
-  return { cues: cues.map((c, i) => [c, i]).sort(([a, i], [b, j]) => a.at - b.at || i - j).map(([c]) => c), length: t };
+  return { cues: cues.map((c, i) => [c, i]).sort(([a, i], [b, j]) => a.at - b.at || i - j).map(([c]) => c), length: t, end: Object.fromEntries(Object.keys(units).map((id) => [id, { ...pos[id], hp: hp[id] }])) };
 }

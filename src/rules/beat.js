@@ -6,6 +6,8 @@
 //   - 상대에게는 몇 턴째 충전 중인지만 보임. 상대의 감시 구역 안이면 행동·노리는 곳·발동하는 턴이 드러나고 그만둘 수 없음 (zones.js 의 isSeen)
 //   - 감시 구역 안의 적에게 노려진 아군은 바로 1칸 피할 수 있고, 대신 충전하던 것을 잃음 (respond.js)
 //
+//   - 같은 턴이면 공격이 이동보다 먼저 (resolve.js). 공격이나 기술 없이 이어서 이동하면 againMove 만큼 더 걸림 (skills.js 의 moveOf)
+//
 // 계획(state.plans)은 행동이 끝날 때까지 남는다. { ...행동, busy: 충전 중인지, since: 정한 턴, cost, wait: 일부러 기다리는 중 }
 // 다른 규칙은 '시기가 높을수록 먼저'로 비교하므로, 발동하는 턴을 state.js 의 timeOf 로 바꿔 plan.timing 에 적는다.
 
@@ -95,7 +97,10 @@ function finishBeat(state) {
   const actors = firing(state);
   // 큰 기술을 발동한 캐릭터 (연출에서 크게 보여줌)
   state.heavy = actors.filter((u) => planOf(state, u).action !== 'move' && planOf(state, u).cost >= rulesOf(state).heavyCost).map((u) => u.id);
+  for (const u of actors) if (['attack', 'skill'].includes(planOf(state, u).action)) u.justMoved = false;
+  const movers = actors.filter((u) => planOf(state, u).action === 'move');
   resolveTogether(state, actors, now);
+  for (const u of movers) u.justMoved = true;
   state.currentTick = null;
   state.ticks = [];
   if (state.winner) {

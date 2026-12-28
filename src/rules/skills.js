@@ -75,7 +75,11 @@ export const attackBoost = (state, unit) => attackOf(state, unit).damage - stats
  * [이동]의 정의. 충전이 있으면 언제나 그 단계의 강화 이동 (시너지로 더해진 단계는 이동에 쓰지 않음)
  * type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js
  */
-export const moveOf = (state, unit, boost = movesBoosted(state, unit)) => (isDodging(state) ? DODGE : formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, ...stats(state, unit).move, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0));
+export const moveOf = (state, unit, boost = movesBoosted(state, unit)) => (isDodging(state) ? DODGE : tired(state, unit, formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, ...stats(state, unit).move, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0)));
+
+/** 작은 턴 전투에서 이어서 이동하는 것인지 (지난 행동이 이동. 공격이나 기술을 쓰면 풀림) */
+export const isMovingOn = (state, unit) => isBeat(state) && !!unit.justMoved;
+const tired = (state, unit, move) => (isMovingOn(state, unit) ? { ...move, cost: move.cost + state.data.rules.beat.againMove } : move);
 
 /** 충전 전투와 작은 턴 전투의 감시 대응에서 할 수 있는 단 하나의 행동 */
 const DODGE = { name: '대응 이동', type: 'walk', range: 1, instant: true, description: '바로 1칸 이동한다.' };

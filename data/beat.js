@@ -3,6 +3,7 @@
 // 이 구조에서는 행동마다 정해진 턴 수(cost)만큼 충전한 뒤 발동하고, 발동한 캐릭터부터 다음 행동을 고릅니다 (src/rules/beat.js).
 //   cost : 행동을 정한 뒤 발동할 때까지의 턴 수. 이동(move)·공격(attack)·고유 기술(skill)·둘째 기술(second)·밀치기(push)에 각각 적음
 //          일반형(walk) 이동은 cost 만큼 준비한 뒤 턴마다 1칸씩 걸음 (3칸이면 cost + 3)
+//   대상 지정(aim 'unit') 공격은 상대를 따라가 거의 피할 수 없으므로 약한 공격에만 씀
 //   cooldown : 다시 쓸 수 있을 때까지의 턴 수
 // 나머지 값의 뜻은 characters.js 와 cast.js 의 설명과 같습니다. 여기 없는 값(이름, 역할, 그림 등)은 characters.js 를 그대로 씁니다.
 
@@ -17,7 +18,7 @@ export const BEAT_KITS = {
     second: { role: '청소부', name: '보일러 폭발', kind: 'blast', aim: 'area', range: [1, 4], power: 16, splash: 0.5, splashRadius: 2, cooldown: 0, cost: 8, description: '정해 둔 칸에 16 피해, 2칸 안의 적에게 절반 피해.' },
   },
   disruptor: {
-    ...NO_FORMS, hp: 11, range: [1, 3], damage: 4, aim: 'area', attack: { name: '섬광 폭탄', stun: true, splash: 0.5, cost: 4 },
+    ...NO_FORMS, hp: 11, range: [1, 3], damage: 4, aim: 'unit', attack: { name: '섬광 폭탄', stun: true, splash: 0.5, cost: 4 },
     move: { name: '갈고리 도약', type: 'leap', range: 2, cost: 2, description: '다른 캐릭터를 뛰어넘어 2칸까지 이동한다.' },
     push: { name: '갈고리 걸기', aim: 'line', range: [1, 1], power: 1, friendly: true, cost: 2, description: '옆 칸의 캐릭터를 1칸 밀어낸다. 적은 1 피해를 받고 충전을 잃는다. 아군은 충전을 그대로 유지한다.' },
     skill: { name: '교란탄', kind: 'delay', aim: 'unit', range: [1, 4], power: 3, cooldown: 4, cost: 1, description: '충전 중인 적의 발동을 3턴 늦춘다. 같은 충전에는 한 번만 통한다.' },
@@ -52,7 +53,7 @@ export const BEAT_KITS = {
     skill: null,
   },
   hound: {
-    ...NO_FORMS, hp: 8, range: [1, 3], damage: 4, aim: 'area', attack: { name: '덮치기', lunge: true, cost: 3 },
+    ...NO_FORMS, hp: 8, range: [1, 3], damage: 4, aim: 'unit', attack: { name: '덮치기', lunge: true, cost: 3 },
     move: { name: '사냥 도약', type: 'leap', range: 3, cost: 2, description: '3칸까지 뛰어든다.' },
     skill: null,
   },

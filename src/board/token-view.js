@@ -1,9 +1,9 @@
 // 말 그리기: 톱니 테두리의 원판, 체력 막대, 상태 표시.
 
-import { isReady, planning, planVisible } from '../app/phase.js';
+import { isReady, planning, planVisible, waitsOrder } from '../app/phase.js';
 import { app, human, sideColor } from '../app/store.js';
 import { isBeat, isMarked, planOf, stats } from '../rules/index.js';
-import { clamp, cutPath, fillRect, gearPath, glow, hpColor, icon, label, PAL, textWidth, tint, ui } from '../ui/index.js';
+import { clamp, cutPath, ease, fillRect, gearPath, glow, hpColor, icon, label, notch, PAL, textWidth, tint, ui } from '../ui/index.js';
 import { HEX, px, toScreen } from './camera.js';
 import { tokenOf } from './tokens.js';
 
@@ -41,7 +41,7 @@ export function drawHalo(u, tk, c, r, spot) {
   const alive = tk.hp > 0;
   const acting = spot ? spot.includes(u.id)
     : !isBeat(state) && alive && state.currentTick != null && planOf(state, u)?.timing === state.currentTick && planVisible(u);
-  const canPick = alive && planning() && !!(state.bonus ?? state.response)?.plans[u.id];
+  const canPick = alive && ((planning() && !!(state.bonus ?? state.response)?.plans[u.id]) || (!app.targeting && waitsOrder(u.id)));
   const seen = alive && ((state.phase === 'plan' && state.revealed.includes(u.id)) || !!state.response?.threats.some((t) => t.enemyId === u.id));
   if (!acting && !canPick && !seen) return;
   circle(c.x, c.y, r * 1.16);
@@ -98,6 +98,28 @@ export function drawHp(u, tk, c, r) {
   label(`+${tk.shield}`, c.x + w / 2 + px(3), y + h / 2, { size: Math.max(10, px(11)), bold: 800, color: '#9fe3ff', stroke: PAL.ink, strokeWidth: 3 });
 }
 
+/** 작은 턴 전투: 턴이 막 바뀌었으면 1, 한 칸 넘어가는 동안 0 으로. 시간표와 충전 표시가 함께 움직임 */
+export function turnSlide() {
+  const { turn } = app.state;
+  return isBeat(app.state) ? clamp(turn - ease('beat-turn', turn, 360, notch), 0, 1) : 0;
+}
+
+/** 명령을 기다리는 캐릭터 위에서 오르내리는 화살표 */
+function drawCall(c, r) {
+  const { ctx } = ui;
+  const y = c.y - r * (1.5 + 0.22 * glow(900));
+  ctx.beginPath();
+  ctx.moveTo(c.x, y);
+  ctx.lineTo(c.x - r * 0.42, y - r * 0.52);
+  ctx.lineTo(c.x + r * 0.42, y - r * 0.52);
+  ctx.closePath();
+  ctx.fillStyle = PAL.gold;
+  ctx.fill();
+  ctx.strokeStyle = PAL.ink;
+  ctx.lineWidth = Math.max(1.5, px(2));
+  ctx.stroke();
+}
+
 /** 준비됨·감시 표식·충전·기절 */
 export function drawBadges(u, tk, c, r) {
   const { state } = app;
@@ -121,8 +143,9 @@ export function drawBadges(u, tk, c, r) {
       if (typeof stage === 'string') return label(stage, b.x, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
       icon('charge', b.x - (stage ? r * 0.13 : 0), b.y, r * 0.44, '#2b1200', 0.04);
       if (stage) label(stage, b.x + r * 0.17, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
-    }, stage ? 0.42 : 0.36);
+    }, (stage ? 0.42 : 0.36) * (1 + 0.45 * Math.sin(Math.PI * turnSlide())));
   }
+  if (!app.targeting && waitsOrder(u.id)) drawCall(c, r);
   if (!tk.stunned) return;
   const fs = Math.max(10, px(11));
   const w = textWidth('기절', { size: fs, bold: 800 }) + fs;

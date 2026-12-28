@@ -3,7 +3,7 @@
 import { actionList, actionTitle } from '../app/action-list.js';
 import { chooseAction, closeFocus } from '../app/commands.js';
 import { AIM_NAME, roleText } from '../app/names.js';
-import { canCommand } from '../app/phase.js';
+import { canCommand, waitsOrder } from '../app/phase.js';
 import { app, sideColor } from '../app/store.js';
 import { planLines, skillBlocks, statCells, statusNotes } from '../app/unit-text.js';
 import { sideName, stats, unitById } from '../rules/index.js';
@@ -251,6 +251,6 @@ function drawSheet(u, open) {
     const by = y + h - safe.b - 54;
     const half = (w - 40) / 2;
     if (act) button('detail', x + 16, by, half, 46, { text: app.detailOpen ? '행동 고르기' : '자세히 보기', onTap: () => { app.detailOpen = !app.detailOpen; app.onChange(); } });
-    button('close-focus', act ? x + 24 + half : x + 16, by, act ? half : w - 32, 46, { iconName: 'close', iconSize: 12, text: '닫기', onTap: closeFocus });
+    button('close-focus', act ? x + 24 + half : x + 16, by, act ? half : w - 32, 46, { iconName: 'close', iconSize: 12, text: waitsOrder(u.id) ? '전장 보기' : '닫기', onTap: closeFocus });
   }, { px: W / 2, py: H, shield: 'sheet' });
 }

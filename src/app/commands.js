@@ -10,7 +10,7 @@ import {
   dropAct, isBeat, keepOn, planOf, planWait, attackableTiles, attackAim, attackOf, clearPlan, planHold, planRelease, ownSkillOf, skillTiles, isWatchDev, key, moveOf, moveTiles, nextSteps, planAttack, planCharge,
   planSkill, planMove, skillAim, skillOf, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
-import { planning } from './phase.js';
+import { planning, waitsOrder } from './phase.js';
 import { app } from './store.js';
 import { changed } from './windows.js';
 
@@ -23,7 +23,9 @@ export function focusUnit(u) {
   changed();
 }
 
+/** 명령하지 않고 닫으면 전장을 보려는 것이므로, 그 캐릭터는 저절로 다시 열지 않음 */
 export function closeFocus() {
+  if (waitsOrder(app.focusId)) app.passed.push(app.focusId);
   app.focusId = null;
   changed();
 }

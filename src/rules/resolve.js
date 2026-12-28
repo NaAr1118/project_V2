@@ -1,4 +1,5 @@
 // 같은 때 행동하는 캐릭터들을 함께 처리한다: 충전 → 이동 → 밀치기 → 공격·기술.
+// 작은 턴 전투에서는 이동이 마지막: 공격이 발동하는 턴에 떠나는 것으로는 피할 수 없음
 
 import { chargeUp, dropPreps, spendPreps } from './cast.js';
 import { settleAims } from './acting.js';
@@ -7,7 +8,7 @@ import { resolveMoves } from './moves.js';
 import { armWatches } from './predict.js';
 import { resolvePushes } from './shove.js';
 import { isPushing, isWatching, maxStage, stageOf, usesSkill } from './skills.js';
-import { addLog, aliveUnits, isCast, planOf, record, sideName, unitLabel } from './state.js';
+import { addLog, aliveUnits, isBeat, isCast, planOf, record, sideName, unitLabel } from './state.js';
 import { resolveActions } from './strikes.js';
 import { chargeBlocked, dropOrphanZones } from './zones.js';
 
@@ -22,8 +23,8 @@ export function resolveTogether(state, actors, timing) {
   const hits = [];
   const after = { heals: [], knocks: [], stuns: [], exposes: [] };
 
-  record(state, 'mark', { name: 'moves' });
-  resolveMoves(state, doing((p) => p.action === 'move'), timing, hits, after);
+  const movers = doing((p) => p.action === 'move');
+  if (!isBeat(state)) travel(state, movers, timing, hits, after);
 
   record(state, 'mark', { name: 'pushes' });
   settleAims(state, doing((p, u) => isPushing(state, u)));
@@ -34,9 +35,27 @@ export function resolveTogether(state, actors, timing) {
   settleAims(state, doing(strikes));
   resolveActions(state, doing(strikes), timing, hits, after);
 
+  if (isBeat(state)) moveLast(state, movers.filter((u) => u.hp > 0 && planOf(state, u).action === 'move'), timing);
+
   spendPreps(releasing);
   dropOrphanZones(state);
   checkWinner(state);
+}
+
+function travel(state, movers, timing, hits, after) {
+  record(state, 'mark', { name: 'moves' });
+  resolveMoves(state, movers, timing, hits, after);
+}
+
+/** 공격을 모두 처리한 뒤의 이동. 돌진의 피해와 도착 수리는 여기서 따로 적용 */
+function moveLast(state, movers, timing) {
+  if (!movers.length) return;
+  const hits = [];
+  const after = { heals: [], knocks: [], stuns: [], exposes: [] };
+  record(state, 'mark', { name: 'next' });
+  travel(state, movers, timing, hits, after);
+  record(state, 'mark', { name: 'actions' });
+  resolveActions(state, [], timing, hits, after);
 }
 
 function resolveCharges(state, actors) {
