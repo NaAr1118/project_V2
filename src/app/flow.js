@@ -5,12 +5,15 @@
 // 전투 시작을 눌렀을 때 '감지'가 발동하면 그 적의 행동을 보여주고 계획 단계로 돌아와 다시 고름
 
 import { GAME_DATA } from '../../data/index.js';
-import { aliveUnits, battleData, confirmPlans, createGame, planOf, planSide, runNextTick, unitById } from '../rules/index.js';
+import { aliveUnits, battleData, confirmPlans, createGame, isBeat, planOf, planSide, runNextTick, startBattle, unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { fx } from './fx.js';
-import { choosingBonus, planning, planVisible, reselecting, responding } from './phase.js';
+import { choosingBonus, idleCrew, planning, planVisible, reselecting, responding, unordered } from './phase.js';
 import { aiSide, app, human } from './store.js';
 import { changed, setTimeline, showBanner } from './windows.js';
+
+const AUTO_MS = 700; // 명령을 마친 뒤 저절로 진행할 때까지
+const QUIET_MS = 170; // 작은 턴 전투에서 한 턴이 지나가는 간격
 
 let timer = null;
 
@@ -27,7 +30,8 @@ export function startGame(mapId) {
   app.tl = { open: false, anim: null, t0: 0 };
   app.onNewGame();
   changed();
-  showBanner('1턴', false, 420); // 전장이 올라와 자리를 잡은 뒤
+  if (isBeat(app.state)) showBanner('전투 시작', false, 420);
+  else showBanner('1턴', false, 420); // 전장이 올라와 자리를 잡은 뒤
 }
 
 /** 저장해 둔 진행 상태로 이어서 시작 */
@@ -45,6 +49,7 @@ export function confirmTurn() {
   app.targeting = null;
   setTimeline(false);
   if (responding()) return battleStep();
+  if (isBeat(app.state)) return flowOn();
   if (!app.state.detected) planSide(app.state, aiSide()); // 감지된 뒤에도 적의 선택은 그대로
   proceed();
 }
@@ -94,6 +99,24 @@ function showDetection() {
   }, 1100);
 }
 
+/** 작은 턴 전투: 적도 다음 행동을 정하고 시간을 흐르게 한다 */
+function flowOn() {
+  planSide(app.state, aiSide());
+  startBattle(app.state);
+  changed();
+  battleStep();
+}
+
+let autoTimer = null;
+/** 작은 턴 전투에서 명령을 모두 내렸으면 잠시 뒤 저절로 진행한다. 그 사이에 무엇이든 누르면 다시 셈 (화면이 바뀔 때마다 부름) */
+export function autoFlow() {
+  clearTimeout(autoTimer);
+  const { state } = app;
+  if (!fx.auto || !state || !isBeat(state) || app.menu || app.settings || !planning() || responding()) return;
+  if (app.targeting || app.focusId != null || unordered().length) return;
+  autoTimer = setTimeout(confirmTurn, AUTO_MS);
+}
+
 function battleStep() {
   const { state } = app;
   const tick = state.response || state.resume ? state.currentTick : state.ticks[0] ?? null;
@@ -107,9 +130,11 @@ function battleStep() {
     if (state.response && Object.keys(state.response.plans).some((id) => unitById(state, Number(id)).side === human())) {
       showBanner('적 행동 감지!', true); // 대응을 고르고 확정하면 confirmTurn 에서 이어짐
     } else if (state.phase === 'execute') {
-      timer = setTimeout(battleStep, GAME_DATA.rules.tickDelayMs / fx.speed);
+      timer = setTimeout(battleStep, (isBeat(state) ? QUIET_MS : GAME_DATA.rules.tickDelayMs) / fx.speed);
     } else if (state.winner) {
       timer = setTimeout(showResult, 500);
+    } else if (isBeat(state)) {
+      if (!idleCrew().length) timer = setTimeout(flowOn, QUIET_MS / fx.speed); // 적만 다음 행동을 정하면 되니 멈추지 않음
     } else {
       showBanner(`${state.turn}턴`);
     }

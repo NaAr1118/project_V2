@@ -8,7 +8,7 @@
 //   src/frame.js 그리는 순서           src/input.js 입력
 
 import { GAME_DATA } from '../data/index.js';
-import { restoreGame, startGame } from './app/flow.js';
+import { autoFlow, restoreGame, startGame } from './app/flow.js';
 import { loadFx } from './app/fx.js';
 import { applyOverrides, loadOverrides } from './app/settings.js';
 import { app } from './app/store.js';
@@ -66,7 +66,7 @@ function resize() {
 
 // ---------- 이어 주기 ----------
 
-app.onChange = redraw;
+app.onChange = () => { autoFlow(); redraw(); };
 app.onEvents = (done) => { stage.play(done); redraw(); };
 app.onNewGame = () => {
   resetFrame();

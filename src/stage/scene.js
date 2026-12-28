@@ -22,6 +22,7 @@ export const SCENE_MS = {
  * units  : 화면에 지금 보이는 캐릭터 { id: { x, y, hp } }
  * styleOf: 캐릭터 id → 공격 모양 (data/characters.js 의 strike)
  * closeup: 클로즈업을 쓸 때 — 'all' 혼자 행동하거나 2단계 기술, 'big' 2단계 기술만, 'off' 쓰지 않음 (시너지 장면도)
+ * heavy: 있으면 이 id 들이 쓴 큰 기술에만 클로즈업을 보여줌 (작은 턴 전투)
  * finale : 이번 일로 승부가 났는지
  * 반환값 { cues: [{ at, type, ... }], length }  — at 은 시작부터의 시간(ms), 시간 순서
  *
@@ -34,7 +35,7 @@ export const SCENE_MS = {
  *   duet { ids, lines, ms } 시너지 장면
  *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
-export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off' } = {}) {
+export function buildScene(events, units, { styleOf = () => 'punch', finale = false, closeup = 'off', heavy = null } = {}) {
   const M = SCENE_MS;
   const cues = [];
   const pos = Object.fromEntries(Object.entries(units).map(([id, u]) => [id, { x: u.x, y: u.y }]));
@@ -190,7 +191,7 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
   ]);
   /** 클로즈업에 함께 나올 상대. 보여줄 것이 없으면 null */
   const castOf = (a, landing) => {
-    if (closeup === 'off' || landing || !(a.skill?.stage >= 2 || (closeup === 'all' && actors.size === 1))) return null;
+    if (closeup === 'off' || landing || !(heavy ? heavy.includes(a.id) : a.skill?.stage >= 2 || (closeup === 'all' && actors.size === 1))) return null;
     const cast = [];
     const slot = (id) => cast.find((c) => c.id === id) ?? cast[cast.push({ id, hp: hp[id], damage: 0, heal: 0, text: '' }) - 1];
     for (const h of a.hits) if (h.victimId !== a.id) slot(h.victimId).damage += h.damage;
@@ -213,7 +214,7 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     let shot = null;
     if (cast) {
       if (a.skill) add(t, 'stage', { unitId: a.id, stage: 0 });
-      const big = a.skill?.stage >= 2;
+      const big = heavy ? !!a.skill : a.skill?.stage >= 2;
       add(t, 'close', { unitId: a.id, name: a.skill?.name ?? null, big, cast, style: a.cast ? a.cast.kind : styleOf(a.id) });
       shot = { cue: cues.at(-1), t0: t }; // actAt·hitAt·ms 는 아래에서 채움
       t += M.closeIn + (big ? M.closeName : 0);
@@ -233,12 +234,12 @@ export function buildScene(events, units, { styleOf = () => 'punch', finale = fa
     // 닿는 순간
     if (shot) shot.cue.hitAt = t - shot.t0;
     const most = Math.max(0, ...a.hits.map((h) => h.damage));
-    const heavy = a.cast?.kind === 'blast' ? 3 : 0;
+    const quake = a.cast?.kind === 'blast' ? 3 : 0;
     add(t, 'impact', {
       unitId: a.id, style: landing ? 'heal' : style, from: { ...pos[a.id] },
       x: a.cast ? a.cast.x : landing ? pos[a.id].x : target.x, y: a.cast ? a.cast.y : landing ? pos[a.id].y : target.y,
       radius: a.cast?.radius ?? (landing ? 1 : 0), missed: !a.hits.length && a.misses.length > 0,
-      stop: most ? Math.min(140, 35 + most * 9) : 0, shake: most ? Math.min(14, 2 + most * 0.8 + heavy) : heavy,
+      stop: most ? Math.min(140, 35 + most * 9) : 0, shake: most ? Math.min(14, 2 + most * 0.8 + quake) : quake,
     });
     for (const h of a.hits) {
       add(t, 'hit', { unitId: h.victimId, damage: h.damage, from: { ...pos[a.id] } });

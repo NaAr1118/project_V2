@@ -106,6 +106,39 @@ for (const [name, size] of Object.entries(SCREENS)) {
     checkButtons(size, '행동 시기');
   });
 
+  test(`${name}: 작은 턴 전투의 시간표와 패널이 안전 영역 안에 있다`, () => {
+    setFx('auto', false);
+    begin('beat4');
+    draw(size);
+    checkButtons(size, '작은 턴 전투');
+    assert.ok(ui.hits.some((h) => h.id === 'beat-go'));
+    const units = app.state.units.filter((u) => u.side === 'player');
+    for (const round of ['처음', '충전 중', '그만둔 뒤']) {
+      for (const u of units) {
+        focusUnit(u);
+        if (round === '그만둔 뒤') chooseAction('drop');
+        draw(size);
+        checkButtons(size, `작은 턴 전투 ${round} ${u.character}`);
+        closeFocus();
+      }
+      if (round !== '처음') continue;
+      focusUnit(units[0]);
+      chooseAction('move');
+      draw(size);
+      checkButtons(size, '작은 턴 전투 범위 선택');
+      cancelCommand();
+      planSide(app.state, 'player');
+      planSide(app.state, 'enemy');
+      startBattle(app.state);
+      while (app.state.phase === 'execute') {
+        runNextTick(app.state);
+        draw(size);
+        checkButtons(size, '작은 턴 전투 진행');
+      }
+    }
+    setFx('auto', true);
+  });
+
   test(`${name}: 충전 전투의 패널과 버튼이 안전 영역 안에 있다`, () => {
     begin('cast8');
     const units = app.state.units.filter((u) => u.side === 'player');
@@ -344,10 +377,12 @@ for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지
       for (const [speed, strong] of [[1, true], [2.5, false]]) {
         setFx('speed', speed);
         setFx('strong', strong);
-        begin(i % 2 ? 'skirmish' : 'field');
-        for (const u of app.state.units) if (u.side === 'player') u.stage = i % 3; // 강화 기술과 이름 장면까지
+        const map = ['field', 'skirmish', 'beat4'][i % 3];
+        begin(map);
+        const last = map === 'beat4' ? 24 : 7; // 이 턴까지만 진행
+        if (map !== 'beat4') for (const u of app.state.units) if (u.side === 'player') u.stage = i % 3; // 강화 기술과 이름 장면까지
         let played = 0;
-        for (let step = 0; step < 6000 && !app.result && app.state.turn < 7; step++) {
+        for (let step = 0; step < 6000 && !app.result && app.state.turn < last; step++) {
           if (planning()) {
             assert.ok(!scenePlaying());
             planSide(app.state, 'player');
@@ -365,7 +400,7 @@ for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지
           for (const o of battleOrder()) assert.ok(o.timing >= 1);
         }
         assert.ok(played > 3, `${name}: 연출이 재생됨`);
-        assert.ok(app.result || app.state.turn >= 7, `${name}: 멈추지 않고 진행됨`);
+        assert.ok(app.result || app.state.turn >= last, `${name}: 멈추지 않고 진행됨`);
       }
     }
   } finally {

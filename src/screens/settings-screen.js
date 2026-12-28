@@ -127,7 +127,7 @@ function battleFx(x, y, w) {
   const cw = (w - 14) / 2;
   const cell = (i, name, draw) => {
     const [cx, cy] = [x + (i % 2) * (cw + 14), y + Math.floor(i / 2) * 78];
-    label(name, cx + 2, cy + 9, { size: 13, bold: 800, color: PAL.brassHi, max: cw });
+    label(name, cx + 2, cy + 9, { size: 13, bold: 800, color: PAL.brassHi, max: i > 3 ? w : cw });
     draw(cx, cy + 22, cw);
   };
   cell(0, '속도', (cx, cy, full) => button('fx-pace', cx, cy, full, 46, { text: `×${fx.speed} ${FX_SPEEDS[fx.speed]}`, size: 16, onTap: nextSpeed }));
@@ -135,5 +135,6 @@ function battleFx(x, y, w) {
   cell(2, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
   cell(3, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
   cell(4, '말의 모습', (cx, cy) => button('fx-piece', cx, cy, w, 46, { text: FX_PIECES[fx.piece], size: 16, onTap: () => setFx('piece', fx.piece === 'sd' ? 'crest' : 'sd') }));
-  return 228 + y - y0;
+  cell(6, '명령을 마치면 자동 진행 (작은 턴 전투)', (cx, cy) => toggle('fx-auto', cx, cy, w, fx.auto, () => setFx('auto', !fx.auto)));
+  return 306 + y - y0;
 }

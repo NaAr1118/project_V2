@@ -1,17 +1,18 @@
 // 상단·안내판·결과 화면의 글.
 
 import {
-  aimCell, aliveUnits, isCast, isDodging, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
+  aimCell, aliveUnits, isBeat, isCast, isDodging, ownSkillOf, isSurveil, isWatchDev, moveOf, planOf, sideName, skillOf, stageOf, stats, unitAt, unitById,
 } from '../rules/index.js';
 import { targetingAim } from './commands.js';
-import { CAST_MODE, TURN_MODES, WATCH_ACT_NAME } from './names.js';
-import { choosingBonus, isReady, reselecting, responding } from './phase.js';
+import { BEAT_MODE, CAST_MODE, TURN_MODES, WATCH_ACT_NAME } from './names.js';
+import { choosingBonus, isReady, reselecting, responding, unordered } from './phase.js';
 import { app, human } from './store.js';
 import { actionName, planName, skillLabel } from './unit-text.js';
 
 /** 상단에 보일 단계 이름과 곁들이는 글 */
 export function phaseText() {
   const { state } = app;
+  if (isBeat(state)) return beatPhase();
   if (app.showing) return ['전투 진행 중', app.showing.tick ? `시기 ${app.showing.tick}` : ''];
   if (state.winner) return ['전투 종료', ''];
   if (responding()) return ['대응 선택', `시기 ${state.currentTick}`];
@@ -21,7 +22,17 @@ export function phaseText() {
   return [name, `${mine.filter(isReady).length}/${mine.length} 준비`];
 }
 
-export const modeText = () => (isCast(app.state) ? CAST_MODE : `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`);
+/** 작은 턴 전투의 단계 */
+function beatPhase() {
+  const { state } = app;
+  if (state.winner && !app.showing) return ['전투 종료', ''];
+  if (responding() && !app.showing) return ['대응 선택', '피할지 고르기'];
+  if (app.showing || state.phase === 'execute') return ['시간이 흐르는 중', ''];
+  const todo = unordered();
+  return todo.length ? ['명령할 차례', todo.length > 2 ? `${todo.length}명` : todo.map((u) => stats(state, u).name).join(', ')] : ['명령 완료', '곧 진행해요'];
+}
+
+export const modeText = () => (isBeat(app.state) ? BEAT_MODE : isCast(app.state) ? CAST_MODE : `${TURN_MODES[app.state.turnMode]?.[0] ?? ''}${app.state.aimMode === 'typed' ? ' · 세 유형' : ''}`);
 
 /** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것, 지금까지 고른 길로 확정할 수 있는지] */
 export function guideText() {
@@ -60,13 +71,13 @@ export function alertInfo() {
     const c = p.target && (p.skill === 'windup' ? p.target : aimCell(state, e, p));
     const v = c && unitAt(state, c.x, c.y);
     const aimed = swap ? state.response.threats.find((t) => t.enemyId === id).allyIds.map((a) => stats(state, unitById(state, a)).name).join(', ') : v ? stats(state, v).name : '';
-    const what = isDodging(state) ? `시기 ${p.timing} · ${planName(e, p)}` : p.action === 'skill' ? skillLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
+    const what = isDodging(state) ? `${isBeat(state) ? '지금 발동' : `시기 ${p.timing}`} · ${planName(e, p)}` : p.action === 'skill' ? skillLabel(e, p) : `시기 ${p.timing} · ${p.action === 'none' ? '대기' : actionName(e, p)}${e.windup ? ' (충전 중, 목표 칸 공개)' : ''}`;
     return `${stats(state, e).name}: ${what}${stageOf(state, e) ? ` ⚡${stageOf(state, e)}` : ''}${aimed ? ` → ${aimed}` : ''}`;
   });
   return {
     title: swap ? '적이 아군을 노리고 있어요' : '위험 감지: 적의 행동이 공개됐어요',
     items,
-    help: isDodging(state) ? '노려진 아군(금색 테두리)을 눌러 바로 1칸 피할 수 있어요. 피하면 충전해 둔 것과 이번 턴에 남은 행동을 모두 잃어요.'
+    help: isDodging(state) ? '노려진 아군(금색 테두리)을 눌러 바로 1칸 피할 수 있어요. 피하면 충전하던 행동을 모두 잃어요.'
       : swap ? '노려진 아군(금색 테두리)을 눌러 바로 할 행동으로 바꿀 수 있어요. 바꾸면 원래 행동은 하지 않아요.'
       : !extra ? '아군의 행동과 시기를 다시 고를 수 있어요. 적의 선택은 바뀌지 않아요.'
       : `노려진 아군(금색 테두리)은 전투 전에 ${state.bonus.moveOnly ? '한 번 이동할' : '한 번 더 행동할'} 수 있어요. 이동해서 원래 행동의 범위를 벗어나면 그 행동은 취소돼요.`,

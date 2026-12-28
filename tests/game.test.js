@@ -1000,12 +1000,15 @@ test('노려짐: 투사체형은 처음 만나는 아군만, 범위형은 길 �
   assert.deepEqual([a, b, c].map((v) => threatens(g, e, v)), [true, true, false]);
 });
 
+/** 작은 턴 전투는 턴을 잘게 세므로 제한이 따로 있음 */
+const turnLimit = (map) => (map.turnMode === 'beat' ? GAME_DATA.rules.beat : GAME_DATA.rules).maxTurns;
+
 test('세 유형에서도 모든 전투 구조의 AI 대전이 무승부 제한 전에 끝남', () => {
   for (const turnMode of ['classic', 'push', 'windup']) {
     for (const m of GAME_DATA.maps) {
       const g = createGame({ ...GAME_DATA, rules: { ...GAME_DATA.rules, turnMode, aimMode: 'typed' } }, m.id);
       while (!g.winner) { planSide(g, 'player'); planSide(g, 'enemy'); runAll(g); }
-      assert.ok(g.turn <= GAME_DATA.rules.maxTurns, `${turnMode} ${m.id}`);
+      assert.ok(g.turn <= turnLimit(m), `${turnMode} ${m.id}`);
     }
   }
 });
@@ -1165,7 +1168,7 @@ test('충전 행동 구조에서도 AI 대전이 무승부 제한 전에 끝나�
       charged += Object.values(g.plans).filter((p) => p.action === 'charge').length;
       runAll(g);
     }
-    assert.ok(g.turn <= GAME_DATA.rules.maxTurns, m.id);
+    assert.ok(g.turn <= turnLimit(m), m.id);
   }
   assert.ok(charged > 0);
 });

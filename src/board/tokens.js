@@ -1,9 +1,10 @@
 // 전장의 말: 화면에 보이는 캐릭터. 규칙은 먼저 끝까지 계산되므로 위치·체력은 state 가 아니라 말(token)이 따로 갖고 있습니다.
 //   평소에는 실제 값을 부드럽게 따라가고, 연출 중에는 연출이 값을 바꾸고 자세(pose)를 정합니다.
 
+import { planVisible } from '../app/phase.js';
 import { app } from '../app/store.js';
 import { hexCenter } from '../hex.js';
-import { chargeTurns, isCast, stageOf } from '../rules/index.js';
+import { chargeTurns, isBeat, isCast, planOf, stageOf, turnsLeft, turnsSpent } from '../rules/index.js';
 import { ui } from '../ui/index.js';
 import { HEX } from './camera.js';
 
@@ -15,8 +16,18 @@ const tokens = new Map();
 export const resetTokens = () => tokens.clear();
 export const tokenOf = (id) => tokens.get(id);
 
+/** 말에 붙는 충전 숫자. 작은 턴 전투에서는 발동까지 남은 턴이고, 무엇인지 모르는 적은 ?와 지금까지 충전한 턴 */
+function chargeMark(u) {
+  const { state } = app;
+  if (isCast(state)) return chargeTurns(u);
+  if (!isBeat(state)) return stageOf(state, u);
+  const p = planOf(state, u);
+  if (!p || p.action === 'none') return 0;
+  return planVisible(u) ? turnsLeft(state, u) : `?${turnsSpent(state, u)}`;
+}
+
 /** 화면에 보이는 값. 연출 중에는 순서표가 바꾸고, 끝나면 실제 값에 맞춤 */
-const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: isCast(app.state) ? chargeTurns(u) : stageOf(app.state, u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
+const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, stage: chargeMark(u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned });
 
 const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u) });
 

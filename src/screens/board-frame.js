@@ -6,6 +6,7 @@ import { app } from '../app/store.js';
 import { unitById } from '../rules/index.js';
 import { ui } from '../ui/index.js';
 import { alertHeight } from './alert.js';
+import { beatRoom } from './beat-bar.js';
 import { HUD_H, SIDE_W, SLOT_H } from './layout.js';
 import { rosterRoom } from './roster.js';
 import { sheetSize } from './unit-panel.js';
@@ -15,19 +16,20 @@ export function boardFrame(mode) {
   const { W, H, safe } = ui;
   const alert = alertInfo();
   const crew = rosterRoom(mode);
+  const beat = beatRoom(mode); // 작은 턴 전투의 시간표가 차지하는 높이
   if (mode === 'short') {
     const left = safe.l + (alert ? 236 : SIDE_W + crew);
     const x0 = safe.l + 226;
     const x1 = W - safe.r - (canShowActions() ? 252 : 0);
     return {
-      rect: { x: left + 6, y: safe.t + 8, w: W - safe.r - SIDE_W - left - 12, h: H - safe.t - safe.b - 16 },
+      rect: { x: left + 6, y: safe.t + 8, w: W - safe.r - SIDE_W - left - 12, h: H - safe.t - safe.b - 16 - beat },
       focus: { x: (x0 + x1) / 2, y: H / 2 },
       area: { x: x0, y: 0, w: x1 - x0, h: H, bust: false },
     };
   }
   const top = safe.t + HUD_H + (alert ? alertHeight(alert, mode) + 14 : mode === 'wide' ? 52 : 8);
   const side = mode === 'wide' ? crew : 0;
-  const bottom = H - safe.b - SLOT_H - 6 - (side ? 0 : crew);
+  const bottom = H - safe.b - Math.max(SLOT_H, beat) - 6 - (side ? 0 : crew);
   const rect = { x: safe.l + 10 + side, y: top, w: W - safe.l - safe.r - 20 - side, h: bottom - top };
   if (mode === 'wide') {
     const [x0, x1] = [safe.l + 316, W - safe.r - (canShowActions() ? 340 : 0)];

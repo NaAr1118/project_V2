@@ -3,13 +3,13 @@
 import { GAME_DATA } from '../../data/index.js';
 import {
   attackableTiles, attackAim, attackOf, canCharge, canChargeUp, chargeBlocked, chargeBonus, hasAttack, secondOf, skillReady, stats,
-  skillTiles, editPlanOf, heavyOf, isCast, isDodging, isSurveil, isWatchDev, maxStage, moveOf, moveTiles, skillAim, skillOf, speedOf, stageOf,
-  WATCH_ACTS, watchPenalty, zoneOf,
+  skillTiles, editPlanOf, heavyOf, isBeat, isCast, isDodging, isSurveil, isWatchDev, maxStage, moveOf, moveTiles, skillAim, skillOf, speedOf, stageOf,
+  turnsLeft, turnsSpent, WATCH_ACTS, watchPenalty, zoneOf,
 } from '../rules/index.js';
 import { aimKind, aimTip, skillBrief, skillDesc, MOVE_TIP, PENALTY_NAME, WATCH_ACT_NAME } from './names.js';
 import { choosingBonus, reselecting, responding } from './phase.js';
 import { app } from './store.js';
-import { attackReach, formNote, heldForm, prepName, pushText } from './unit-text.js';
+import { attackReach, costText, formNote, heldForm, planName, prepName, pushText } from './unit-text.js';
 
 export function actionTitle() {
   return isDodging(app.state) ? '감시 대응 · 피할지 고르기' : responding() ? '대응 행동 · 바로 수행' : choosingBonus() ? '추가 행동 · 전투 시작 전' : reselecting() ? '행동 다시 선택' : '행동 선택';
@@ -18,6 +18,7 @@ export function actionTitle() {
 /** 고를 수 있는 행동 버튼: [{ act, watch, skill, tone, icon, title, aim, desc, brief, note, disabled, cur }] */
 export function actionList(u) {
   const { state } = app;
+  if (isBeat(state)) return beatList(u);
   if (isCast(state)) return castList(u);
   const extra = choosingBonus();
   const list = [moveItem(u)];
@@ -52,6 +53,16 @@ function castList(u) {
       { act: 'drop', tone: 'none', icon: 'close', title: '버리고 다시 정하기', cur: false, desc: '새 행동을 고르면 지금 충전은 사라짐', brief: '새 행동 고르기' },
     ];
   }
+  const aim = plan.ready ?? plan;
+  const list = castItems(u).map((a) => ({ ...a, cur: isCurrent(a, aim) }));
+  if (u.prep) list.unshift({ act: 'release', tone: 'charge', icon: 'charge', title: '충전해 둔 행동으로', cur: false, desc: `[${prepName(u)}] 발동으로 되돌림`, brief: prepName(u) });
+  else list.push({ ...waitItem(u), cur: plan.action === 'none' });
+  return list;
+}
+
+/** 고를 수 있는 이동·공격·기술 */
+function castItems(u) {
+  const { state } = app;
   const own = skillOf(state, u);
   const second = secondOf(state, u);
   const push = skillOf(state, u, 'push');
@@ -60,33 +71,53 @@ function castList(u) {
   if (own) items.push(...ownSkillItems(u).map((a) => castItem(a, own)));
   if (second) items.push(castItem(secondItem(u), second));
   if (push) items.push(castItem(pushItem(u), push));
-  const aim = plan.ready ?? plan;
-  const list = items.map((a) => ({ ...a, cur: isCurrent(a, aim) }));
-  if (u.prep) list.unshift({ act: 'release', tone: 'charge', icon: 'charge', title: '충전해 둔 행동으로', cur: false, desc: `[${prepName(u)}] 발동으로 되돌림`, brief: prepName(u) });
-  else list.push({ ...waitItem(u), cur: plan.action === 'none' });
-  return list;
+  return items;
 }
 
 /** 감시 대응: 1칸 피하거나, 그대로 두거나 */
 function dodgeList(u, plan) {
-  const lost = u.prep ? `[${prepName(u)}] 충전` : '이번 턴 행동';
+  const lost = u.prep ? `[${prepName(u)}] 충전` : isBeat(app.state) ? '충전하던 행동' : '이번 턴 행동';
   const stuck = !moveTiles(app.state, u).length;
   return [
     {
       act: 'move', tone: 'move', icon: 'move', title: '1칸 피하기', cur: plan.action === 'move', disabled: stuck,
-      desc: stuck ? '옆에 빈 칸이 없음' : `바로 옆 칸으로 이동. 대신 ${lost}을 잃고, 이번 턴에는 더 행동할 수 없음`, brief: stuck ? '옆에 빈 칸이 없음' : `대신 ${lost}을 잃음`,
+      desc: stuck ? '옆에 빈 칸이 없음' : `바로 옆 칸으로 이동. 대신 ${lost}을 잃고, ${isBeat(app.state) ? '다음 행동을 새로 정함' : '이번 턴에는 더 행동할 수 없음'}`, brief: stuck ? '옆에 빈 칸이 없음' : `대신 ${lost}을 잃음`,
     },
     { act: 'none', tone: 'none', icon: 'wait', title: '피하지 않기', cur: plan.action === 'none', desc: '충전과 정한 행동을 그대로 지킴', brief: '충전과 행동을 지킴' },
   ];
 }
 
+const whenLong = (def) => (isBeat(app.state) ? `${costText(def)} 충전한 뒤 발동.` : def.instant ? '이번 턴에 바로 함.' : '이번 턴에 충전하고 다음 턴에 발동.');
+
+// ---------- 작은 턴 전투 ----------
+
+/** 충전 중이면 계속·그만두기만, 아니면 고를 수 있는 행동들과 기다리기 */
+function beatList(u) {
+  const { state } = app;
+  const plan = editPlanOf(state, u);
+  if (isDodging(state)) return dodgeList(u, plan);
+  if (plan.busy) {
+    const what = plan.wait ? '기다리기' : planName(u, plan);
+    return [
+      { act: 'keep', tone: 'charge', icon: 'charge', title: `계속: ${what}`, cur: true, desc: `${turnsLeft(state, u)}턴 뒤에 끝남`, brief: `${turnsLeft(state, u)}턴 뒤에 끝남` },
+      { act: 'drop', tone: 'none', icon: 'close', title: '그만두고 다시 정하기', cur: false, desc: `지금까지 충전한 ${turnsSpent(state, u)}턴은 사라짐`, brief: `충전한 ${turnsSpent(state, u)}턴은 사라짐` },
+    ];
+  }
+  const list = castItems(u).map((a) => ({ ...a, cur: isCurrent(a, plan) }));
+  if (u.kept) list.unshift({ act: 'keep', tone: 'charge', icon: 'charge', title: '하던 충전 계속하기', cur: false, desc: '그만두지 않은 것으로 되돌림', brief: '그만두지 않고 되돌리기' });
+  for (const turns of [1, 3]) {
+    list.push({ act: 'wait', watch: turns, tone: 'none', icon: 'wait', title: `${turns}턴 기다리기`, cur: !!plan.wait && plan.cost === turns, desc: '그동안 아무것도 하지 않고, 끝나면 다시 정함', brief: '끝나면 다시 정하기' });
+  }
+  return list;
+}
+
 /** 행동 버튼에 충전이 필요한지, 바로 하는지를 붙임 */
 function castItem(item, def) {
   const title = item.act === 'move' ? def.name : item.act === 'attack' ? def.name : item.title;
-  const when = def.instant ? '바로' : '1턴 충전';
+  const when = costText(def);
   return {
     ...item, title, note: null, aim: item.act === 'move' ? def.type : item.aim,
-    desc: item.disabled ? item.desc : `${def.instant ? '이번 턴에 바로 함.' : '이번 턴에 충전하고 다음 턴에 발동.'} ${item.act === 'attack' ? item.desc : skillDesc(def)}`,
+    desc: item.disabled ? item.desc : `${whenLong(def)} ${item.act === 'attack' ? item.desc : skillDesc(def)}`,
     brief: item.disabled ? item.brief : `${when} · ${item.act === 'move' ? `${def.range}칸${def.ram ? ` · 충돌 ${def.ram}` : ''}${def.landHeal ? ` · 도착 수리 ${def.landHeal}` : ''}` : item.brief}`,
   };
 }

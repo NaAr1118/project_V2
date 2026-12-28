@@ -8,10 +8,11 @@ import { battleOrder, battling, responding } from '../app/phase.js';
 import { openSettings } from '../app/settings.js';
 import { app, sideColor } from '../app/store.js';
 import { openMenu, setTimeline } from '../app/windows.js';
-import { maxSpeed } from '../rules/index.js';
+import { isBeat, maxSpeed } from '../rules/index.js';
 import {
   button, counter, ease, fillRect, flip, gearPath, hit, icon, label, machine, measure, MECH, mounted, notch, PAL, para, plate, textWidth, ui, well,
 } from '../ui/index.js';
+import { drawBeatBar, goKey } from './beat-bar.js';
 import { HUD_H, SIDE_W, SLOT_H } from './layout.js';
 import { iconOver } from './parts.js';
 
@@ -107,6 +108,7 @@ function slotNow(mode) {
   const battle = battling() && (app.showing || !responding());
   const free = !app.tl.open && !app.tl.anim;
   if (app.targeting) now.guide = guideText();
+  if (isBeat(app.state)) return { ...now, ...beatSlots(mode, battle) };
   if (mode === 'short') {
     if (battle) now.speed = true;
     if (free) now.toggle = true;
@@ -120,7 +122,22 @@ function slotNow(mode) {
   return now;
 }
 
-const SLOTS = { guide: guideSlot, speed: speedSlot, toggle: toggleSlot, order: orderSlot, alert: alertSlot };
+/** 작은 턴 전투: 행동 시기 버튼 대신 시간표. 휴대폰 가로에서는 진행 버튼이 오른쪽 기둥에 있음 */
+function beatSlots(mode, battle) {
+  const alert = alertInfo();
+  if (mode === 'short') return battle ? { beat: true, speed: true } : { beat: true, go: true };
+  if (mode === 'tall' && app.targeting) return {};
+  return alert && mode === 'tall' ? { alert: { text: alert.button, alone: true } } : { beat: true };
+}
+
+function goSlot(mode, m, spec) {
+  const { W, H, safe } = ui;
+  const box = { x: W - safe.r - SIDE_W + 4, y: H - safe.b - 74, w: SIDE_W - 8, h: 64 };
+  mounted(m, spec, 'right', box, () => goKey(box.x, box.y, box.w, box.h));
+}
+const beatSlot = (mode, m, spec) => drawBeatBar(mode, m, spec, speedButton);
+
+const SLOTS = { beat: beatSlot, go: goSlot, guide: guideSlot, speed: speedSlot, toggle: toggleSlot, order: orderSlot, alert: alertSlot };
 const slotData = {}; // 들어가는 동안 보여줄 값
 
 /** 아래쪽 버튼 자리: 행동 시기 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */

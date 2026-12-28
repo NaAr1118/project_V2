@@ -5,6 +5,7 @@ import { confirmTurn } from './app/flow.js';
 import { app } from './app/store.js';
 import { setTimeline } from './app/windows.js';
 import { zoomBoard } from './board/camera.js';
+import { isBeat } from './rules/index.js';
 import { unlockSound } from './sound.js';
 import { clamp, hitAt, pressDown, pressUp, scrollAt, ui } from './ui/index.js';
 
@@ -136,7 +137,8 @@ export function listen(canvas, redraw) {
     if (!app.state || overlayOpen() || e.repeat) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      setTimeline(!app.tl.open);
+      if (isBeat(app.state)) confirmTurn();
+      else setTimeline(!app.tl.open);
     }
     if (e.key === 'Escape') cancelCommand();
     if (e.key === 'Enter' && app.tl.open) confirmTurn();

@@ -1,7 +1,7 @@
 // 화면에 쓰는 이름과 설명: 행동, 전투 구조, 지정 방식, 기술, 시너지.
 
 import { GAME_DATA } from '../../data/index.js';
-import { isSurveil, isWatchDev, signed, WATCH_ACTS, watchPenalty } from '../rules/index.js';
+import { isBeat, isSurveil, isWatchDev, signed, WATCH_ACTS, watchPenalty } from '../rules/index.js';
 import { app } from './store.js';
 
 export const ACTION_NAME = { move: '이동', attack: '공격', skill: '기술', charge: '충전', none: '없음' };
@@ -14,6 +14,7 @@ export const TURN_MODES = {
 };
 
 export const CAST_MODE = '충전 전투';
+export const BEAT_MODE = '작은 턴 전투';
 
 export const AIM_MODES = {
   typed: ['세 유형 (범위·대상·방향)', '범위는 칸을, 대상은 캐릭터를, 방향은 6방향 중 하나를 골라요. 실행할 때 범위와 대상은 사거리를 벗어나면 취소되고, 방향은 사용자를 따라가요.'],
@@ -53,7 +54,7 @@ export function skillDesc(dev) {
   if (!isWatchDev(dev)) return dev.description ?? '';
   if (isSurveil(dev)) {
     const effect = dev.mode === 'reveal'
-      ? '구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다. 그 적이 아군을 노리는 순간, 노려진 아군은 충전과 남은 행동을 버리고 바로 1칸 피할 수 있다.'
+      ? `구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다. 그 적이 아군을 노리는 순간, 노려진 아군은 ${app.state && isBeat(app.state) ? '충전하던 행동을' : '충전과 남은 행동을'} 버리고 바로 1칸 피할 수 있다.`
       : dev.mode === 'respond'
       ? `구역 안의 적이 아군을 노리는 순간, 아직 행동하지 않은 그 아군이 행동을 바꿔 바로 수행할 수 있다.${dev.aura === 'noCharge' ? ' 구역 안의 적은 충전할 수 없다.' : ''}${dev.exposes ? ` 구역 안의 적은 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}.` : ''}`
       : dev.mode === 'basic'
@@ -82,7 +83,7 @@ export function skillBrief(dev) {
     push: `${dev.aim === 'self' ? '주변 적을 모두' : '옆 칸 적을'} 1칸 밀기 · 피해 ${dev.power}`,
     mark: `${dev.splashRadius ? `${dev.splashRadius}칸 안 ` : ''}적이 받는 피해 +${GAME_DATA.rules.watch.exposeBonus}`,
     blast: `피해 ${dev.power} · 주변 ${Math.round((dev.splash ?? 0) * 100)}%`,
-    delay: `${dev.splashRadius ? `${dev.splashRadius}칸 안 ` : ''}적의 시기를 ${dev.power} 늦춤`,
+    delay: `${dev.splashRadius ? `${dev.splashRadius}칸 안 ` : ''}${app.state && isBeat(app.state) ? `적의 발동을 ${dev.power}턴` : `적의 시기를 ${dev.power}`} 늦춤`,
     watch: isSurveil(dev) ? `반경 ${dev.radius ?? 1}칸 감시` : WATCH_MODE_NAME[dev.mode],
     barrier: '증기 장막',
   }[dev.kind] ?? '';

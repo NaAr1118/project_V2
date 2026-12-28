@@ -3,7 +3,7 @@
 import { fx } from '../app/fx.js';
 import { app } from '../app/store.js';
 import { ensureToken, syncToken, tokenOf } from '../board/tokens.js';
-import { stats, unitById } from '../rules/index.js';
+import { isBeat, stats, unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { ui } from '../ui/index.js';
 import { time } from './clock.js';
@@ -34,7 +34,7 @@ export function playEvents(done) {
     units[u.id] = { x, y, hp };
   }
   const { cues, length } = buildScene(state.events ?? [], units, {
-    styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, closeup: ui.reduced ? 'off' : fx.closeup,
+    styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, closeup: ui.reduced ? 'off' : fx.closeup, heavy: isBeat(state) ? state.heavy ?? [] : null,
   });
   // i: 다음에 일으킬 일, shot: 보여주는 클로즈업, rush: 이 시각까지 빨리 감음. spot·finale·shot·duet 은 cues.js 가 채움
   playing = { cues, length, done, i: 0, t0: time.clock, spot: [], finale: null, shot: null, duet: null, rush: 0 };

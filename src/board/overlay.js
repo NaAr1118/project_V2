@@ -8,8 +8,8 @@ import { relationsOf, synergyCards } from '../app/synergy-text.js';
 import { whenText } from '../app/unit-text.js';
 import { hexDistance, hexNeighbors } from '../hex.js';
 import {
-  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, ownSkillOf, editPlanOf, inBounds, isCast, isSurveil, isWatchDev, keepsZone, lineHits, movesBoosted, planAim,
-  planLine, planMoveOf, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, unitById, usesSkill, walkSteps,
+  actualTiming, aimCell, aliveUnits, cellOf, chargeOf, ownSkillOf, editPlanOf, inBounds, isBeat, isCast, isSurveil, isWatchDev, keepsZone, lineHits, movesBoosted, planAim,
+  planLine, planMoveOf, planOf, planSkillOf, pushDest, skillOf, spreadOf, tilesWhere, turnsLeft, unitById, usesSkill, walkSteps,
 } from '../rules/index.js';
 import { glow, label, PAL, ui } from '../ui/index.js';
 import { HEX, px, tilePoint } from './camera.js';
@@ -118,6 +118,7 @@ function drawMove(u, p) {
   const from = tilePoint(u.x, u.y);
   const end = p.path.at(-1);
   const to = tilePoint(end.x, end.y);
+  const arrive = isBeat(state) && !p.response && p === planOf(state, u) ? turnsLeft(state, u, p) : null; // 작은 턴 전투: 몇 턴 뒤에 도착하는지
   const number = (text, c) => label(text, c.x, c.y, { size: Math.max(12, px(15)), bold: 800, align: 'center', stroke: PAL.ink });
   if (def.type === 'walk') {
     const n = p.bonus ? 1 : walked;
@@ -127,17 +128,18 @@ function drawMove(u, p) {
       const gone = i >= n; // 시기가 모자라 버려지는 칸
       wire(prev, next, gone ? PAL.muted : color, gone ? 2.5 : 5, gone ? [3, 6] : []);
       ring(next, HEX * (i === p.path.length - 1 ? 0.45 : 0.34), gone ? PAL.muted : color);
-      number(gone ? '×' : !Number.isFinite(start) ? i + 1 : i ? Math.floor(start) - i : when, next);
+      number(gone ? '×' : arrive != null ? arrive - p.path.length + 1 + i : !Number.isFinite(start) ? i + 1 : i ? Math.floor(start) - i : when, next);
       prev = next;
     });
   } else {
     if (def.type === 'dash') for (const c of p.path) hexMark(c.x, c.y, 8, { fill: `${color}2e`, stroke: color, width: 1.8 });
     wire(from, to, color, def.type === 'dash' ? 8 : 4, def.type === 'dash' ? [] : [3, 8]);
     ring(to, HEX * 0.45, color);
-    number(Number.isFinite(start) || p.bonus || p.response ? when : '', to);
+    number(arrive ?? (Number.isFinite(start) || p.bonus || p.response ? when : ''), to);
   }
-  if (!p.boost && !(isCast(state) && p.release)) return;
+  if (!p.boost && !(isCast(state) && p.release) && !isBeat(state)) return;
   if (def.landDelay || def.landHeal) drawAround(end, 1, def.landHeal ? PAL.good : PAL.charge);
+  if (isBeat(state) && u.side === human()) return;
   tag(`⚡ ${def.name}`, to, -0.95, PAL.charge);
 }
 
@@ -172,7 +174,7 @@ function drawPlan(u, p) {
   if (spread) drawAround(cell, spread, col);
   if (attack) {
     const ch = p.bonus ? 0 : chargeOf(state, u);
-    return tag(`${dev.form || p.release ? `⚡ ${dev.name}` : '공격'} · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
+    return tag(`${dev.form || p.release || isBeat(state) ? `⚡ ${dev.name}` : '공격'} · ${when}${ch ? ` ⚡${ch}` : ''}${lost}`, t, -0.95, '#ffd48a');
   }
   const to = dev.kind === 'push' && !self && pushDest(state, u, cell);
   if (to) {

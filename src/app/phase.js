@@ -1,6 +1,6 @@
 // 지금 무엇을 하는 중인지, 무엇을 할 수 있고 무엇이 보이는지. 상태를 읽기만 합니다.
 
-import { aliveUnits, canPlan, canStillAct, inWatchZone, isCast, isSeen, ownSkillOf, planOf, zoneOf } from '../rules/index.js';
+import { aliveUnits, canPlan, canStillAct, hasOrder, inWatchZone, isBeat, isCast, isIdle, isSeen, ownSkillOf, planOf, zoneOf } from '../rules/index.js';
 import { app, human } from './store.js';
 
 /** 전투 중 감시 대응을 고르는 중인지 */
@@ -36,6 +36,7 @@ const canRespondLater = () => app.state.units.some((u) => u.side === human() && 
 export function planVisible(u) {
   const { state } = app;
   if (u.side === human() || state.revealed.includes(u.id)) return true;
+  if (isBeat(state)) return isSeen(state, u) || !!state.response?.threats.some((x) => x.enemyId === u.id);
   if (state.phase === 'plan') return isCast(state) && isSeen(state, u);
   if (state.winner || (!isCast(state) && !canRespondLater())) return true;
   const t = planOf(state, u)?.timing;
@@ -47,7 +48,12 @@ export function planVisible(u) {
 export const chargeVisible = (u) => u.side === human() || app.state.zones.some((z) => z.side === human() && z.effect === 'reveal' && inWatchZone(z, u.x, u.y));
 
 /** 행동을 정했는지. 감시 구역이 있는 주시자는 대기해도 감시를 유지하므로 정한 것으로 봄 (무엇을 해도 유지되는 주시자는 대기할 까닭이 없어 제외) */
-export const isReady = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action !== 'none' || (!!zoneOf(app.state, u) && !ownSkillOf(app.state, u).steady));
+export const isReady = (u) => (isBeat(app.state) ? hasOrder(app.state, u) : hasAction(u));
+const hasAction = (u) => !!planOf(app.state, u) && (planOf(app.state, u).action !== 'none' || (!!zoneOf(app.state, u) && !ownSkillOf(app.state, u).steady));
+
+/** 작은 턴 전투: 다음 행동을 정해야 하는 아군 / 그중 아직 정하지 않은 아군 */
+export const idleCrew = () => app.state.units.filter((u) => u.side === human() && isIdle(app.state, u));
+export const unordered = () => idleCrew().filter((u) => !hasOrder(app.state, u));
 
 export const canCommand = (u) => u.side === human() && planning() && canPlan(app.state, u);
 export const canSetTiming = (u) => planning() && canPlan(app.state, u) && !app.state.bonus && !app.state.response;

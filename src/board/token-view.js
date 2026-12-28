@@ -2,7 +2,7 @@
 
 import { isReady, planning, planVisible } from '../app/phase.js';
 import { app, human, sideColor } from '../app/store.js';
-import { isMarked, planOf, stats } from '../rules/index.js';
+import { isBeat, isMarked, planOf, stats } from '../rules/index.js';
 import { clamp, cutPath, fillRect, gearPath, glow, hpColor, icon, label, PAL, textWidth, tint, ui } from '../ui/index.js';
 import { HEX, px, toScreen } from './camera.js';
 import { tokenOf } from './tokens.js';
@@ -40,7 +40,7 @@ export function drawHalo(u, tk, c, r, spot) {
   const { ctx } = ui;
   const alive = tk.hp > 0;
   const acting = spot ? spot.includes(u.id)
-    : alive && state.currentTick != null && planOf(state, u)?.timing === state.currentTick && planVisible(u);
+    : !isBeat(state) && alive && state.currentTick != null && planOf(state, u)?.timing === state.currentTick && planVisible(u);
   const canPick = alive && planning() && !!(state.bonus ?? state.response)?.plans[u.id];
   const seen = alive && ((state.phase === 'plan' && state.revealed.includes(u.id)) || !!state.response?.threats.some((t) => t.enemyId === u.id));
   if (!acting && !canPick && !seen) return;
@@ -118,6 +118,7 @@ export function drawBadges(u, tk, c, r) {
   if (isMarked(state, u) || state.revealed.includes(u.id)) badge(-0.8, -0.78, PAL.watch, (b) => icon('watch', b.x, b.y, r * 0.52, '#1c0f2e', 0.13));
   if (stage || u.windup || (p?.skill === 'windup' && p.action === 'skill' && planVisible(u))) {
     badge(0.86, 0.5, '#ff9d4d', (b) => {
+      if (typeof stage === 'string') return label(stage, b.x, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
       icon('charge', b.x - (stage ? r * 0.13 : 0), b.y, r * 0.44, '#2b1200', 0.04);
       if (stage) label(stage, b.x + r * 0.17, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
     }, stage ? 0.42 : 0.36);
