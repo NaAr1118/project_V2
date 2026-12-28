@@ -7,7 +7,7 @@ import { skillDamage } from './damage.js';
 import { reroute } from './paths.js';
 import { triggerWatches } from './predict.js';
 import { planSkillOf } from './skills.js';
-import { addLog, barrierAt, foesNear, inBounds, planOf, record, unitAt, unitById, unitLabel } from './state.js';
+import { addLog, barrierAt, foesNear, inBounds, isBeat, planOf, record, unitAt, unitById, unitLabel } from './state.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
 
 /** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
@@ -98,9 +98,16 @@ export function shove(state, jobs, timing) {
 /** 같은 편이 밀었는지 (아군을 비켜 주는 밀치기) */
 const byFriend = (state, { v, by }) => by != null && unitById(state, by).side === v.side;
 
-/** 충전 전투: 밀려나거나 기절하면 충전해 둔 행동을 잃는다. 같은 시기에 발동하는 행동은 그대로 나감 */
+/** 충전 전투·작은 턴 전투: 밀려나거나 기절하면 충전해 둔 행동을 잃는다. 같은 시기에 발동하는 행동은 그대로 나감 */
 function breakPrep(state, v, timing, by) {
   const p = planOf(state, v);
+  if (isBeat(state)) {
+    if (p.action === 'none' || p.timing >= timing) return;
+    p.action = 'none';
+    addLog(state, `    ${unitLabel(state, v)}: 충전을 잃음`);
+    record(state, 'status', { unitId: v.id, text: '충전 잃음', stage: 0, by });
+    return;
+  }
   if (!v.prep || (p.release && p.timing >= timing && p.action !== 'none')) return;
   v.prep = null;
   v.stage = 0;
@@ -125,6 +132,15 @@ export function delayUnit(state, v, power, timing, by) {
   const p = planOf(state, v);
   if (!p || p.timing >= timing || p.action === 'none') {
     addLog(state, `    ${unitLabel(state, v)}은(는) 이미 행동했거나 같은 시기라 효과 없음`);
+  } else if (isBeat(state)) {
+    if (p.delayed) {
+      addLog(state, `    ${unitLabel(state, v)}은(는) 이미 늦춰진 충전이라 효과 없음`);
+      record(state, 'status', { unitId: v.id, text: '이미 늦춰짐', by });
+      return;
+    }
+    Object.assign(p, { timing: p.timing - power, delayed: true });
+    addLog(state, `    ${unitLabel(state, v)}의 발동이 ${power}턴 늦춰짐`);
+    record(state, 'status', { unitId: v.id, text: `${power}턴 늦춰짐`, by });
   } else if (p.timing - power < 1) {
     p.action = 'none';
     addLog(state, `    ${unitLabel(state, v)}의 행동이 취소됨 (시기 1 미만)`);

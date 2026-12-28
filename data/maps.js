@@ -97,11 +97,13 @@ const BASE_MAPS = [
   },
 ];
 
-// 충전 전투의 시험판: 같은 전장과 편성에서 전투 구조만 바꿈 (data/cast.js, src/rules/cast.js)
-const castMap = (from, id, name, description) => ({ ...BASE_MAPS.find((m) => m.id === from), id, name, description, turnMode: 'cast' });
+// 전투 구조의 시험판: 같은 전장과 편성에서 전투 구조만 바꿈
+//   cast 충전 전투 (data/cast.js, src/rules/cast.js) · beat 작은 턴 전투 (data/beat.js, src/rules/beat.js)
+const modeMap = (turnMode, from, id, name, description) => ({ ...BASE_MAPS.find((m) => m.id === from), id, name, description, turnMode });
 
 export const MAPS = [
   ...BASE_MAPS,
-  castMap('field', 'cast4', '충전 전투 · 4명 (시험판)', '행동 대부분을 한 턴 충전 · 4명 대 5기'),
-  castMap('legion', 'cast8', '충전 전투 · 8명 (시험판)', '행동 대부분을 한 턴 충전 · 8명 대 5기'),
+  modeMap('beat', 'field', 'beat4', '작은 턴 전투 · 4명 (시험판)', '행동마다 다른 턴 수를 충전 · 4명 대 5기'),
+  modeMap('cast', 'field', 'cast4', '충전 전투 · 4명 (시험판)', '행동 대부분을 한 턴 충전 · 4명 대 5기'),
+  modeMap('cast', 'legion', 'cast8', '충전 전투 · 8명 (시험판)', '행동 대부분을 한 턴 충전 · 8명 대 5기'),
 ];

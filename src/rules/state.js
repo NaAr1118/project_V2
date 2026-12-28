@@ -18,10 +18,14 @@ export const cellOf = (k) => {
   return { x, y };
 };
 
-/** 그 전투에서 쓰는 데이터. 충전 전투는 캐릭터의 기술이 다름 (data/cast.js) */
+/** 그 전투에서 쓰는 데이터. 충전 전투와 작은 턴 전투는 캐릭터의 기술이 다름 (data/cast.js, data/beat.js) */
 export function battleData(data, mapId) {
-  if (data.maps.find((m) => m.id === mapId)?.turnMode !== 'cast') return data;
-  return { ...data, characters: Object.fromEntries(Object.entries(data.characters).map(([id, c]) => [id, { ...c, ...data.castKits[id] }])) };
+  const mode = data.maps.find((m) => m.id === mapId)?.turnMode;
+  const kits = data.kits[mode];
+  if (!kits) return data;
+  const characters = Object.fromEntries(Object.entries(data.characters).map(([id, c]) => [id, { ...c, ...kits[id] }]));
+  // 시너지는 '한 턴에 모두 한 번씩 행동'을 바탕으로 하므로 작은 턴 전투에서는 쓰지 않음
+  return { ...data, characters, relations: mode === 'beat' ? [] : data.relations };
 }
 
 export function createGame(allData, mapId) {
@@ -50,7 +54,7 @@ export function createGame(allData, mapId) {
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
     // 이 게임의 전투 구조와 지정 방식 (설정을 바꿔도 진행 중인 게임은 그대로)
-    turnMode: map.turnMode ?? data.rules.turnMode ?? 'classic', aimMode: map.turnMode === 'cast' ? 'typed' : data.rules.aimMode ?? 'tile',
+    turnMode: map.turnMode ?? data.rules.turnMode ?? 'classic', aimMode: map.turnMode ? 'typed' : data.rules.aimMode ?? 'tile',
     grades: !!map.grades, // 메이저·마이너 구성의 전투인지 (둘째 기술을 씀)
     turn: 1, phase: 'plan', winner: null, log: [],
     plans: {}, // 캐릭터 id → 행동 계획
@@ -97,6 +101,7 @@ export const maxSpeed = (state) => Math.max(...state.units.map((u) => speedOf(st
  *             next (한 턴에 두 번 행동하는 엘리트의 두 번째 계획. again.js),
  *             boost (강화 이동), dir (방향 지정·돌진의 방향), walked (걷기 시작한 뒤 지나온 칸 수), going (걷는 중인 이동의 정의),
  *             ready (충전 전투: 이번 턴에 충전하는 행동), hold (한 턴 더 충전), release (지난 턴에 충전한 행동을 발동). cast.js
+ *             busy, since, cost, wait (작은 턴 전투). beat.js
  *             watchAct (구역형 예측의 지정 행동), allyId (표적형 예측의 아군), charge (전투 시작 때 고정) }
  */
 export function defaultPlan(state, unit) {
@@ -110,6 +115,13 @@ export function resetPlans(state) {
 
 /** 행동 대부분을 한 턴 충전하는 전투인지 (cast.js) */
 export const isCast = (state) => state.turnMode === 'cast';
+/** 작은 턴 단위로 시간이 흐르는 전투인지 (beat.js) */
+export const isBeat = (state) => state.turnMode === 'beat';
+
+/** 작은 턴 전투: 턴을 행동 시기로 바꾼 값과 그 반대. 시기는 높을수록 먼저이므로 뒤집음 */
+const LAST_TURN = 10000;
+export const timeOf = (turn) => LAST_TURN - turn;
+export const turnOf = (timing) => LAST_TURN - timing;
 
 export const planOf = (state, unit) => state.plans[unit.id];
 export const barrierAt = (state, x, y) => (state.barriers ?? []).some((b) => b.x === x && b.y === y);

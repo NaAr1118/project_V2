@@ -1,16 +1,18 @@
 // 실행 단계: 높은 시기부터 하나씩 처리하고 턴을 넘긴다.
 
+import { runBeat, startBeat } from './beat.js';
 import { queueNext } from './again.js';
 import { loadPreps } from './cast.js';
 import { chargeOf } from './damage.js';
 import { resolveTogether } from './resolve.js';
 import { openResponse, resolveResponses } from './respond.js';
-import { addLog, aliveUnits, planOf, record, resetPlans, unitLabel } from './state.js';
+import { addLog, aliveUnits, isBeat, planOf, record, resetPlans, unitLabel } from './state.js';
 import { actualTiming, checkExample, endExample, startRivalries } from './synergy.js';
 import { markZones, openZones } from './zones.js';
 
 export function startBattle(state) {
   if (state.phase !== 'plan' || state.winner) return false;
+  if (isBeat(state)) return startBeat(state);
   // 충전 단계는 계획 시점 기준으로 고정 (이후 시기가 미뤄져도 늘지 않음)
   for (const u of aliveUnits(state)) {
     const p = planOf(state, u);
@@ -39,6 +41,7 @@ export function startBattle(state) {
  */
 export function runNextTick(state) {
   if (state.phase !== 'execute') return null;
+  if (isBeat(state)) return runBeat(state);
   if (state.response) {
     if (!resolveResponses(state)) return finishTick(state);
     if (state.winner) state.phase = 'over';

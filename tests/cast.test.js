@@ -19,7 +19,7 @@ const lost = (g, u) => stats(g, u).hp - u.hp;
 
 test('기존 전투의 캐릭터 기술은 그대로이고, 충전 전투에서만 바뀐다', () => {
   assert.equal(stats(createGame(GAME_DATA, 'field'), { character: 'sweeper' }).damage, GAME_DATA.characters.sweeper.damage);
-  assert.equal(stats(createGame(GAME_DATA, 'cast4'), { character: 'sweeper' }).damage, GAME_DATA.castKits.sweeper.damage);
+  assert.equal(stats(createGame(GAME_DATA, 'cast4'), { character: 'sweeper' }).damage, GAME_DATA.kits.cast.sweeper.damage);
 });
 
 test('행동 대부분이 충전형이고, 이동을 바로 하는 아군은 둘뿐이다. 적은 모두 충전형', () => {

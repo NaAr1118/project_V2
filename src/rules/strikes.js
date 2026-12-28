@@ -10,7 +10,7 @@ import { triggerWatches } from './predict.js';
 import { delayUnit, knockDest, shove, stunUnit } from './shove.js';
 import { attackOf, baseSkillOf, planSkillOf } from './skills.js';
 import {
-  addLog, aliveUnits, alliesNear, barrierAt, foesNear, inBounds, planOf, record, stats, unitAt, unitLabel,
+  addLog, aliveUnits, alliesNear, barrierAt, foesNear, inBounds, isBeat, planOf, record, stats, unitAt, unitLabel,
 } from './state.js';
 import { chained } from './threat.js';
 import { isBasicOnly, logBasicOnly } from './zones.js';
@@ -170,7 +170,7 @@ function applyHeals(state, heals) {
   for (const { a, ally, amount: power, shield } of heals) {
     if (ally.hp <= 0) continue;
     if (shield) {
-      ally.shield = { amount: Math.max(shield, ally.shield?.amount ?? 0), until: state.turn + 1 };
+      ally.shield = { amount: Math.max(shield, ally.shield?.amount ?? 0), until: state.turn + (isBeat(state) ? state.data.rules.beat.shieldTurns : 1) };
       record(state, 'status', { unitId: ally.id, text: `보호막 ${ally.shield.amount}`, by: a.id });
       addLog(state, `    ${unitLabel(state, ally)}: 보호막 ${ally.shield.amount}`);
     }

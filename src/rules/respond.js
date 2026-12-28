@@ -5,14 +5,16 @@
 import { responsePlan } from './plan.js';
 import { resolveTogether } from './resolve.js';
 import { isSurveying } from './skills.js';
-import { addLog, aliveUnits, defaultPlan, isCast, planOf, stats, unitById, unitLabel } from './state.js';
+import { addLog, aliveUnits, defaultPlan, isBeat, isCast, planOf, stats, unitById, unitLabel } from './state.js';
 import { canStrike, threatens } from './threat.js';
 import { inWatchZone, openZones } from './zones.js';
 
 /** 대응과 바꿀 것이 남아 있는지. 이미 행동했거나(걷는 중 포함), 대기 중이거나, 행동이 취소됐으면 없음. 충전해 둔 것이 있으면 그것을 내놓음 */
 function hasStake(state, unit, timing) {
   const p = planOf(state, unit);
-  if (!p || p.walked || unit.stunned) return false;
+  if (!p || unit.stunned) return false;
+  if (isBeat(state)) return p.busy && p.action !== 'none' && !(p.timing === timing && isSurveying(state, unit));
+  if (p.walked) return false;
   if (unit.prep) return true;
   if (p.action === 'none' || p.timing > timing) return false;
   return p.timing < timing || !isSurveying(state, unit); // 같은 시기의 감시는 이미 켜짐
@@ -20,7 +22,7 @@ function hasStake(state, unit, timing) {
 
 /** 이번 시기에 행동하려는 적 중 감시 구역 안에서 아군을 노리는 적을 찾아 대응을 연다 */
 export function openResponse(state, actors, timing) {
-  const zones = state.zones.filter((z) => z.effect === (isCast(state) ? 'reveal' : 'respond'));
+  const zones = state.zones.filter((z) => z.effect === (isCast(state) || isBeat(state) ? 'reveal' : 'respond'));
   const threats = [];
   const plans = {};
   for (const e of actors) {

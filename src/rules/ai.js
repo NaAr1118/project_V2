@@ -10,12 +10,13 @@
 
 import { hexDistance } from '../hex.js';
 import { attackAim, attackReaches, skillReady, skillTiles, skillAim } from './aim.js';
+import { planBeatSide } from './ai-beat.js';
 import { planCastSide } from './ai-cast.js';
 import { canCharge } from './damage.js';
 import { moveChoices, reachableTiles } from './paths.js';
 import { canChargeUp, planAttack, planCharge, planSkill, planMove, setTiming } from './plan.js';
 import { attackOf, ownSkillOf, heavyOf, planMoveOf, skillOf } from './skills.js';
-import { aliveUnits, cellOf, defaultPlan, isCast, key, planOf, speedOf, stats, unitAt } from './state.js';
+import { aliveUnits, cellOf, defaultPlan, isBeat, isCast, key, planOf, speedOf, stats, unitAt } from './state.js';
 import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
 
 const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
@@ -23,6 +24,7 @@ const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피
 
 export function planSide(state, side) {
   if (isCast(state)) return planCastSide(state, side);
+  if (isBeat(state)) return planBeatSide(state, side);
   const mine = aliveUnits(state).filter((u) => u.side === side);
   const foes = aliveUnits(state).filter((u) => u.side !== side);
   const taken = new Set();

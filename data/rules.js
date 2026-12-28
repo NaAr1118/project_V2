@@ -56,6 +56,10 @@ export const RULES = {
   // 공격한 칸에 아군이 있어도 피해를 줄지
   friendlyFire: false,
 
+  // 작은 턴 전투(맵의 turnMode 'beat', data/beat.js): 상태가 이어지는 턴 수와 제한
+  //   heavyCost : 이만큼 이상 충전한 기술은 큰 기술로 보아 크게 연출
+  beat: { stunTurns: 2, exposeTurns: 4, shieldTurns: 5, heavyCost: 5, maxTurns: 150 },
+
   // 이 턴 수가 지나면 무승부 (0 = 제한 없음)
   maxTurns: 30,
 

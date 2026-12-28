@@ -24,8 +24,8 @@ export function planCastSide(state, side) {
   }
 }
 
-/** 이 계획이 지금 위치에서 얼마나 쓸모 있는지: 줄 피해(남은 체력까지), 쓰러뜨리면 덤, 같은 편이 맞으면 손해 */
-function worth(state, u, plan) {
+/** 이 계획이 지금 위치에서 얼마나 쓸모 있는지: 줄 피해(남은 체력까지), 쓰러뜨리면 덤, 같은 편이 맞으면 손해. weight: 적마다 치는 값 */
+export function worth(state, u, plan, weight = (v) => (v.prep ? 1.3 : 1)) {
   const now = state.plans[u.id];
   state.plans[u.id] = plan;
   const def = planSkillOf(state, u);
@@ -39,7 +39,8 @@ function worth(state, u, plan) {
     if (v.side === u.side && plan.dir == null) continue;
     const full = plan.dir != null || plan.targetId === v.id || (plan.target.x === v.x && plan.target.y === v.y) || def.aim === 'self';
     const hit = Math.min(v.hp, Math.floor((def.power ?? def.damage) * (full ? 1 : def.splash ?? 0.5)));
-    sum += (v.side === u.side ? -1 : v.prep ? 1.3 : 1) * (hit + (hit >= v.hp ? 3 : 0));
+    if (!hit) continue;
+    sum += (v.side === u.side ? -1 : weight(v)) * (hit + (hit >= v.hp ? 3 : 0));
   }
   state.plans[u.id] = now;
   return sum;
@@ -69,9 +70,10 @@ function choose(state, u, foes, taken) {
 }
 
 /** 따져 볼 만한 칸: 방향은 옆 칸만, 범위와 대상은 캐릭터가 있는 칸만 */
-const useful = (state, u, def, c) => (def.aim === 'line' ? hexDistance(u, c) === 1 : def.aim === 'self' || !!unitAt(state, c.x, c.y));
+export const useful = (state, u, def, c) => (def.aim === 'line' ? hexDistance(u, c) === 1 : def.aim === 'self' || !!unitAt(state, c.x, c.y));
 
-function approach(state, u, foes, taken) {
+/** 다음에 때릴 수 있는 자리로 이동하는 계획 */
+export function approach(state, u, foes, taken) {
   const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b) || a.hp - b.hp)[0];
   if (!target) return;
   const reach = hasAttack(state, u) ? attackOf(state, u).range[1] : 3;

@@ -3,7 +3,7 @@
 // 충전 행동 구조(turnMode 'stage'): 쌓은 단계(unit.stage)에 맞는 기술(forms)로 바뀐다.
 // 턴 충전 구조(turnMode 'windup'): 고유 기술 자리에 큰 기술(heavy)이 들어가고 준비('windup')와 발사('fire')로 나뉜다.
 
-import { isCast, planOf, stats } from './state.js';
+import { isBeat, isCast, planOf, stats } from './state.js';
 
 // ---------- 주시자의 감시·예측 ----------
 
@@ -27,13 +27,13 @@ export const ownSkillOf = (state, unit) => stats(state, unit).skill ?? null;
 export const heavyOf = (state, unit) => (state.turnMode === 'windup' && ownSkillOf(state, unit)?.windup) || null;
 
 /** 둘째 기술: 메이저는 자기 역할, 마이너는 다른 역할의 기술 (맵의 grades 가 켜진 전투에서만). 없으면 null */
-export const secondOf = (state, unit) => ((state.grades || isCast(state)) && stats(state, unit).second) || null;
+export const secondOf = (state, unit) => ((state.grades || isCast(state) || isBeat(state)) && stats(state, unit).second) || null;
 
 /** [공격]을 할 수 있는 캐릭터인지 */
 export const hasAttack = (state, unit) => !stats(state, unit).noAttack;
 
 /** 밀치기. 없으면 null */
-export const pushOf = (state, unit) => (['push', 'windup', 'stage', 'cast'].includes(state.turnMode) && stats(state, unit).push) || null;
+export const pushOf = (state, unit) => (['push', 'windup', 'stage', 'cast', 'beat'].includes(state.turnMode) && stats(state, unit).push) || null;
 
 /** 기술 행동의 기본 기술: 큰 기술이 있으면 준비 또는 발사, 아니면 고유 기술 */
 export const defaultSkill = (state, unit) => (heavyOf(state, unit) ? (unit.windup ? 'fire' : 'windup') : null);
@@ -77,10 +77,10 @@ export const attackBoost = (state, unit) => attackOf(state, unit).damage - stats
  */
 export const moveOf = (state, unit, boost = movesBoosted(state, unit)) => (isDodging(state) ? DODGE : formOf(state, { name: '이동', type: 'walk', range: state.data.rules.moveRange, ...stats(state, unit).move, forms: stats(state, unit).moveForms }, boost ? stageOf(state, unit) : 0));
 
-/** 충전 전투의 감시 대응에서 할 수 있는 단 하나의 행동 */
+/** 충전 전투와 작은 턴 전투의 감시 대응에서 할 수 있는 단 하나의 행동 */
 const DODGE = { name: '대응 이동', type: 'walk', range: 1, instant: true, description: '바로 1칸 이동한다.' };
-/** 충전 전투에서 감시 대응을 고르는 중인지 (1칸 이동만 할 수 있음) */
-export const isDodging = (state) => isCast(state) && !!state.response;
+/** 그 전투에서 감시 대응을 고르는 중인지 (1칸 이동만 할 수 있음) */
+export const isDodging = (state) => (isCast(state) || isBeat(state)) && !!state.response;
 
 /** 계획한 이동의 정의. 걷는 중이면 출발할 때의 것 (충전은 첫 칸에서 이미 사라짐) */
 export const planMoveOf = (state, unit, plan = planOf(state, unit)) => plan.going ?? moveOf(state, unit, !!plan.boost);

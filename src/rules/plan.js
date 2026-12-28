@@ -3,7 +3,7 @@
 import { aimCell, aimFields, attackAim, canAttackTile, skillReady, skillTiles, inRange, skillAim, typed } from './aim.js';
 import { reroute, routeTo } from './paths.js';
 import { attackOf, defaultSkill, isDodging, maxStage, moveOf, movesBoosted, planSkillOf, skillOf, stageOf, WATCH_ACTS } from './skills.js';
-import { defaultPlan, inBounds, isCast, planOf, speedOf, unitAt } from './state.js';
+import { defaultPlan, inBounds, isBeat, isCast, planOf, speedOf, timeOf, unitAt } from './state.js';
 import { topTiming } from './synergy.js';
 import { isSeen } from './zones.js';
 
@@ -21,7 +21,8 @@ export const editPlanOf = (state, unit) => state.bonus?.plans[unit.id] ?? state.
 export function canPlan(state, unit) {
   if (state.response) return unit.hp > 0 && !!state.response.plans[unit.id];
   if (state.phase !== 'plan' || unit.hp <= 0 || !state.plans[unit.id]) return false;
-  if (isCast(state) && isSeen(state, unit)) return false; // 드러난 행동은 보인 그대로 발동
+  if (isBeat(state) && unit.stunned) return false;
+  if ((isCast(state) || isBeat(state)) && isSeen(state, unit)) return false; // 드러난 행동은 보인 그대로 발동
   if (!state.detected) return true;
   if (state.bonus) return !!state.bonus.plans[unit.id];
   return !!state.reselect && state.reselect.sides.includes(unit.side) && !state.revealed.includes(unit.id);
@@ -37,11 +38,17 @@ function fillPlan(state, unit, plan, fields) {
   Object.assign(plan, { path: [], target: null, targetId: null, dir: null, skill: null, boost: false, stage: stageOf(state, unit), timing }, fields);
 }
 
+/** 작은 턴 전투: 행동이 소모하는 턴. 일반형 이동은 cost 만큼 준비한 뒤 턴마다 1칸씩 걸음 */
+function beatFields(state, def, fields) {
+  const steps = def.type === 'walk' ? fields.path.length : 0;
+  return { cost: def.cost + steps, steps, since: state.turn, timing: timeOf(state.turn + def.cost + (steps ? 1 : 0)) };
+}
+
 /** 고른 행동을 적는다. 충전 전투에서는 바로 하는 행동(def.instant)이 아니면 이번 턴에 충전하고 다음 턴에 발동 */
 function commit(state, unit, def, fields) {
   const plan = editPlanOf(state, unit);
   if (isCast(state) && !def.instant) fillPlan(state, unit, plan, { action: 'charge', ready: fields });
-  else fillPlan(state, unit, plan, fields);
+  else fillPlan(state, unit, plan, isBeat(state) && !state.response ? { ...fields, wait: false, ...beatFields(state, def, fields) } : fields);
   return true;
 }
 

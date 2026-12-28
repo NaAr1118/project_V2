@@ -18,7 +18,7 @@
 import { hexDistance } from '../hex.js';
 import { settleAims, showForm, spendStage } from './acting.js';
 import { isDetect, isSurveying, ownSkillOf, planMoveOf, skillOf } from './skills.js';
-import { addLog, aliveUnits, planOf, record, unitById, unitLabel } from './state.js';
+import { addLog, aliveUnits, isBeat, planOf, record, unitById, unitLabel } from './state.js';
 
 /** 예측·감시 구역이 덮는 칸인지 */
 export const inWatchZone = (w, x, y) => hexDistance(w, { x, y }) <= w.radius;
@@ -43,8 +43,10 @@ export const chargeBlocked = (state, unit) => inFoeZone(state, unit, (z) => z.au
 /** 상대 감시 구역 때문에 노출된 위치인지 */
 export const exposedByZone = (state, unit) => inFoeZone(state, unit, (z) => z.exposes);
 
-/** 충전 전투: 충전해 둔 행동이 상대의 감시 구역에서 드러나 있는지 */
-export const isSeen = (state, unit) => !!unit.prep && inFoeZone(state, unit, (z) => z.effect === 'reveal');
+/** 충전 중인 행동이 있는지 (충전 전투, 작은 턴 전투) */
+const isCharging = (state, unit) => (isBeat(state) ? planOf(state, unit)?.busy && planOf(state, unit).action !== 'none' : !!unit.prep);
+/** 충전 중인 행동이 상대의 감시 구역에서 드러나 있는지 */
+export const isSeen = (state, unit) => !!isCharging(state, unit) && inFoeZone(state, unit, (z) => z.effect === 'reveal');
 
 /** 감시를 유지한 채 하는 행동인지: 강화 이동(keepZone), 또는 무엇을 해도 감시가 유지되는 캐릭터(skill.steady) */
 export const keepsZone = (state, u, p = planOf(state, u)) => !!ownSkillOf(state, u)?.steady || p.action === 'move' && !!planMoveOf(state, u, p).keepZone;
