@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { focusUnit } from '../src/app/commands.js';
 import { startGame } from '../src/app/flow.js';
 import { app } from '../src/app/store.js';
-import { openMenu, setTimeline, TL_OPEN_MS } from '../src/app/windows.js';
+import { openMenu } from '../src/app/windows.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
 import { pickLayout } from '../src/screens/layout.js';
 import { stage } from '../src/stage/index.js';
@@ -44,7 +44,7 @@ function run(ms, step = 16) {
     drawFrame(mode, step);
   }
 }
-const begin = () => { app.onNewGame = resetFrame; app.onEvents = stage.play; startGame('field'); app.logOpen = false; run(2000); };
+const begin = () => { app.onNewGame = resetFrame; app.onEvents = stage.play; startGame('v1'); app.logOpen = false; run(2000); };
 const spot = (id) => { const h = ui.hits.findLast((x) => x.id === id); return h && [h.x0, h.y0, h.x1, h.y1].map(Math.round); };
 
 test('판은 준비 → 이동 → 가까워지기 순서로 나오고, 들어갈 때는 먼저 멀어진다', () => {
@@ -139,17 +139,6 @@ for (const [name, size] of Object.entries(SIZES)) {
     assert.deepEqual(spot(id), early);
   });
 
-  test(`${name}: 행동 시기 패널은 지정된 대로 움직이는 동안 막히고, 다 움직이면 더 그리지 않는다`, () => {
-    resize(size);
-    begin();
-    setTimeline(true);
-    run(TL_OPEN_MS - 40);
-    assert.equal(spot('tl-start'), undefined);
-    run(500);
-    assert.ok(spot('tl-start'));
-    assert.equal(ui.animating, false, '멈춘 화면은 다시 그리지 않음');
-  });
-
   test(`${name}: 아무 버튼이나 연달아 눌러도 멈추지 않는다`, (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     resize(size);
@@ -163,6 +152,7 @@ for (const [name, size] of Object.entries(SIZES)) {
         const gap = 16 + rnd() * (rnd() < 0.2 ? 700 : 60);
         clock += gap;
         t.mock.timers.tick(Math.round(gap));
+        if (i % 90 === 0 && app.state && !app.menu) focusUnit(app.state.units.find((u) => u.side === 'player' && u.hp > 0)); // 가로 화면에는 캐릭터 줄이 없어 전장에서만 고를 수 있음
         drawFrame(mode, Math.min(50, gap));
         const able = ui.hits.filter((h) => h.onTap && h.id !== 'set-export');
         const h = able[Math.floor(rnd() * able.length)];
@@ -178,7 +168,7 @@ for (const [name, size] of Object.entries(SIZES)) {
         on.onTap?.(p);
         seen.add(on.id);
       }
-      for (const id of ['tl-start', 'hud-menu', 'hud-gear', 'board', 'close-focus']) assert.ok(seen.has(id), `${id} 를 눌러 봄`);
+      for (const id of ['go', 'hud-menu', 'hud-gear', 'board', 'close-focus']) assert.ok(seen.has(id), `${id} 를 눌러 봄`);
     } finally {
       stage.reset();
       t.mock.timers.reset();

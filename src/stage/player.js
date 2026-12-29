@@ -3,7 +3,7 @@
 import { fx } from '../app/fx.js';
 import { app } from '../app/store.js';
 import { ensureToken, syncToken, tokenOf } from '../board/tokens.js';
-import { isBeat, stats, unitById } from '../rules/index.js';
+import { stats, unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { ui } from '../ui/index.js';
 import { time } from './clock.js';
@@ -33,11 +33,11 @@ export function playEvents(done) {
     const { x, y, hp } = ensureToken(u);
     units[u.id] = { x, y, hp };
   }
-  const { cues, length } = buildScene(state.events ?? [], units, {
-    styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, closeup: ui.reduced ? 'off' : fx.closeup, heavy: isBeat(state) ? state.heavy ?? [] : null,
+  const { cues, length } = buildScene(state.events, units, {
+    styleOf: (id) => stats(state, unitById(state, id)).strike, finale: !!state.winner, heavy: ui.reduced || !fx.closeup ? [] : state.heavy,
   });
-  // i: 다음에 일으킬 일, shot: 보여주는 클로즈업, rush: 이 시각까지 빨리 감음. spot·finale·shot·duet 은 cues.js 가 채움
-  playing = { cues, length, done, i: 0, t0: time.clock, spot: [], finale: null, shot: null, duet: null, rush: 0 };
+  // i: 다음에 일으킬 일, shot: 보여주는 클로즈업, rush: 이 시각까지 빨리 감음. spot·finale·shot 은 cues.js 가 채움
+  playing = { cues, length, done, i: 0, t0: time.clock, spot: [], finale: null, shot: null, rush: 0 };
   if (length && state.phase !== 'plan') playSound('tick');
 }
 
@@ -88,10 +88,8 @@ export function closeShot() {
 }
 /** 클로즈업이 끝난 뒤 지난 시간. 화면을 다시 여는 데 씀 (없으면 null) */
 export const sinceShot = () => (playing?.shot && !closeShot() ? time.clock - playing.shot.t0 - playing.shot.ms : null);
-const running = (it) => (it && time.clock < it.t0 + it.ms ? { ...it, at: time.clock - it.t0 } : null);
-export const duetShot = () => running(playing?.duet);
 /** 보고 있는 클로즈업을 빨리 넘김 */
 export function skipShot() {
-  const shown = closeShot() ?? duetShot();
+  const shown = closeShot();
   if (shown) playing.rush = shown.t0 + shown.ms;
 }

@@ -4,8 +4,7 @@ import { GAME_DATA } from '../../data/index.js';
 import { startGame } from '../app/flow.js';
 import { fx, FX_PIECES, setFx } from '../app/fx.js';
 import { resultText } from '../app/hud-text.js';
-import { AIM_MODES, TURN_MODES } from '../app/names.js';
-import { openSettings, setMenuMode } from '../app/settings.js';
+import { openSettings } from '../app/settings.js';
 import { app, human } from '../app/store.js';
 import { openMenu } from '../app/windows.js';
 import { drawMiniMap } from '../board/minimap.js';
@@ -60,13 +59,7 @@ export function drawMenu(mode, open) {
   };
   const options = (tx, y, tw) => {
     const y0 = y;
-    const { turnMode, aimMode } = GAME_DATA.rules;
-    const inner = (yy) => {
-      let h = chooser('m-piece', '말의 모습', FX_PIECES, fx.piece, '전장에 서 있는 말. 전투 중에도 설정에서 바꿀 수 있어요.', tx + 16, yy, tw - 32, (v) => setFx('piece', v)) + 12;
-      h += chooser('m-turn', '전투 구조', TURN_MODES, turnMode, TURN_MODES[turnMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('turnMode', v)) + 12;
-      h += chooser('m-aim', '지정 방식', AIM_MODES, aimMode, AIM_MODES[aimMode][1], tx + 16, yy + h, tw - 32, (v) => setMenuMode('aimMode', v));
-      return h;
-    };
+    const inner = (yy) => chooser('m-piece', '말의 모습', FX_PIECES, fx.piece, '전장에 서 있는 말. 전투 중에도 설정에서 바꿀 수 있어요.', tx + 16, yy, tw - 32, (v) => setFx('piece', v));
     const h = measure(() => inner(0)) + 30;
     plate(tx, y, tw, h, { rivets: false });
     inner(y + 15);
@@ -127,5 +120,5 @@ function resultPlate(m, x, y, w, h, r) {
   para(sub, x + 24, y + h * 0.4, w - 48, { size: 14.5, align: 'center', color: PAL.soft });
   const key = (i, id, by, bh, opts) => rising(m.since, i, x + 24, by, w - 48, bh, () => button(id, x + 24, by, w - 48, bh, opts));
   key(2, 'again', y + h - 130, 54, { primary: true, text: '다시 하기', size: 20, onTap: () => startGame(app.state.mapId) });
-  key(5, 'to-menu', y + h - 68, 48, { text: '맵 선택', onTap: openMenu });
+  key(5, 'to-menu', y + h - 68, 48, { text: '메뉴로', onTap: openMenu });
 }

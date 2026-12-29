@@ -33,7 +33,7 @@ const FIELD_TINT = { ...STYLE_TINT, push: PAL.skill, ram: '#ffc27a' };
 export const tintOf = (style) => FIELD_TINT[style] ?? PLAIN_TINT;
 
 const POP = {
-  dmg: ['#fff', '#b3141a', 27], miss: ['#e6dccb', PAL.ink, 17], heal: ['#8dffb8', '#0b4d2a', 25], status: ['#7ff0dd', '#032a24', 16], synergy: ['#dcff85', '#26330a', 17], skill: ['#ffe2b0', '#5a2a06', 18],
+  dmg: ['#fff', '#b3141a', 27], miss: ['#e6dccb', PAL.ink, 17], heal: ['#8dffb8', '#0b4d2a', 25], status: ['#7ff0dd', '#032a24', 16],
 };
 const dot = (ctx, x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, 7); ctx.fillStyle = color; ctx.fill(); };
 const tokenAt = (id) => { const tk = tokenOf(id); return toScreen(tk.cx, tk.cy); };
@@ -139,22 +139,6 @@ const DRAW = {
       const a = (i / 9) * Math.PI * 2 + e.t0;
       dot(ctx, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8 - px(14) * t, px(9 + 9 * t), 'rgba(235,226,212,.35)'); // 증기
     }
-  },
-  /** 기를 모음: 바깥에서 모여드는 불씨 */
-  gather(e, t, ctx) {
-    const c = tokenAt(e.unitId);
-    ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, t + 0.1));
-    for (let i = 0; i < 12; i++) {
-      const k = (t * 1.4 + speck(e.seed, i)) % 1;
-      const a = (i / 12) * Math.PI * 2 + k;
-      const d = px(HEX) * 1.5 * (1 - k);
-      dot(ctx, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, px(1.5 + 2.5 * k), i % 2 ? PAL.charge : '#ffe7b8');
-    }
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, px(HEX * (1.25 - 0.4 * t)), 0, 7);
-    ctx.strokeStyle = PAL.charge;
-    ctx.lineWidth = px(1.5 + 3 * t);
-    ctx.stroke();
   },
   /** 수리: 떠오르는 톱니 */
   mend(e, t, ctx) {

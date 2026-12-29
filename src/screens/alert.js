@@ -1,4 +1,4 @@
-// 감지·대응 안내판.
+// 감시 대응 안내판.
 
 import { confirmTurn } from '../app/flow.js';
 import { alertInfo } from '../app/hud-text.js';

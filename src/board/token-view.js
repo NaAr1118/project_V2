@@ -1,8 +1,8 @@
 // 말 그리기: 톱니 테두리의 원판, 체력 막대, 상태 표시.
 
-import { isReady, planning, planVisible, waitsOrder } from '../app/phase.js';
+import { planning, waitsOrder } from '../app/phase.js';
 import { app, human, sideColor } from '../app/store.js';
-import { isBeat, isMarked, planOf, stats } from '../rules/index.js';
+import { hasOrder, stats } from '../rules/index.js';
 import { clamp, cutPath, ease, fillRect, gearPath, glow, hpColor, icon, label, notch, PAL, textWidth, tint, ui } from '../ui/index.js';
 import { HEX, px, toScreen } from './camera.js';
 import { tokenOf } from './tokens.js';
@@ -34,15 +34,14 @@ const circle = (x, y, r) => {
   ui.ctx.arc(x, y, r, 0, 7);
 };
 
-/** 지금 행동하는 중 / 추가 행동·대응을 고를 수 있음 / 감지됨 */
+/** 지금 행동하는 중 / 명령이나 대응을 고를 수 있음 / 아군을 노리다 감지됨 */
 export function drawHalo(u, tk, c, r, spot) {
-  const { state } = app;
+  const { response } = app.state;
   const { ctx } = ui;
   const alive = tk.hp > 0;
-  const acting = spot ? spot.includes(u.id)
-    : !isBeat(state) && alive && state.currentTick != null && planOf(state, u)?.timing === state.currentTick && planVisible(u);
-  const canPick = alive && ((planning() && !!(state.bonus ?? state.response)?.plans[u.id]) || (!app.targeting && waitsOrder(u.id)));
-  const seen = alive && ((state.phase === 'plan' && state.revealed.includes(u.id)) || !!state.response?.threats.some((t) => t.enemyId === u.id));
+  const acting = !!spot?.includes(u.id);
+  const canPick = alive && ((planning() && !!response?.plans[u.id]) || (!app.targeting && waitsOrder(u.id)));
+  const seen = alive && !!response?.threats.some((t) => t.enemyId === u.id);
   if (!acting && !canPick && !seen) return;
   circle(c.x, c.y, r * 1.16);
   ctx.strokeStyle = seen && !canPick ? PAL.watch : PAL.gold;
@@ -98,10 +97,10 @@ export function drawHp(u, tk, c, r) {
   label(`+${tk.shield}`, c.x + w / 2 + px(3), y + h / 2, { size: Math.max(10, px(11)), bold: 800, color: '#9fe3ff', stroke: PAL.ink, strokeWidth: 3 });
 }
 
-/** 작은 턴 전투: 턴이 막 바뀌었으면 1, 한 칸 넘어가는 동안 0 으로. 시간표와 충전 표시가 함께 움직임 */
+/** 턴이 막 바뀌었으면 1, 한 칸 넘어가는 동안 0 으로. 시간표와 충전 표시가 함께 움직임 */
 export function turnSlide() {
   const { turn } = app.state;
-  return isBeat(app.state) ? clamp(turn - ease('beat-turn', turn, 360, notch), 0, 1) : 0;
+  return clamp(turn - ease('turn-slide', turn, 360, notch), 0, 1);
 }
 
 /** 명령을 기다리는 캐릭터 위에서 오르내리는 화살표 */
@@ -120,11 +119,9 @@ function drawCall(c, r) {
   ctx.stroke();
 }
 
-/** 준비됨·감시 표식·충전·기절 */
+/** 명령을 내림·충전·기절 */
 export function drawBadges(u, tk, c, r) {
-  const { state } = app;
   const { ctx } = ui;
-  const p = planOf(state, u);
   const badge = (dx, dy, fill, draw, size = 0.36) => {
     const b = { x: c.x + r * dx, y: c.y + r * dy };
     circle(b.x, b.y, r * size);
@@ -135,15 +132,15 @@ export function drawBadges(u, tk, c, r) {
     ctx.stroke();
     draw(b);
   };
-  const { stage } = tk;
-  if (planning() && u.side === human() && isReady(u)) badge(0.8, -0.78, PAL.gold, (b) => icon('check', b.x, b.y, r * 0.5, PAL.ink, 0.2));
-  if (isMarked(state, u) || state.revealed.includes(u.id)) badge(-0.8, -0.78, PAL.watch, (b) => icon('watch', b.x, b.y, r * 0.52, '#1c0f2e', 0.13));
-  if (stage || u.windup || (p?.skill === 'windup' && p.action === 'skill' && planVisible(u))) {
+  const { charge } = tk;
+  if (planning() && u.side === human() && hasOrder(app.state, u)) badge(0.8, -0.78, PAL.gold, (b) => icon('check', b.x, b.y, r * 0.5, PAL.ink, 0.2));
+  if (charge) {
+    const text = { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' };
     badge(0.86, 0.5, '#ff9d4d', (b) => {
-      if (typeof stage === 'string') return label(stage, b.x, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
-      icon('charge', b.x - (stage ? r * 0.13 : 0), b.y, r * 0.44, '#2b1200', 0.04);
-      if (stage) label(stage, b.x + r * 0.17, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
-    }, (stage ? 0.42 : 0.36) * (1 + 0.45 * Math.sin(Math.PI * turnSlide())));
+      if (typeof charge === 'string') return label(charge, b.x, b.y, text);
+      icon('charge', b.x - r * 0.13, b.y, r * 0.44, '#2b1200', 0.04);
+      label(charge, b.x + r * 0.17, b.y, text);
+    }, 0.42 * (1 + 0.45 * Math.sin(Math.PI * turnSlide())));
   }
   if (!app.targeting && waitsOrder(u.id)) drawCall(c, r);
   if (!tk.stunned) return;

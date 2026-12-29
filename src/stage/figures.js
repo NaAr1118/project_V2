@@ -26,9 +26,9 @@ STRIKES.bite = STRIKES.punch;
 
 /** 공격·기술의 모양(style) → 이 캐릭터의 자세 이름 */
 export function strikePose(character, style) {
-  if (style === 'heal' || style === 'watch' || style === 'mark') return 'raise';
-  if (style === 'push') return ['disruptor', 'mender', 'breaker'].includes(character) ? 'swing' : 'thrust';
-  if (style === 'blast') return ['sweeper', 'riveter'].includes(character) ? 'shell' : 'raise';
+  if (style === 'heal' || style === 'watch') return 'raise';
+  if (style === 'push') return ['disruptor', 'mender'].includes(character) ? 'swing' : 'thrust';
+  if (style === 'blast') return character === 'sweeper' ? 'shell' : 'raise';
   if (style === 'delay') return 'spark';
   return STRIKES[style] ? style : 'punch';
 }
@@ -48,14 +48,8 @@ const LOOKS = {
   disruptor: { tall: 0.8, torso: [19, 15, 25], leg: 38, limb: 6, arm: 31, cloth: '#7a4a9c', dark: '#3a2550', trim: '#ff8fd0', skin: '#e6b896', leg2: '#3d3144', hair: '#e0a040' },
   mender: { tall: 1.03, torso: [34, 29, 33], leg: 37, limb: 10, arm: 34, cloth: '#51684f', dark: '#2a362c', trim: '#c9964a', skin: '#c98f6c', leg2: '#37322c', hair: '#c9c6bd' },
   watcher: { tall: 1.06, torso: [21, 14, 31], leg: 46, limb: 6, arm: 35, cloth: '#2f5f73', dark: '#17323f', trim: '#c99cff', skin: '#ecc9ae', leg2: '#20242e', hair: '#2a2338' },
-  riveter: { tall: 0.98, torso: [28, 21, 30], leg: 40, limb: 8, arm: 34, cloth: '#8a6a2f', dark: '#40321a', trim: '#e2b765', skin: '#b97c58', leg2: '#33393f', hair: '#2b2320' },
-  breaker: { tall: 0.97, torso: [23, 17, 29], leg: 42, limb: 7, arm: 35, cloth: '#3f4a52', dark: '#1f262b', trim: '#d24b3e', skin: '#e0b08d', leg2: '#2a2a30', hair: '#57483f' },
-  medic: { tall: 0.94, torso: [22, 19, 29], leg: 39, limb: 6.4, arm: 33, cloth: '#d9d0bb', dark: '#6f8a78', trim: '#5fc48f', skin: '#e8c3a4', leg2: '#4a5a52', hair: '#8c3f2b' },
-  oracle: { tall: 1.02, torso: [19, 14, 30], leg: 44, limb: 5.6, arm: 34, cloth: '#5a4a8c', dark: '#2c2350', trim: '#ffe27a', skin: '#c99a78', leg2: '#241f38', hair: '#e8e2f4' },
   guard: { tall: 0.96, torso: [25, 17, 29], leg: 40, limb: 6, arm: 33, cloth: '#a8573f', dark: '#4e2a22', trim: '#e2b765', skin: '#c9964a', leg2: '#6b4a2b', doll: true },
   golem: { tall: 1.16, torso: [48, 40, 40], leg: 28, limb: 14, arm: 38, cloth: '#6b6258', dark: '#393029', trim: '#b9793a', skin: '#6b6258', leg2: '#4a4139', doll: true, bulk: true },
-  colossus: { tall: 1.34, torso: [54, 44, 42], leg: 30, limb: 16, arm: 41, cloth: '#5a3a34', dark: '#2a1a18', trim: '#e2b765', skin: '#5a3a34', leg2: '#3a2a28', doll: true, bulk: true },
-  duelist: { tall: 1.14, torso: [21, 12, 31], leg: 49, limb: 5, arm: 37, cloth: '#7a1f2b', dark: '#31101a', trim: '#f3d596', skin: '#d8c7a6', leg2: '#2b2024', doll: true },
   sniper: { tall: 1.08, torso: [17, 11, 29], leg: 50, limb: 4.4, arm: 36, cloth: '#8a7a5e', dark: '#453b2d', trim: '#e2b765', skin: '#c9964a', leg2: '#6b4a2b', doll: true },
   hound: { tall: 1, cloth: '#8b5a3c', dark: '#46291d', trim: '#e2b765', beast: true },
 };
@@ -155,38 +149,8 @@ const WEAPONS = {
     rod([4, -6.5], [16, -6.5], 3.6, 4.4, '#2b2622');
   },
 };
-Object.assign(WEAPONS, {
-  riveter() {
-    box(-14, -3.5, 15, 9, '#4a2c1c');
-    box(0, -6.5, 24, 12, '#4d5b66');
-    rod([24, -1], [44, -1], 5, 4.4, '#8d8f93');
-    disc(10, 9, 6.5, PAL.brass, 1.3);
-    for (const x of [6, 13, 20]) disc(x, -7, 1.8, PAL.brassHi, 0.7);
-  },
-  breaker() {
-    rod([-22, 0], [38, 0], 4.6, 4.6, '#6d7479');
-    rod([38, 0], [46, -8], 5, 3.6, '#6d7479');
-    box(-8, -3.2, 14, 6.4, '#b3382e', 1.1);
-  },
-  medic(t) {
-    rod([-12, 0], [28, 0], 5, 4, PAL.brass);
-    rod([28, 0], [38, -6], 4, 2.8, '#8d8f93');
-    disc(2, 5, 4.4, '#5fc48f', 1.1);
-    shine(39, -7, 7 + 2 * Math.sin(t / 60), '#9dffd0dd');
-  },
-  oracle(t) {
-    rod([-26, 0], [32, 0], 3.4, 3, '#4a3b2a');
-    poly([[30, -9], [46, 0], [30, 9]], '#cfe9ff', 1.3);
-    shine(38, 0, 13 + 2 * Math.sin(t / 200), '#ffe27aaa');
-  },
-  duelist() {
-    rod([-8, 0], [4, 0], 4, 4, '#31101a');
-    poly([[4, -8], [8, -8], [8, 8], [4, 8]], PAL.brassHi, 1.1);
-    poly([[8, -3], [58, -1.2], [66, 0], [58, 1.2], [8, 3]], '#e6e9ee', 1.3);
-  },
-});
 /** 무기 끝의 위치 (무기 좌표) */
-const TIPS = { sweeper: 44, disruptor: 8, mender: 40, watcher: 46, guard: 57, golem: 12, sniper: 55, riveter: 45, breaker: 46, medic: 39, oracle: 44, colossus: 14, duelist: 66 };
+const TIPS = { sweeper: 44, disruptor: 8, mender: 40, watcher: 46, guard: 57, golem: 12, sniper: 55 };
 
 function backpack(key, L, t) {
   const [w, , h] = L.torso;
@@ -201,12 +165,6 @@ function backpack(key, L, t) {
   } else if (key === 'mender') {
     rod([-w * 0.45, -h * 0.9], [-w * 0.6, h * 0.1], 13, 15, '#6b4a2b');
     cog(-w * 0.62, -h * 0.35, 8, 10, t / 1500, PAL.brass);
-  } else if (key === 'riveter') {
-    box(-w * 0.95, -h * 0.95, 13, 22, '#6b4a2b');
-    for (const y of [-h * 0.75, -h * 0.45]) disc(-w * 0.72, y, 2, PAL.brassHi, 0.8);
-  } else if (key === 'medic') {
-    rod([-w * 0.75, -h], [-w * 0.75, 0], 13, 13, '#6f8a78');
-    box(-w * 0.75 - 7, -h * 0.6, 14, 3, PAL.brassHi, 0.9);
   } else if (L.bulk) {
     for (const [x, y] of [[-20, -h - 19], [-9, -h - 25]]) rod([x, -h + 4], [x, y], 8, 9.5, '#4c443e');
     for (let i = 0; i < 4; i++) {
@@ -245,30 +203,6 @@ function torso(key, L, t) {
     rod([1, -h], [1, -4], 1.6, 1.6, L.trim);
     for (const y of [-h + 7, -h + 14, -h + 21]) disc(5, y, 1.6, PAL.brassHi, 0.6);
     box(-waist / 2 - 1, -5, waist + 3, 4.4, L.dark, 1.2);
-  } else if (key === 'riveter') {
-    poly([[-2, -h - 2], [w / 2 - 2, -h - 1], [waist / 2 + 2, 12], [-2, 14]], '#5b3a25');
-    rod([-w / 2 + 3, -h], [waist / 2, -5], 4, 4, L.dark);
-    for (const y of [-h + 8, -h + 15]) disc(5, y, 1.7, PAL.brassHi, 0.7);
-    box(-waist / 2 - 1, -5, waist + 3, 5, L.dark, 1.2);
-  } else if (key === 'breaker') {
-    poly([[-waist / 2, -4], [waist / 2, -4], [waist / 2 + 2, 10], [-waist / 2 - 9, 16 + Math.sin(t / 240) * 2]], L.cloth);
-    rod([-w / 2 + 2, -h + 1], [w / 2 - 2, -h + 1], 7, 7, L.trim);
-    rod([w / 2 - 3, -h + 2], [-waist / 2, -5], 3, 3, L.dark);
-  } else if (key === 'medic') {
-    poly([[-waist / 2 - 1, -3], [waist / 2 + 2, -3], [waist / 2 + 6, 25], [-waist / 2 - 8, 27 + Math.sin(t / 280) * 1.5]], L.cloth);
-    box(1, -h + 9, 9, 3, L.trim, 0.6);
-    box(4, -h + 6, 3, 9, L.trim, 0.6);
-    box(-waist / 2 - 1, -5, waist + 3, 5, L.dark, 1.2);
-  } else if (key === 'oracle') {
-    poly([[-w / 2 - 1, -h - 3], [w / 2 + 1, -h - 3], [waist / 2 + 9, 36], [-waist / 2 - 13, 38 + Math.sin(t / 320) * 2]], L.cloth);
-    for (const y of [-h + 8, -h + 18]) rod([-w / 2 + 2, y], [w / 2 - 1, y - 1], 1.6, 1.6, L.trim);
-    poly([[2, -h + 1], [7, -h + 8], [2, -h + 15], [-3, -h + 8]], '#cfe9ff', 0.9);
-  } else if (key === 'duelist') {
-    poly([[-waist / 2 - 2, -3], [waist / 2, -3], [-2, 30], [-waist / 2 - 18, 36 + Math.sin(t / 200) * 3]], L.dark);
-    disc(2, -h * 0.55, 8, '#f6ead2', 1.3);
-    const a = t / 500;
-    rod([2, -h * 0.55], [2 + Math.cos(a) * 6, -h * 0.55 + Math.sin(a) * 6], 1.6, 1, PAL.ink);
-    box(-waist / 2 - 1, -5, waist + 2, 4, L.trim, 1.1);
   } else if (L.bulk) {
     disc(6, -h * 0.46, 13.5, L.dark);
     disc(6, -h * 0.46, 9.5, '#ff8a2e', 1.2);
@@ -333,40 +267,7 @@ function head(key, L, t, hurt) {
     disc(12.4, -12.6, 3.6, PAL.brass, 1.1);
     disc(13.2, -12.6, 2.3, '#efe0ff', 0.6);
     if (!hurt) shine(13.5, -12.6, 7, '#d9b8ff99');
-  } else if (key === 'riveter') {
-    face();
-    poly([[-9, -7], [9, -8], [7, -1], [1, 1], [-6, -2]], L.hair);
-    eye(5.8, -12.4);
-    poly([[-10, -16], [-8, -26], [4, -28], [10, -21], [17, -18.5], [16, -16.5]], '#5b3a25');
-    lens(4, -20, 4, '#ffd98a');
-  } else if (key === 'breaker') {
-    face();
-    eye(5.8, -12);
-    poly([[-10, -15], [-9, -24], [3, -26], [10, -20], [9.5, -16], [0, -17.5], [-5, -11]], L.hair);
-    poly([[-9.5, -8], [9.5, -8.5], [7, -2], [0, 0], [-7, -2]], L.trim);
-  } else if (key === 'medic') {
-    disc(-10, -17, 6, L.hair);
-    face();
-    poly([[-9, -19], [-3, -25], [6, -24], [9.6, -17], [2, -17], [-3, -13], [-9, -10]], L.hair);
-    eye(5.8, -11.6);
-    rod([-9, -18], [9, -20], 3.4, 3.4, '#f2ead8');
-    box(1, -23, 6, 6, L.trim, 0.9);
-  } else if (key === 'oracle') {
-    poly([[-8, -22], [-14, -12], [-13, 8], [-4, 4], [-2, -12]], L.hair);
-    face();
-    poly([[-9, -20], [-3, -25], [6, -24], [9.6, -17], [3, -18], [-2, -12], [-9, -8]], L.hair);
-    eye(6, -11);
-    poly([[-13, -14], [-9, -28], [3, -31], [11, -22], [4, -24], [-5, -21]], L.cloth);
-    disc(7, -18.5, 2.4, L.trim, 0.8);
-  } else if (key === 'duelist') {
-    rod([0, 3], [0, -4], 4, 4, '#59524a');
-    poly([[-8, -4], [-9, -18], [0, -24], [9, -18], [11, -9], [4, -2]], L.skin);
-    box(0, -14, 11, 2.8, PAL.ink, 0);
-    if (!hurt) shine(8, -12.6, 7, '#ff5a4dff');
-    poly([[-3, -23], [-16, -34 + Math.sin(t / 220) * 2], [-22, -22], [-9, -17]], L.cloth);
-    poly([[-9, -17], [0, -25], [9, -18], [9, -16], [0, -20], [-9, -14]], L.trim, 1);
   } else if (L.bulk) {
-    if (key === 'colossus') for (const x of [-9, -1, 7]) box(x, -22, 5, 7, L.trim, 1.1);
     poly([[-11, 3], [-10, -11], [-3, -16], [8, -15], [13, -8], [13, 3]], '#7a7066');
     box(3, -8.4, 10, 4.4, L.dark, 1);
     shine(9, -6.2, hurt ? 4 : 8, '#ffb34dff');

@@ -1,11 +1,10 @@
 // 전장의 말: 문양이 새겨진 장기말, 또는 받침 위의 SD 캐릭터 (fx.piece). 패널에 쓰는 문양도 여기서 그림.
 
 import { fx } from '../app/fx.js';
-import { app, human, sideColor } from '../app/store.js';
+import { human, sideColor } from '../app/store.js';
 import { HEX, px, toScreen } from '../board/camera.js';
 import { drawBadges, drawHalo, drawHp } from '../board/token-view.js';
 import { tokenOf } from '../board/tokens.js';
-import { stats } from '../rules/index.js';
 import { PAL, tint, ui } from '../ui/index.js';
 import { drawEmblem } from './emblems.js';
 import { drawFigure } from './figures.js';
@@ -39,8 +38,7 @@ function piece(u, tk, c, spot) {
   const { ctx } = ui;
   const ground = c.y;
   c.y -= px(tk.lift ?? 0);
-  const { elite } = stats(app.state, u);
-  const r = px(HEX * (elite ? 0.94 : 0.76) * (tk.scale ?? 1));
+  const r = px(HEX * 0.76 * (tk.scale ?? 1));
   const mine = u.side === human();
   const color = sideColor(u.side);
   const sd = fx.piece === 'sd';
@@ -59,26 +57,13 @@ function piece(u, tk, c, spot) {
   face(c.y + thick * 0.6, r * 1.04, tint(color, 0.3), PAL.ink);
   const top = c.y - thick * 0.4;
   const rim = ctx.createLinearGradient(c.x, top - r, c.x, top + r);
-  rim.addColorStop(0, elite ? '#ffe9a8' : mine ? PAL.brassHi : '#a99b92');
-  rim.addColorStop(1, elite ? '#b8741c' : mine ? PAL.brassLo : '#3d322e');
+  rim.addColorStop(0, mine ? PAL.brassHi : '#a99b92');
+  rim.addColorStop(1, mine ? PAL.brassLo : '#3d322e');
   face(top, r * 1.04, rim, PAL.ink);
   const plate = ctx.createLinearGradient(c.x, top - r, c.x, top + r);
   plate.addColorStop(0, tint(color, 1.05));
   plate.addColorStop(1, tint(color, 0.5));
   face(top, r * 0.86, plate, tint(color, 0.3));
-  if (elite) {
-    // 여섯 모서리의 금색 못
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-      ctx.beginPath();
-      ctx.arc(c.x + Math.cos(a) * r * 0.95, top + Math.sin(a) * r * 0.95, r * 0.13, 0, 7);
-      ctx.fillStyle = PAL.gold;
-      ctx.fill();
-      ctx.strokeStyle = PAL.ink;
-      ctx.lineWidth = Math.max(1, px(1));
-      ctx.stroke();
-    }
-  }
   if (tk.flash > 0) face(top, r * 1.04, `rgba(255,244,224,${(0.85 * tk.flash).toFixed(3)})`);
   if (sd) {
     // 받침 위의 SD 캐릭터와 앞쪽의 작은 문양
@@ -100,5 +85,5 @@ function piece(u, tk, c, spot) {
   if (tk.hp > 0) drawBadges(u, tk, c, r);
 }
 
-/** 패널과 행동 시기 표에서 글자 대신 그리는 문양. size: 글자 크기 */
+/** 패널과 시간표에서 글자 대신 그리는 문양. size: 글자 크기 */
 export const drawMark = (character, x, y, size) => drawEmblem(ui.ctx, character, x, y, size * 0.6, '#fff3d8', 'rgba(20,14,10,.75)');

@@ -2,13 +2,10 @@
 
 import { hexDistance, hexLine, hexNeighbors } from '../hex.js';
 import { lineDir, linePath } from './aim.js';
-import { isDodging, moveOf, planMoveOf } from './skills.js';
-import { barrierAt, cellOf, inBounds, key, tilesWhere, unitAt } from './state.js';
+import { moveOf, planMoveOf } from './skills.js';
+import { cellOf, inBounds, key, tilesWhere, unitAt } from './state.js';
 
-function moveCost(state, x, y) {
-  if (barrierAt(state, x, y)) return Infinity;
-  return state.data.terrain[state.grid[y][x]].moveCost ?? Infinity;
-}
+const moveCost = (state, x, y) => state.data.terrain[state.grid[y][x]].moveCost ?? Infinity;
 
 /** 한 칸씩 걸을 때 from 다음으로 고를 수 있는 칸들 */
 export const nextSteps = (state, from) =>
@@ -63,7 +60,7 @@ export function moveTiles(state, unit) {
     });
   }
   const cells = [...reachableTiles(state, unit).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
-  return isDodging(state) ? cells.filter((c) => canDodgeTo(state, unit, c)) : cells;
+  return state.response ? cells.filter((c) => canDodgeTo(state, unit, c)) : cells;
 }
 
 /** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */
@@ -111,6 +108,3 @@ export function reroute(state, unit, plan) {
   const tiles = reachableTiles(state, unit, def.range - (plan.walked ?? 0));
   return tiles.has(key(dest.x, dest.y)) ? pathFrom(tiles, unit, dest.x, dest.y) : null;
 }
-
-/** 시기 timing 에 출발하면 실제로 걷는 칸 수. 시기마다 1칸이라 시기 1 뒤에 남는 칸은 버림 (일반형만) */
-export const walkSteps = (plan, timing) => Math.min(plan.path.length, Math.floor(timing));

@@ -3,9 +3,7 @@
 import { cancelCommand } from './app/commands.js';
 import { confirmTurn } from './app/flow.js';
 import { app } from './app/store.js';
-import { setTimeline } from './app/windows.js';
 import { zoomBoard } from './board/camera.js';
-import { isBeat } from './rules/index.js';
 import { unlockSound } from './sound.js';
 import { clamp, hitAt, pressDown, pressUp, scrollAt, ui } from './ui/index.js';
 
@@ -124,8 +122,7 @@ export function listen(canvas, redraw) {
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!app.state || overlayOpen() || e.pointerType === 'touch') return;
-    if (app.tl.open) setTimeline(false);
-    else cancelCommand();
+    cancelCommand();
   });
 
   window.addEventListener('keydown', (e) => {
@@ -137,11 +134,9 @@ export function listen(canvas, redraw) {
     if (!app.state || overlayOpen() || e.repeat) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      if (isBeat(app.state)) confirmTurn();
-      else setTimeline(!app.tl.open);
+      confirmTurn();
     }
     if (e.key === 'Escape') cancelCommand();
-    if (e.key === 'Enter' && app.tl.open) confirmTurn();
   });
 }
 

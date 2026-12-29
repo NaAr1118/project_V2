@@ -76,8 +76,6 @@ const SOUNDS = {
   clang: () => { for (const [f, v] of [[640, 0.25], [1013, 0.18], [1571, 0.12]]) tone('triangle', f, f * 0.97, 320, v); hiss('highpass', 3000, 2000, 60, 0.3); },
   miss: () => hiss('bandpass', 1500, 500, 170, 0.22),
   heal: () => [523, 659, 784].forEach((f, i) => tone('sine', f, f, 200, 0.22, i * 65)),
-  charge: () => { hiss('bandpass', 500, 3500, 320, 0.3); tone('sawtooth', 110, 330, 320, 0.12); },
-  whistle: () => { for (const f of [740, 932]) tone('triangle', f, f * 1.04, 520, 0.2); hiss('highpass', 2500, 4500, 520, 0.22); },
   note: () => tone('sine', 700, 900, 110, 0.18),
   fall: () => { hiss('lowpass', 1500, 100, 480, 0.6); [900, 700, 520, 380].forEach((f, i) => tone('triangle', f, f * 0.9, 90, 0.16, 60 + i * 70)); },
   win: () => [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, i === 3 ? 700 : 170, 0.3, i * 130)),

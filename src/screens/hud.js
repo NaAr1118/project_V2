@@ -3,18 +3,17 @@
 import { cancelCommand, finishSteps } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
 import { fx, nextSpeed } from '../app/fx.js';
-import { alertInfo, guideText, modeText, phaseText } from '../app/hud-text.js';
-import { battleOrder, battling, responding } from '../app/phase.js';
+import { alertInfo, guideText, phaseText } from '../app/hud-text.js';
+import { battling, responding } from '../app/phase.js';
 import { openSettings } from '../app/settings.js';
-import { app, sideColor } from '../app/store.js';
-import { openMenu, setTimeline } from '../app/windows.js';
-import { isBeat, maxSpeed } from '../rules/index.js';
+import { app } from '../app/store.js';
+import { openMenu } from '../app/windows.js';
 import {
-  button, counter, ease, fillRect, flip, gearPath, hit, icon, label, machine, measure, MECH, mounted, notch, PAL, para, plate, textWidth, ui, well,
+  button, counter, ease, fillRect, flip, gearPath, hit, label, machine, measure, MECH, mounted, notch, PAL, para, plate, textWidth, ui, well,
 } from '../ui/index.js';
-import { drawBeatBar, goKey } from './beat-bar.js';
 import { HUD_H, SIDE_W, SLOT_H } from './layout.js';
 import { iconOver } from './parts.js';
+import { drawTimeline, goKey } from './timeline.js';
 
 /** 턴이 바뀌면 톱니가 뒤로 당겨졌다가 한 칸 넘어가고 숫자 바퀴가 굴러감 */
 function turnGauge(cx, cy, r) {
@@ -67,7 +66,7 @@ function leftPillar(phase, sub) {
   };
   line('phase', phase, { size: 14, title: true, align: 'center' });
   line('phase-sub', sub, { size: 12, bold: 800, color: PAL.gold, align: 'center' });
-  if (!app.targeting) para(modeText(), safe.l + 4, y + 6, SIDE_W - 4, { size: 10.5, color: PAL.muted, align: 'center' });
+  if (!app.targeting) para(app.state.mapName, safe.l + 4, y + 6, SIDE_W - 4, { size: 10.5, color: PAL.muted, align: 'center' });
 }
 
 function topBar(wide, phase, sub) {
@@ -94,40 +93,22 @@ function topBar(wide, phase, sub) {
   if (wide) {
     const w = flip('phase', phase, cy, (t) => label(t, x, cy, { size: 22, title: true }));
     flip('phase-sub', sub, cy, (t) => label(t, x + w + 12, cy + 1, { size: 15, bold: 800, color: PAL.gold }));
-    label(modeText(), bx - 12, cy, { size: 13, color: PAL.muted, align: 'right' });
+    label(app.state.mapName, bx - 12, cy, { size: 13, color: PAL.muted, align: 'right' });
   } else {
     flip('phase', phase, cy - 9, (t) => label(t, x, cy - 9, { size: 17, title: true, max: bx - x }));
     flip('phase-sub', sub, cy + 11, (t) => label(t, x, cy + 11, { size: 12.5, bold: 800, color: PAL.gold, max: bx - x }));
   }
 }
 
-/** 지금 아래쪽 자리에 있어야 하는 것: { 이름: 그릴 때 쓸 값 } */
+/** 지금 아래쪽 자리에 있어야 하는 것: { 이름: 그릴 때 쓸 값 }. 휴대폰 가로에서는 진행·배속 버튼이 시간표가 아니라 오른쪽 기둥에 있음 */
 function slotNow(mode) {
   if (app.state.winner) return {};
-  const now = {};
-  const battle = battling() && (app.showing || !responding());
-  const free = !app.tl.open && !app.tl.anim;
-  if (app.targeting) now.guide = guideText();
-  if (isBeat(app.state)) return { ...now, ...beatSlots(mode, battle) };
-  if (mode === 'short') {
-    if (battle) now.speed = true;
-    if (free) now.toggle = true;
-    return now;
-  }
-  if (!free || (app.targeting && mode === 'tall')) return now;
+  const now = app.targeting ? { guide: guideText() } : {};
+  if (mode === 'short') return { ...now, timeline: true, [battling() && (app.showing || !responding()) ? 'speed' : 'go']: true };
+  if (mode === 'wide') return { ...now, timeline: true };
+  if (app.targeting) return now;
   const alert = alertInfo();
-  if (battle) now.order = true;
-  else if (alert && mode === 'tall') now.alert = { text: alert.button, alone: responding() };
-  else now.toggle = true;
-  return now;
-}
-
-/** 작은 턴 전투: 행동 시기 버튼 대신 시간표. 휴대폰 가로에서는 진행 버튼이 오른쪽 기둥에 있음 */
-function beatSlots(mode, battle) {
-  const alert = alertInfo();
-  if (mode === 'short') return battle ? { beat: true, speed: true } : { beat: true, go: true };
-  if (mode === 'tall' && app.targeting) return {};
-  return alert && mode === 'tall' ? { alert: { text: alert.button, alone: true } } : { beat: true };
+  return alert ? { alert: alert.button } : { timeline: true };
 }
 
 function goSlot(mode, m, spec) {
@@ -135,12 +116,12 @@ function goSlot(mode, m, spec) {
   const box = { x: W - safe.r - SIDE_W + 4, y: H - safe.b - 74, w: SIDE_W - 8, h: 64 };
   mounted(m, spec, 'right', box, () => goKey(box.x, box.y, box.w, box.h));
 }
-const beatSlot = (mode, m, spec) => drawBeatBar(mode, m, spec, speedButton);
+const timelineSlot = (mode, m, spec) => drawTimeline(mode, m, spec, speedButton);
 
-const SLOTS = { beat: beatSlot, go: goSlot, guide: guideSlot, speed: speedSlot, toggle: toggleSlot, order: orderSlot, alert: alertSlot };
+const SLOTS = { timeline: timelineSlot, go: goSlot, guide: guideSlot, speed: speedSlot, alert: alertSlot };
 const slotData = {}; // 들어가는 동안 보여줄 값
 
-/** 아래쪽 버튼 자리: 행동 시기 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */
+/** 아래쪽 자리: 시간표와 진행 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */
 export function drawBottomSlot(mode, open) {
   const now = open ? slotNow(mode) : {};
   for (const [name, draw] of Object.entries(SLOTS)) {
@@ -199,78 +180,15 @@ function speedSlot(mode, m, spec) {
   mounted(m, spec, 'right', box, () => speedButton(box.x, box.y, box.w, box.h));
 }
 
-function toggleSlot(mode, m, spec) {
-  const { W, H, safe } = ui;
-  const onTap = () => setTimeline(true);
-  if (mode === 'short') {
-    const box = { x: W - safe.r - SIDE_W + 4, y: H - safe.b - 74, w: SIDE_W - 8, h: 64 };
-    mounted(m, spec, 'right', box, () => button('tl-toggle', box.x, box.y, box.w, box.h, { primary: true, onTap, draw: (x, y, w, h) => {
-      icon('clock', x + w / 2, y + h * 0.36, 24, '#fff8e6');
-      label('행동 시기', x + w / 2, y + h * 0.76, { size: 13, title: true, align: 'center', color: '#fff8e6', stroke: '#6b3c0b', strokeWidth: 3 });
-    } }));
-    return;
-  }
-  const w = mode === 'tall' ? 190 : 210;
-  const box = { x: W / 2 - w / 2, y: slotY(), w, h: 52 };
-  mounted(m, spec, 'down', box, () => button('tl-toggle', box.x, box.y, w, 52, { primary: true, iconName: 'clock', iconSize: 22, text: '행동 시기', size: 19, onTap }));
-}
-
-function orderSlot(mode, m, spec) {
-  const w = slotW(520);
-  const x = ui.W / 2 - w / 2;
-  const y = slotY();
-  mounted(m, spec, 'down', { x, y, w, h: 52 }, () => {
-    button('tl-toggle', x, y, w - 74, 52, { onTap: () => setTimeline(true), draw: orderBar });
-    speedButton(x + w - 66, y, 66, 52);
-  });
-}
-
-/** 세로 화면에서 감지·대응 안내판이 나와 있을 때 */
-function alertSlot(mode, m, spec, { text, alone }) {
+/** 세로 화면에서 감시 대응 안내판이 나와 있을 때 */
+function alertSlot(mode, m, spec, text) {
   const w = slotW(440);
   const x = ui.W / 2 - w / 2;
   const y = slotY();
-  const left = alone ? 0 : w * 0.42;
-  mounted(m, spec, 'down', { x, y, w, h: 52 }, () => {
-    if (left) button('tl-toggle', x, y, left - 8, 52, { iconName: 'clock', text: '행동 시기', onTap: () => setTimeline(true) });
-    button('alert-go', x + left, y, w - left, 52, { primary: true, text, size: 17, onTap: confirmTurn });
-  });
+  mounted(m, spec, 'down', { x, y, w, h: 52 }, () => button('alert-go', x, y, w, 52, { primary: true, text, size: 17, onTap: confirmTurn }));
 }
 
 const speedButton = (x, y, w, h) => button('fx-speed', x, y, w, h, { onTap: nextSpeed, draw: (bx, by, bw, bh) => {
   flip('speed', fx.speed, by + bh * 0.38, (v) => label(`×${v}`, bx + bw / 2, by + bh * 0.38, { size: 17, title: true, align: 'center', color: PAL.gold }));
   label('배속', bx + bw / 2, by + bh * 0.76, { size: 11, bold: 800, align: 'center', color: PAL.soft });
 } });
-
-/** 전투 중의 행동 순서: 왼쪽(높은 시기)부터 실행. 지금 시기를 밝게, 지난 시기를 어둡게 */
-function orderBar(x, y, w, h) {
-  const order = battleOrder();
-  const now = app.showing?.tick ?? app.state.currentTick;
-  const n = Math.max(maxSpeed(app.state), ...order.map((o) => o.timing));
-  const cw = (w - 14) / n;
-  // 지금 시기를 가리키는 틀이 래칫처럼 한 칸씩 넘어감. 새 전투에서는 처음 자리로 돌아감
-  if (now != null) well(x + 8 + cw * ease('order-now', n - now, 230, notch), y + 4, cw - 2, h - 8, { cut: 5, fill: '#5a4120', edge: PAL.gold });
-  for (let i = 0; i < n; i++) {
-    const timing = n - i;
-    const cx = x + 7 + cw * (i + 0.5);
-    const on = timing === now;
-    const past = now != null && timing > now;
-    label(timing, cx, y + h * 0.3, { size: on ? 17 : 14, title: 'always', align: 'center', color: on ? PAL.gold : PAL.soft, alpha: past ? 0.35 : 1 });
-    const here = order.filter((o) => o.timing === timing);
-    const r = Math.min(6.5, cw * 0.19);
-    const gap = here.length > 1 ? Math.min(r * 2 + 1, (cw - 4 - r * 2) / (here.length - 1)) : 0;
-    ui.ctx.save();
-    if (past) ui.ctx.globalAlpha *= 0.3;
-    here.forEach(({ unit }, j) => {
-      const dx = cx + (j - (here.length - 1) / 2) * gap;
-      ui.ctx.beginPath();
-      ui.ctx.arc(dx, y + h * 0.7, r, 0, 7);
-      ui.ctx.fillStyle = sideColor(unit.side);
-      ui.ctx.fill();
-      ui.ctx.strokeStyle = '#fff';
-      ui.ctx.lineWidth = 1;
-      ui.ctx.stroke();
-    });
-    ui.ctx.restore();
-  }
-}

@@ -33,7 +33,7 @@ export function drawPortrait(area) {
   bigGear(cx, area.y + area.h * 0.5, Math.min(area.h * 0.62, area.w * 0.42), 20, still ? 0 : now / 6000, tint(color, 0.6), 0.55);
   // 상반신은 머리가 위에 닿게, 전신은 발이 아래에 닿게
   const low = u.character === 'hound';
-  const size = low ? Math.min(area.h * 1.25, area.w * 0.78) : area.bust ? area.h * ({ golem: 1.25, colossus: 1.05, duelist: 1.45 }[u.character] ?? 1.62) : Math.min(area.h * 0.84, area.w * 1.5);
+  const size = low ? Math.min(area.h * 1.25, area.w * 0.78) : area.bust ? area.h * (u.character === 'golem' ? 1.25 : 1.62) : Math.min(area.h * 0.84, area.w * 1.5);
   const head = headOf(u.character, size);
   const feet = area.bust && !low ? area.y + 16 + size * 0.2 + head.y : bottom - 14;
   const x = cx - head.x * dir * (area.bust ? 0.6 : 0.2) - (1 - t) * dir * 90;

@@ -28,7 +28,7 @@ export function drawBoard(hover, show) {
     hexMark(x, y, 1, { fill: tint(color, 0.62 * lit) });
     hexMark(x, y, 4, { fill: tint(color, 1.02 * lit), stroke: tint(color, 1.3 * lit), width: 0.8 });
   }
-  drawPlans(!!show.spot);
+  drawPlans();
   // 지금 행동하는 캐릭터를 맨 위에
   const front = (u) => (show.spot?.includes(u.id) ? 1 : 0);
   for (const u of [...state.units].sort((a, b) => front(a) - front(b))) (show.drawUnit ?? drawToken)(u, show.spot);

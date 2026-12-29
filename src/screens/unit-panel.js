@@ -2,7 +2,7 @@
 
 import { actionList, actionTitle } from '../app/action-list.js';
 import { chooseAction, closeFocus } from '../app/commands.js';
-import { AIM_NAME, roleText } from '../app/names.js';
+import { AIM_NAME } from '../app/names.js';
 import { canCommand, waitsOrder } from '../app/phase.js';
 import { app, sideColor } from '../app/store.js';
 import { planLines, skillBlocks, statCells, statusNotes } from '../app/unit-text.js';
@@ -30,7 +30,7 @@ function hpGauge(u, x, y, w, h) {
   label(`HP ${u.hp} / ${max}`, x + w / 2, y + h / 2, { size: h * 0.68, bold: 800, align: 'center', stroke: PAL.ink, strokeWidth: 3 });
 }
 
-const NOTE_COLORS = { charge: ['#2a1a0e', '#b8703a', '#ffd9b8'], watch: ['#1f152c', '#7a52b8', '#e6d3ff'], synergy: ['#1d2410', '#7f9a3a', '#e6f7b8'], plan: ['rgba(10,8,7,.75)', PAL.brassLo, PAL.text] };
+const NOTE_COLORS = { charge: ['#2a1a0e', '#b8703a', '#ffd9b8'], watch: ['#1f152c', '#7a52b8', '#e6d3ff'], plan: ['rgba(10,8,7,.75)', PAL.brassLo, PAL.text] };
 
 /** 색 바탕의 글 상자. lines: [{ text, warn }] */
 function noteBox(tone, lines, x, y, w) {
@@ -45,11 +45,11 @@ function noteBox(tone, lines, x, y, w) {
 function statRow(u, x, y, w, h = 42) {
   const cells = statCells(u);
   const cw = (w - (cells.length - 1) * 4) / cells.length;
-  cells.forEach(([name, v, changed], i) => {
+  cells.forEach(([name, v], i) => {
     const cx = x + i * (cw + 4);
     well(cx, y, cw, h);
     label(name, cx + cw / 2, y + (h < 40 ? 10 : 12), { size: 11, align: 'center', color: PAL.muted });
-    odometer(`stat-${u.id}-${i}`, v, cx + cw / 2, y + h - (h < 40 ? 12 : 14), h < 40 ? 16.5 : 19, { ready: gaugeOn, order: i, size: 17, title: true, color: changed ? PAL.charge : PAL.text, max: cw - 4 });
+    odometer(`stat-${u.id}-${i}`, v, cx + cw / 2, y + h - (h < 40 ? 12 : 14), h < 40 ? 16.5 : 19, { ready: gaugeOn, order: i, size: 17, title: true, color: PAL.text, max: cw - 4 });
   });
   return h;
 }
@@ -60,7 +60,7 @@ function unitHeader(u, x, y, w, r) {
   const tx = x + r * 2 + 12;
   const tw = w - r * 2 - 12;
   label(s.name, tx, y + r * 0.42, { size: 20, title: true, max: tw });
-  const rw = label(roleText(s), tx, y + r * 1.08, { size: 12.5, bold: 800, color: PAL.gold });
+  const rw = label(s.role, tx, y + r * 1.08, { size: 12.5, bold: 800, color: PAL.gold });
   label(`· ${sideName(app.state, u.side)}`, tx + rw + 5, y + r * 1.08, { size: 12.5, color: PAL.muted, max: tw - rw - 5 });
   hpGauge(u, tx, y + r * 1.42, tw, 17);
   return r * 2;
@@ -97,7 +97,7 @@ function actionButtons(u, x, y, w, { cols, brief, tight, live, since = 1e9 }) {
   const up = tight ? 3 : 0;
   const cw = (w - gap * (cols - 1)) / cols;
   const inner = cw - (brief ? 50 : 58);
-  const heights = list.map((a) => (brief ? (a.note?.on ? 66 : 52) - up * 3.5
+  const heights = list.map((a) => (brief ? (a.note ? 66 : 52) - up * 3.5
     : 43 + measure(() => para(a.desc, 0, 0, inner, { size: 12.5 })) + (a.note ? 18 : 0)));
   const y0 = y;
   for (let i = 0; i < list.length; i += cols) {
@@ -107,22 +107,22 @@ function actionButtons(u, x, y, w, { cols, brief, tight, live, since = 1e9 }) {
       const span = cols > 1 && i + j === list.length - 1 && j === 0 ? w : cw; // 홀로 남은 마지막 버튼은 끝까지
       rising(ui.measuring ? 1e9 : since, i + j, x + j * (cw + gap), y, span, h, () => button(`act-${i + j}`, x + j * (cw + gap), y, span, h, {
         tone, cur: a.cur, disabled: a.disabled,
-        onTap: live ? () => chooseAction(a.act, a.watch, a.skill) : undefined,
+        onTap: live ? () => chooseAction(a.act, a) : undefined,
         draw: (bx, by, bw) => {
           const ix = bx + (brief ? 22 : 26);
           icon(a.icon, ix, by + (brief ? 24 - up * 1.5 : 25), brief ? 24 : 28, tone);
           const tx = bx + (brief ? 41 : 49);
           const tw = bw - (brief ? 48 : 58);
           const aw = a.aim && AIM_NAME[a.aim] ? textWidth(AIM_NAME[a.aim], { size: 10.5, bold: 800 }) + 14 : 0;
-          const lw = label(brief ? a.title.replace(/^(이동|공격): /, '') : a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
+          const lw = label(a.title, tx, by + (brief ? 16 - up : 20), { size: brief ? 15.5 : 18, title: true, color: a.tone === 'none' ? PAL.text : tone, max: tw - aw });
           if (aw) chip(AIM_NAME[a.aim], Math.min(tx + lw + 6, tx + tw - aw + 4), by + (brief ? 16 - up : 20), AIM_COLOR[a.aim], { size: 10.5, h: 15 });
           const dim = a.disabled ? PAL.warn : PAL.soft;
           if (brief) {
             label(a.brief, tx, by + 35 - up * 2, { size: 12, color: dim, max: tw });
-            if (a.note?.on) label(a.note.text, tx, by + 51 - up * 2.4, { size: 11.5, bold: 800, color: PAL.charge, max: tw });
+            if (a.note) label(a.note, tx, by + 51 - up * 2.4, { size: 11.5, bold: 800, color: PAL.charge, max: tw });
           } else {
             const dh = para(a.desc, tx, by + 33, inner, { size: 12.5, color: dim });
-            if (a.note) label(a.note.text, tx, by + 33 + dh + 9, { size: 12, bold: a.note.on ? 800 : 600, color: a.note.on ? PAL.charge : '#c98f5c', max: tw });
+            if (a.note) label(a.note, tx, by + 33 + dh + 9, { size: 12, bold: 800, color: PAL.charge, max: tw });
           }
         },
       }));

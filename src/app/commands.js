@@ -1,4 +1,4 @@
-// 선택과 명령 (계획 단계, 감시 대응, 추가 행동)
+// 선택과 명령 (행동 정하기, 감시 대응)
 //
 //   캐릭터 선택 → 확대 + 정보 / 행동 패널
 //   → 행동 버튼 → 확대 해제, 범위 표시 (이전 행동은 취소됨)
@@ -7,8 +7,7 @@
 
 import { hexDistance } from '../hex.js';
 import {
-  dropAct, isBeat, keepOn, planOf, planWait, attackableTiles, attackAim, attackOf, clearPlan, planHold, planRelease, ownSkillOf, skillTiles, isWatchDev, key, moveOf, moveTiles, nextSteps, planAttack, planCharge,
-  planSkill, planMove, skillAim, skillOf, tilesWhere, unitAt, unitById,
+  attackableTiles, attackOf, clearPlan, dropAct, keepOn, key, moveOf, moveTiles, nextSteps, planAttack, planMove, planOf, planSkill, planWait, skillOf, skillTiles, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
 import { planning, waitsOrder } from './phase.js';
 import { app } from './store.js';
@@ -30,67 +29,44 @@ export function closeFocus() {
   changed();
 }
 
-/** 행동 버튼: 이전 행동을 취소하고 범위 선택 상태로 */
-export function chooseAction(action, watchAct, skill) {
+/** 행동 버튼 (action-list.js 의 act). 이전 행동을 취소하고 범위 선택 상태로 */
+export function chooseAction(action, { skill = null, turns = 1 } = {}) {
   const { state } = app;
   const u = unitById(state, app.focusId);
   if (!u || !planning()) return;
-  if (action === 'release' || action === 'hold') {
-    (action === 'hold' ? planHold : planRelease)(state, u);
-    app.focusId = null;
-    return changed();
-  }
   if (action === 'keep' || action === 'wait') {
-    // 작은 턴 전투: 하던 충전으로 되돌리기, 기다리기 (watchAct 자리에 턴 수)
-    if (action === 'wait') planWait(state, u, watchAct);
+    if (action === 'wait') planWait(state, u, turns);
     else if (!planOf(state, u).busy) keepOn(state, u);
     app.focusId = null;
     return changed();
   }
-  if (!(isBeat(state) && dropAct(state, u))) clearPlan(state, u);
-  if (action === 'drop') return changed(); // 충전 전투·작은 턴 전투: 패널을 연 채로 새 행동을 고름
+  if (!dropAct(state, u)) clearPlan(state, u);
+  if (action === 'drop') return changed(); // 패널을 연 채로 새 행동을 고름
   app.focusId = null;
-  if (action === 'charge') {
-    planCharge(state, u);
-    app.targeting = null;
-    return changed();
-  }
   const def = action === 'move' ? moveOf(state, u) : null;
   // steps: 한 칸씩 고르는 중인 경로 (여러 칸을 걷는 이동만)
   const steps = def?.type === 'walk' && def.range > 1 ? [] : null;
-  app.targeting = action === 'none' ? null : { unitId: u.id, action, watchAct, skill, steps };
-  const fixed = app.targeting && fixedTarget(u);
-  if (fixed) {
-    planTarget(u, fixed);
+  app.targeting = action === 'none' ? null : { unitId: u.id, action, skill, steps };
+  if (app.targeting && targetingDef()?.aim === 'self') { // 고를 칸이 없어 바로 확정
+    planTarget(u, u);
     app.targeting = null;
   }
   changed();
 }
 
-/** 지금 고른 기술의 지정 유형. 이동이면 null */
-export function targetingAim() {
-  const { state, targeting } = app;
-  const u = unitById(state, targeting.unitId);
-  if (targeting.action === 'attack') return attackAim(state, u);
-  return targeting.action === 'skill' ? skillAim(state, skillOf(state, u, targeting.skill)) : null;
-}
-
-/** 고를 칸이 없어서 바로 확정하는 행동이면 그 칸, 아니면 null */
-function fixedTarget(u) {
-  const { state, targeting } = app;
-  if (targeting.skill === 'fire') return u.windup; // 준비 때 고정한 칸
-  if (targetingAim() === 'self') return u;
-  // 시기형 예측의 시기는 행동 시기 노브로 정함
-  const dev = ownSkillOf(state, u);
-  return targeting.action === 'skill' && isWatchDev(dev) && dev.mode === 'timing' ? u : null;
+/** 지금 범위를 고르는 공격·기술의 정의. 이동이면 null */
+export function targetingDef() {
+  const { state, targeting: { unitId, action, skill } } = app;
+  const u = unitById(state, unitId);
+  return action === 'attack' ? attackOf(state, u) : action === 'skill' ? skillOf(state, u, skill) : null;
 }
 
 /** 고른 칸으로 계획을 정한다 */
 function planTarget(u, { x, y }) {
   const { state } = app;
-  const { action, watchAct, skill } = app.targeting;
+  const { action, skill } = app.targeting;
   if (action === 'move') planMove(state, u, x, y);
-  else if (action === 'skill') planSkill(state, u, x, y, { watchAct, skill });
+  else if (action === 'skill') planSkill(state, u, x, y, { skill });
   else planAttack(state, u, x, y);
 }
 
@@ -136,9 +112,10 @@ export function targetTiles() {
 /** 대상 지정을 고를 때 옅게 보여줄 사거리 칸 */
 export function rangeTiles() {
   const { state, targeting } = app;
-  if (!targeting || targetingAim() !== 'unit') return [];
+  const def = targeting && targetingDef();
+  if (def?.aim !== 'unit') return [];
   const u = unitById(state, targeting.unitId);
-  const [lo, hi] = (targeting.action === 'attack' ? attackOf(state, u) : skillOf(state, u, targeting.skill)).range;
+  const [lo, hi] = def.range;
   return tilesWhere(state, (x, y) => {
     const d = hexDistance(u, { x, y });
     return d >= lo && d <= hi;

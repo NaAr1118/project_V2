@@ -1,126 +1,95 @@
-// 간단한 AI: 계획 단계에서 한 진영의 행동을 정한다.
-// - 고유 기술(rules.aiSpecials): 크게 다친 아군이 있으면 수리, 두 명 이상 맞힐 수 있으면 범위 공격
-// - 사거리 안에 적이 있으면 그 칸을 공격 (체력이 낮은 적 우선). aiSpecials 면 두 턴에 한 번은 충전
-// - 없으면 가장 가까운 적 쪽으로 이동
-// - 행동 시기는 충전할 때를 빼면 자기 속도 (가장 빠르게)
-// - 턴 충전 구조: 큰 기술은 적이 겹쳐 있거나 공격할 적이 없을 때 준비하고, 목표 칸 주변에 적이 있으면 발사
-//   상대가 충전을 끝냈으면 두 턴에 한 번은 옆으로 피하고(목표 칸은 모름), 공격은 충전 중인 적을 우선
-// - 충전 행동 구조: 공격할 적이 없으면 두 턴에 한 번은 다가가는 대신 충전 (감시 구역 안에서는 하지 않음)
-// - 감시 표식이 붙으면(행동이 공개될 예정) 피하기 쉬운 충전 공격은 하지 않고, 이동할 때는 구역 밖을 고른다
+// 한 진영의 행동을 정하는 AI. 행동을 정할 차례인 캐릭터만 정한다.
+// - 줄 피해를 발동할 때까지의 턴 수로 나눠 비교하고, 오래 걸릴수록 상대가 자리를 비울 것으로 보아 낮게 침
+// - 상대가 무엇을 충전하는지는 보지 않음. 보이는 것(몇 턴째 충전 중인지)만 씀
+// - 충전하던 공격이 헛되게 됐고 아직 한참 남았으면 그만두고 새로 정함 (드러난 행동은 그만둘 수 없음)
 
 import { hexDistance } from '../hex.js';
-import { attackAim, attackReaches, skillReady, skillTiles, skillAim } from './aim.js';
-import { planBeatSide } from './ai-beat.js';
-import { planCastSide } from './ai-cast.js';
-import { canCharge } from './damage.js';
-import { moveChoices, reachableTiles } from './paths.js';
-import { canChargeUp, planAttack, planCharge, planSkill, planMove, setTiming } from './plan.js';
-import { attackOf, ownSkillOf, heavyOf, planMoveOf, skillOf } from './skills.js';
-import { aliveUnits, cellOf, defaultPlan, isBeat, isCast, key, planOf, speedOf, stats, unitAt } from './state.js';
-import { chargeBlocked, inWatchZone, isMarked } from './zones.js';
+import { attackableTiles, attackReaches, skillReady, skillTiles } from './aim.js';
+import { dropAct, hasOrder, isIdle, keepOn, turnsLeft, turnsSpent } from './battle.js';
+import { moveChoices } from './paths.js';
+import { canPlan, planAttack, planMove, planSkill } from './plan.js';
+import { attackOf, planSkillOf, skillOf, usesSkill } from './skills.js';
+import { aliveUnits, defaultPlan, key, planOf, stats, unitAt } from './state.js';
+import { targetsUnit } from './threat.js';
 
-const AI_CHARGE = 2; // 충전할 때 늦추는 시기 수
-const DODGE_RANGE = 3; // 충전을 끝낸 적에게서 이 거리 안이면 피할 수 있음
+const STAY = 0.9; // 한 턴이 지날 때마다 상대가 그 자리에 남아 있을 가능성
+const GIVE_UP = 3; // 이보다 적게 남은 충전은 헛되어도 그대로 둠
 
 export function planSide(state, side) {
-  if (isCast(state)) return planCastSide(state, side);
-  if (isBeat(state)) return planBeatSide(state, side);
-  const mine = aliveUnits(state).filter((u) => u.side === side);
+  const team = aliveUnits(state).filter((v) => v.side === side);
   const foes = aliveUnits(state).filter((u) => u.side !== side);
   const taken = new Set();
-  for (const u of mine) {
-    const end = planUnit(state, u, foes, taken);
-    if (stats(state, u).again) planAgain(state, u, foes, taken, end);
+  for (const u of team) {
+    if (isIdle(state, u) && !hasOrder(state, u)) chooseAct(state, u, foes, taken);
+    else if (planOf(state, u).busy && canPlan(state, u) && usesSkill(planOf(state, u)) && turnsLeft(state, u) >= GIVE_UP && worth(state, u, planOf(state, u)) <= 0) {
+      dropAct(state, u);
+      chooseAct(state, u, foes, taken);
+      if (planOf(state, u).action === 'none') keepOn(state, u);
+    }
   }
 }
 
-/** 한 캐릭터의 행동을 정하고, 그 행동이 끝났을 때 서 있을 칸을 돌려준다 */
-function planUnit(state, u, foes, taken) {
-  const specials = !!state.data.rules.aiSpecials;
-  const stay = { x: u.x, y: u.y };
-  setTiming(state, u, speedOf(state, u));
-  const marked = isMarked(state, u);
-  const slowTurn = isSlowTurn(state, u);
-  if (specials && planAiSkill(state, u, foes)) return stay;
-  if (specials && slowTurn && !u.windup && foes.some((f) => f.windup && hexDistance(u, f) <= DODGE_RANGE) && planDodge(state, u, taken)) return planOf(state, u).path.at(-1);
-  const reach = foes.filter((f) => attackReaches(state, u, f)).sort((a, b) => !!b.windup - !!a.windup || a.hp - b.hp);
-  if (reach.length) {
-    const at = attackAim(state, u) === 'self' ? u : reach[0];
-    planAttack(state, u, at.x, at.y);
-    if (specials && slowTurn && !marked && canCharge(state, u)) setTiming(state, u, speedOf(state, u) - AI_CHARGE);
-    return stay;
+/** 상대가 cost 턴 뒤에도 그 자리에 있을 가능성. 막 충전을 시작한 상대는 자리를 지킬 가능성이 큼 */
+const stays = (state, v, cost) => STAY ** Math.max(0, cost - (turnsSpent(state, v) === 0 ? 1 : 0));
+
+function chooseAct(state, u, foes, taken) {
+  let best = { score: 0, plan: null };
+  const look = (ok) => {
+    const p = planOf(state, u);
+    // 같은 값이면 늘 같은 것만 고르지 않게 조금 흔듦
+    const sway = 1 + ((state.turn * 7 + u.id * 5 + p.cost * 3) % 5) * 0.06;
+    const score = ok ? (worth(state, u, p, (v) => (v.side === u.side || p.targetId != null ? 1 : stays(state, v, p.cost))) / (p.cost + 1)) * sway : 0;
+    if (score > best.score) best = { score, plan: p };
+    state.plans[u.id] = defaultPlan();
+  };
+  state.plans[u.id] = defaultPlan();
+  for (const c of attackableTiles(state, u)) if (useful(state, u, attackOf(state, u), c)) look(planAttack(state, u, c.x, c.y));
+  for (const skill of [null, 'second']) {
+    const def = skillOf(state, u, skill);
+    if (!def || !['blast', 'heal'].includes(def.kind) || !def.power || !skillReady(state, u, skill)) continue;
+    for (const c of skillTiles(state, u, skill)) if (useful(state, u, def, c)) look(planSkill(state, u, c.x, c.y, { skill }));
   }
-  if (specials && slowTurn && !stats(state, u).again && canChargeUp(state, u) && !chargeBlocked(state, u) && planCharge(state, u)) return stay;
-  const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
-  if (!target) return stay;
-  const [, maxR] = attackOf(state, u).range;
+  if (best.plan) state.plans[u.id] = best.plan;
+  else approach(state, u, foes, taken);
+}
+
+/** 이 계획이 지금 위치에서 얼마나 쓸모 있는지: 줄 피해(남은 체력까지), 쓰러뜨리면 덤, 같은 편이 맞으면 손해. weight: 적마다 치는 값 */
+function worth(state, u, plan, weight = () => 1) {
+  const now = state.plans[u.id];
+  state.plans[u.id] = plan;
+  const def = planSkillOf(state, u);
+  let sum = 0;
+  for (const v of aliveUnits(state)) {
+    if (v === u || !targetsUnit(state, u, v)) continue;
+    if (def.kind === 'heal') {
+      if (v.side === u.side) sum += Math.min(def.power, stats(state, v).hp - v.hp) - def.power / 2;
+      continue;
+    }
+    if (v.side === u.side && plan.dir == null) continue;
+    const full = plan.dir != null || plan.targetId === v.id || (plan.target.x === v.x && plan.target.y === v.y) || def.aim === 'self';
+    const hit = Math.min(v.hp, Math.floor((def.power ?? def.damage) * (full ? 1 : def.splash)));
+    if (!hit) continue;
+    sum += (v.side === u.side ? -1 : weight(v)) * (hit + (hit >= v.hp ? 3 : 0));
+  }
+  state.plans[u.id] = now;
+  return sum;
+}
+
+/** 따져 볼 만한 칸: 방향은 옆 칸만, 범위와 대상은 캐릭터가 있는 칸만 */
+const useful = (state, u, def, c) => (def.aim === 'line' ? hexDistance(u, c) === 1 : def.aim === 'self' || !!unitAt(state, c.x, c.y));
+
+/** 다음에 때릴 수 있는 자리로 이동하는 계획 */
+function approach(state, u, foes, taken) {
+  const target = foes.slice().sort((a, b) => hexDistance(u, a) - hexDistance(u, b) || a.hp - b.hp)[0];
+  if (!target) return;
+  const reach = attackOf(state, u).range[1];
   let best = null;
-  for (const { x, y, to, rams } of moveChoices(state, u)) {
-    const k = key(x, y);
-    if (taken.has(k)) continue;
-    const d = hexDistance({ x, y }, target);
-    const watched = marked && state.zones.some((z) => z.side !== u.side && inWatchZone(z, x, y));
-    const score = Math.abs(d - maxR) + (attackReaches(state, u, target, { x, y }) ? 0 : 0.5) + (watched ? 10 : 0) - rams;
-    if (!best || score < best.score) best = { score, to, k };
+  for (const c of moveChoices(state, u)) {
+    if (taken.has(key(c.x, c.y))) continue;
+    const score = Math.abs(hexDistance(c, target) - reach) * 2 - c.rams - (foes.some((f) => attackReaches(state, u, f, c)) ? 3 : 0);
+    if (!best || score < best.score) best = { ...c, score };
   }
-  if (!best) return stay;
-  taken.add(best.k);
+  if (!best || (best.x === u.x && best.y === u.y && !best.rams)) return;
+  taken.add(key(best.x, best.y));
   planMove(state, u, best.to.x, best.to.y);
-  return cellOf(best.k);
-}
-
-/** 두 턴에 한 번 오는, 충전이나 회피를 하는 턴 */
-const isSlowTurn = (state, u) => (state.turn + u.id) % 2 === 1;
-
-/**
- * 한 턴에 두 번 행동하는 캐릭터의 두 번째 행동 (again.js). 첫 행동을 마친 모습이라고 치고 정한다.
- * 충전하는 턴에는 충전으로 끝내서, 다음 턴에 큰 공격이 온다는 것이 전장에 보임
- */
-function planAgain(state, u, foes, taken, end) {
-  const first = planOf(state, u);
-  const now = { x: u.x, y: u.y, stage: u.stage, cooldown: u.cooldown };
-  const steps = first.action === 'move' && planMoveOf(state, u).type === 'walk' ? first.path.length : 1;
-  Object.assign(u, end);
-  if (first.action !== 'none') u.stage = 0;
-  if (first.action === 'skill') u.cooldown = 1;
-  state.plans[u.id] = defaultPlan(state, u);
-  const rest = state.data.rules.aiSpecials && isSlowTurn(state, u) && canChargeUp(state, u) && !chargeBlocked(state, u);
-  if (!rest || !planCharge(state, u)) planUnit(state, u, foes, taken);
-  const timing = Math.min(stats(state, u).again, first.timing - steps);
-  first.next = timing < 1 ? null : { ...planOf(state, u), timing };
-  Object.assign(u, now);
-  state.plans[u.id] = first;
-}
-
-/** 빈 옆 칸으로 비킨다 */
-function planDodge(state, u, taken) {
-  const spots = [...reachableTiles(state, u).keys()].filter((k) => {
-    const { x, y } = cellOf(k);
-    return !unitAt(state, x, y) && !taken.has(k);
-  });
-  if (!spots.length) return false;
-  const k = spots[(state.turn + u.id) % spots.length];
-  taken.add(k);
-  const { x, y } = cellOf(k);
-  return planMove(state, u, x, y);
-}
-
-/** 수리·범위 공격 기술을 쓸 만하면 계획하고 true */
-function planAiSkill(state, u, foes) {
-  const dev = heavyOf(state, u) ? ownSkillOf(state, u) : skillOf(state, u);
-  if (!skillReady(state, u)) return false;
-  const tiles = skillTiles(state, u);
-  if (dev.kind === 'heal') {
-    const lost = (t) => { const a = unitAt(state, t.x, t.y); return stats(state, a).hp - a.hp; };
-    if (skillAim(state, dev) === 'self') return aliveUnits(state).some((a) => a.side === u.side && hexDistance(u, a) <= 1 && lost(a) >= dev.power) && planSkill(state, u, u.x, u.y);
-    const best = tiles.sort((a, b) => lost(b) - lost(a))[0];
-    return !!best && lost(best) >= dev.power && planSkill(state, u, best.x, best.y);
-  }
-  if (dev.kind === 'blast') {
-    const caught = (t) => foes.filter((f) => hexDistance(t, f) <= (dev.splashRadius ?? 1)).length;
-    if (u.windup) return caught(u.windup) > 0 && planSkill(state, u, u.windup.x, u.windup.y);
-    const best = tiles.filter((t) => foes.some((f) => f.x === t.x && f.y === t.y)).sort((a, b) => caught(b) - caught(a))[0];
-    return !!best && caught(best) >= (heavyOf(state, u) && !foes.some((f) => attackReaches(state, u, f)) ? 1 : 2) && planSkill(state, u, best.x, best.y);
-  }
-  return false;
 }

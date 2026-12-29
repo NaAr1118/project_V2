@@ -69,12 +69,6 @@ export function drawAround(center, radius, col) {
 // 이름표는 말에 가리지 않게 모아 두었다가 맨 위에 그린다. 겹치면 위로 밀어 올림
 let tags = [];
 export const tag = (str, c, dy, color) => tags.push({ str, x: c.x, y: c.y + px(HEX * dy), color });
-/** draw 가 붙이는 이름표를 버림 */
-export function withoutTags(draw) {
-  const kept = tags.length;
-  draw();
-  tags.length = kept;
-}
 
 export function drawTags() {
   const size = clamp(px(11.5), 11, 18);

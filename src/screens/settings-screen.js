@@ -1,16 +1,13 @@
 // 설정 화면.
 
 import { GAME_DATA } from '../../data/index.js';
-import { fx, FX_CLOSEUPS, FX_PIECES, FX_SPEEDS, nextCloseup, nextSpeed, setFx } from '../app/fx.js';
-import { AIM_MODES, skillDesc, synergyDesc, TURN_MODES, WATCH_MODE_NAME } from '../app/names.js';
-import {
-  applySettings, exportSettings, relationOptions, resetSettings, SETTING_FIELDS, stepDraft, watchSkill,
-} from '../app/settings.js';
+import { fx, FX_PIECES, FX_SPEEDS, nextSpeed, setFx } from '../app/fx.js';
+import { applySettings, exportSettings, resetSettings, SETTING_FIELDS, stepDraft } from '../app/settings.js';
 import { aiSide, app, human, sideColor } from '../app/store.js';
 import {
   blockAll, button, charMark, counter, fillRect, flip, label, machine, MECH, mounted, PAL, para, plate, resetScroll, scrollArea, ui, well,
 } from '../ui/index.js';
-import { chooser, dim, toggle } from './parts.js';
+import { dim, toggle } from './parts.js';
 
 /** 설정: 사슬에 매달린 큰 판이 위에서 한 마디씩 내려옴 */
 export function drawSettings(mode) {
@@ -50,7 +47,6 @@ function settingsPlate(mode, x, top, w, h, pad) {
 function settingsBody(x, y, w) {
   const { draft } = app;
   const y0 = y;
-  const pick = (f) => (v) => { draft[f] = v; app.onChange(); };
   y += para('적용하면 새 게임이 시작되고, 이 브라우저에만 저장돼요. 마음에 드는 값은 "설정 내보내기"로 복사해 Claude에게 붙여 넣으면 게임 파일에 반영해 드려요.', x, y, w, { size: 13, color: PAL.soft }) + 14;
 
   // 전투 연출: 누르면 바로 적용
@@ -58,29 +54,8 @@ function settingsBody(x, y, w) {
   fillRect(x, y, w, 1, PAL.brassLo);
   y += 14;
 
-  // 규칙: 넓으면 두 칸
-  const cols = w > 640 ? 2 : 1;
-  const cw = (w - (cols - 1) * 24) / cols;
-  const rules = [
-    (rx, ry) => chooser('s-turn', '전투 구조', TURN_MODES, draft.turnMode, TURN_MODES[draft.turnMode][1], rx, ry, cw, pick('turnMode')),
-    (rx, ry) => chooser('s-aim', '지정 방식', AIM_MODES, draft.aimMode, AIM_MODES[draft.aimMode][1], rx, ry, cw, pick('aimMode')),
-    (rx, ry) => chooser('s-watch', '주시자 효과', WATCH_MODE_NAME, draft.watchMode, skillDesc({ ...watchSkill(), mode: draft.watchMode }), rx, ry, cw, pick('watchMode')),
-    (rx, ry) => chooser('s-rival', '라이벌 관계 (과열 경쟁)', relationOptions('rival'), draft.rival, synergyDesc('rivalry'), rx, ry, cw, pick('rival')),
-    (rx, ry) => chooser('s-admire', '동경 관계 (본보기)', relationOptions('admire'), draft.admire, synergyDesc('example'), rx, ry, cw, pick('admire')),
-    (rx, ry) => {
-      label('적이 고유 기술·충전 사용', rx + 2, ry + 9, { size: 13, bold: 800, color: PAL.brassHi });
-      toggle('s-ai', rx, ry + 22, cw, draft.aiSpecials, () => pick('aiSpecials')(!draft.aiSpecials));
-      return 74;
-    },
-  ];
-  for (let i = 0; i < rules.length; i += cols) {
-    y += Math.max(...rules.slice(i, i + cols).map((r, j) => r(x + j * (cw + 24), y))) + 16;
-  }
-
   // 캐릭터 고르기
-  fillRect(x, y, w, 1, PAL.brassLo);
-  y += 14;
-  const ids = Object.keys(draft.chars);
+  const ids = Object.keys(draft);
   const per = Math.max(4, Math.min(ids.length, Math.floor((w + 6) / 84)));
   const tw = (w - (per - 1) * 6) / per;
   ids.forEach((id, i) => {
@@ -104,7 +79,7 @@ function settingsBody(x, y, w) {
   y += 30;
 
   // 능력치
-  const vals = draft.chars[app.draftId];
+  const vals = draft[app.draftId];
   const fields = SETTING_FIELDS.filter(([f]) => vals[f] != null);
   const fc = Math.max(2, Math.floor((w + 14) / 200));
   const fw = (w - (fc - 1) * 14) / fc;
@@ -131,11 +106,11 @@ function battleFx(x, y, w) {
     draw(cx, cy + 22, cw);
   };
   cell(0, '속도', (cx, cy, full) => button('fx-pace', cx, cy, full, 46, { text: `×${fx.speed} ${FX_SPEEDS[fx.speed]}`, size: 16, onTap: nextSpeed }));
-  cell(1, '특수 연출', (cx, cy, full) => button('fx-close', cx, cy, full, 46, { text: FX_CLOSEUPS[fx.closeup], size: full < 190 ? 13 : 16, onTap: nextCloseup }));
+  cell(1, '큰 기술 클로즈업', (cx, cy, full) => toggle('fx-close', cx, cy, full, fx.closeup, () => setFx('closeup', !fx.closeup)));
   cell(2, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
   cell(3, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
   cell(4, '말의 모습', (cx, cy) => button('fx-piece', cx, cy, w, 46, { text: FX_PIECES[fx.piece], size: 16, onTap: () => setFx('piece', fx.piece === 'sd' ? 'crest' : 'sd') }));
-  cell(6, '명령을 마치면 자동 진행 (작은 턴 전투)', (cx, cy) => toggle('fx-auto', cx, cy, w, fx.auto, () => setFx('auto', !fx.auto)));
-  cell(8, '명령할 캐릭터를 바로 크게 (작은 턴 전투)', (cx, cy) => toggle('fx-focus', cx, cy, w, fx.focus, () => setFx('focus', !fx.focus)));
+  cell(6, '명령을 마치면 자동 진행', (cx, cy) => toggle('fx-auto', cx, cy, w, fx.auto, () => setFx('auto', !fx.auto)));
+  cell(8, '명령할 캐릭터를 바로 크게', (cx, cy) => toggle('fx-focus', cx, cy, w, fx.focus, () => setFx('focus', !fx.focus)));
   return 384 + y - y0;
 }

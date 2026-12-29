@@ -1,4 +1,4 @@
-// 클로즈업: 혼자 행동하는 캐릭터(또는 2단계 기술)를 전장 위의 무대에서 크게 보여줍니다.
+// 클로즈업: 큰 기술을 쓰는 캐릭터를 전장 위의 무대에서 크게 보여줍니다.
 // 언제 나오고 얼마나 걸리는지는 scene.js(close), 캐릭터 모습은 figures.js, 시계는 clock.js.
 //
 // 흐름: 행동하는 캐릭터에게 다가감(이름) → 준비 자세 → 카메라가 물러나며 상대가 보임 → 맞음 + 피해량
@@ -207,8 +207,8 @@ function drawImpact({ u, shot, t, since, dir, size, ground, home, melee, blow, c
   }
 }
 
-/** 캐릭터와 기술의 이름 */
-function drawTitle({ u, shot, t, dir, bh, cy, fs }) {
+/** 캐릭터의 이름 */
+function drawTitle({ u, t, dir, bh, cy, fs }) {
   const { W, safe } = ui;
   const me = stats(app.state, u);
   const left = dir > 0;
@@ -217,10 +217,6 @@ function drawTitle({ u, shot, t, dir, bh, cy, fs }) {
   const top = cy - bh / 2 + (left ? SLANT : -SLANT) + fs * 1.05;
   const align = left ? 'left' : 'right';
   label(`${me.role} · ${me.name}`, x0 + slide, top, { size: fs * 0.72, bold: 800, align, color: PAL.text, stroke: PAL.ink, strokeWidth: 4 });
-  if (shot.name) {
-    const grow = shot.big ? 1.45 : 1.1;
-    label(shot.name, x0 + slide * 1.4, top + fs * (0.65 + grow * 0.55), { size: fs * grow, title: 'always', align, color: PAL.gold, stroke: PAL.ink, strokeWidth: 6, max: W - 40 });
-  }
 }
 
 /** 머리 위의 체력과 피해량 */

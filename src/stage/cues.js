@@ -1,5 +1,5 @@
 // 순서표의 일 하나하나를 화면과 소리로 보여주는 방법. 일의 종류와 값은 scene.js 의 설명 참고.
-// 보이는 값(위치·체력·단계)은 말(board/tokens.js)에 바로 적고, 움직임은 pose.js, 전장 위 효과는 effects.js 에 맡깁니다.
+// 보이는 값(위치·체력·충전)은 말(board/tokens.js)에 바로 적고, 움직임은 pose.js, 전장 위 효과는 effects.js 에 맡깁니다.
 
 import { fx } from '../app/fx.js';
 import { app, sideColor } from '../app/store.js';
@@ -8,7 +8,6 @@ import { unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { PAL, ui } from '../ui/index.js';
 import { time } from './clock.js';
-import { showCutin } from './cutin.js';
 import { effect, popText, tintOf } from './effects.js';
 import { addMove, fallToken, flashToken, toward } from './pose.js';
 import { motionAct, motionFall, motionHurt, motionWalk } from './sd-motion.js';
@@ -36,32 +35,15 @@ const CUES = {
   finale(c, tk, playing) { playing.finale = { x: c.x, y: c.y, zoom: 1.3 }; },
   close(c, tk, playing) {
     playing.shot = { ...c, t0: time.clock };
-    playSound(c.big ? 'whistle' : 'leap');
-  },
-
-  duet(c, tk, playing) {
-    playing.duet = { ...c, t0: time.clock };
-    playSound('whistle');
+    playSound('leap');
   },
 
   // ---------- 알림 ----------
-  pop(c, tk) {
-    popText(tk.x, tk.y, c.kind, c.text);
-    if (c.kind === 'synergy') playSound('note');
-  },
-  stage(c, tk) { tk.stage = c.stage; },
+  pop(c, tk) { popText(tk.x, tk.y, 'status', c.text); },
+  lost(c, tk) { tk.charge = 0; },
   pulse(c) {
-    effect(700, 'ring', { x: c.x, y: c.y, radius: c.radius, color: c.kind === 'watch' ? PAL.watch : PAL.skill });
+    effect(700, 'ring', { x: c.x, y: c.y, radius: 1, color: c.kind === 'watch' ? PAL.watch : PAL.skill });
     playSound('note');
-  },
-  glow(c) {
-    flourish(c.ms, 'gather', { unitId: c.unitId, seed: time.clock });
-    playSound('charge');
-  },
-  cutin(c, tk) {
-    if (calm()) popText(tk.x, tk.y, 'skill', c.name);
-    else showCutin(c.unitId, c.name, c.ms / fx.speed);
-    playSound('whistle');
   },
 
   // ---------- 움직임 ----------
