@@ -107,26 +107,42 @@ test('밀려난 적은 충전을 잃고, 밀린 아군은 지킨다', () => {
   }
 });
 
-test('감시 구역 안의 적은 드러나고, 노려진 아군은 1칸 피하는 대신 충전을 잃는다', () => {
+test('감시: 발동하는 순간 범위 안의 적이 충전하던 행동만 공개하고, 구역은 남지 않는다', () => {
+  const [g, of] = setup({ watcher: [1, 3], golem: [5, 3], sniper: [10, 3] });
+  const [w, foe, far] = [of('watcher'), of('golem'), of('sniper')];
+  assert.ok(planSkill(g, w, 5, 3));
+  assert.ok(planAttack(g, foe, 5, 3)); // 지면 강타 4턴
+  assert.ok(planAttack(g, far, 9, 3)); // 고압탄 5턴
+  assert.ok(!isSeen(g, foe));
+  pass(g, 1);
+  assert.deepEqual([isSeen(g, foe), isSeen(g, far)], [true, false]);
+  foe.x = 9; // 범위를 떠나도 그 행동은 계속 보이고, 나중에 들어온 적은 보이지 않음
+  far.x = 5;
+  pass(g, 2);
+  assert.deepEqual([isSeen(g, foe), isSeen(g, far)], [true, false]);
+  foe.x = 5;
+  pass(g, 1);
+  assert.ok(planAttack(g, foe, 5, 3)); // 새로 정한 행동은 보이지 않음
+  pass(g, 1);
+  assert.ok(!isSeen(g, foe));
+});
+
+test('감시는 적의 충전을 막지 않고, 노려진 아군도 그대로 맞는다', () => {
   const [g, of] = setup({ watcher: [1, 3], sweeper: [4, 3], golem: [5, 3] });
   const [w, s, foe] = [of('watcher'), of('sweeper'), of('golem')];
   assert.ok(planSkill(g, w, 5, 3));
-  assert.ok(planAttack(g, foe, 5, 3)); // 지면 강타 4턴
-  assert.ok(planSkill(g, s, 5, 3, { skill: 'second' })); // 보일러 폭발 8턴
-  assert.ok(!isSeen(g, foe));
-  startBattle(g);
-  while (!g.response) {
-    if (g.phase === 'plan') { planWait(g, w, 3); startBattle(g); }
-    runNextTurn(g);
-  }
+  assert.ok(planAttack(g, foe, 5, 3));
+  assert.ok(planSkill(g, s, 5, 3, { skill: 'second' }));
+  pass(g, 1);
   assert.ok(isSeen(g, foe));
-  assert.ok(g.response.plans[s.id]);
-  const hp = s.hp;
-  assert.ok(planMove(g, s, 3, 3));
-  runNextTurn(g);
-  while (g.resume) runNextTurn(g);
-  assert.deepEqual([s.x, s.hp], [3, hp]);
-  assert.ok(isIdle(g, s));
+  assert.equal(turnsLeft(g, foe), 3);
+  assert.ok(dropAct(g, foe)); // 공개된 행동도 그만둘 수 있음
+  assert.ok(!isSeen(g, foe));
+  assert.ok(keepOn(g, foe));
+  assert.ok(isSeen(g, foe));
+  pass(g, 3); // 멈추지 않고 발동
+  assert.equal(s.hp, stats(g, s).hp - attackOf(g, foe).damage);
+  assert.deepEqual([planOf(g, s).skill, turnsLeft(g, s)], ['second', 4]);
 });
 
 test('자동 대전이 끝까지 진행되고, 아무도 두 번 정하지 못한 채 멈추지 않는다', () => {
@@ -334,32 +350,4 @@ test('밀치기 충돌: 뒤가 막혀 있으면 밀리지 않고 기절해 2턴 
   assert.deepEqual([foe.x, foe.stunned, planOf(g, foe).action], [4, true, 'none']);
   pass(g, 2);
   assert.ok(isIdle(g, foe));
-});
-
-test('주시자가 쓰러지면 감시 구역도 사라지고, 다른 행동을 하는 동안에는 유지된다', () => {
-  const [g, of] = setup({ watcher: [3, 3], mender: [0, 0], golem: [6, 3] });
-  const w = of('watcher');
-  assert.ok(planSkill(g, w, 6, 3));
-  pass(g, 1);
-  assert.ok(planMove(g, w, 2, 3));
-  pass(g, 3);
-  assert.equal(g.zones.length, 1);
-  w.hp = 1;
-  assert.ok(planSkill(g, of('golem'), 3, 3));
-  w.x = 3;
-  pass(g, 7);
-  assert.deepEqual([w.hp, g.zones.length], [0, 0]);
-});
-
-test('감시 대응: 고르지 않으면 원래 행동을 그대로 이어 간다', () => {
-  const [g, of] = setup({ watcher: [1, 3], sweeper: [4, 3], golem: [5, 3] });
-  const s = of('sweeper');
-  planSkill(g, of('watcher'), 5, 3);
-  planAttack(g, of('golem'), 5, 3);
-  planSkill(g, s, 5, 3, { skill: 'second' });
-  startBattle(g);
-  while (!g.response) { if (g.phase === 'plan') { planWait(g, of('watcher'), 3); startBattle(g); } runNextTurn(g); }
-  runNextTurn(g);
-  assert.equal(s.hp, stats(g, s).hp - attackOf(g, of('golem')).damage);
-  assert.deepEqual([planOf(g, s).skill, turnsLeft(g, s)], ['second', 4]);
 });

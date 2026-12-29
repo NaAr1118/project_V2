@@ -3,14 +3,14 @@
 // 큰 기술(heavy)은 전장 대신 캐릭터를 크게 보여준다 (close, 그리기: closeup.js)
 //
 // 규칙에서는 같은 턴의 행동이 동시에 처리되지만, 화면에서는 알아볼 수 있게 나누어 보여준다.
-//   감시 구역 → 밀치기 → 공격·기술(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
+//   감시 → 밀치기 → 공격·기술(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
 //   → 이동(걷기와 도약은 모두 함께, 돌진은 이어서 부딪히는 순서대로) → 도착한 자리의 수리 → 쓰러짐
 // 쓰러짐을 뒤에 모으는 것은, 같은 턴에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
 
 import { isMelee } from './styles.js';
 
 export const SCENE_MS = {
-  note: 420, step: 150, leap: 340, settle: 90, // 글과 구역 표시, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
+  note: 420, step: 150, leap: 340, settle: 90, // 글과 범위 표시, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
   dash: 95, ram: 130, ramRest: 200, // 돌진 한 칸, 부딪힐 때까지, 부딪힌 뒤
   strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
   closeIn: 800, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 맞은 뒤, 전장으로
@@ -27,7 +27,7 @@ export const SCENE_MS = {
  *
  * 일의 종류 (type). 화면에 보여주는 방법은 cues.js 에 같은 이름으로 있음
  *   spot { ids } 지금 행동하는 캐릭터들            finale { x, y } 승부를 낸 곳            close { unitId, cast, style … } 클로즈업
- *   pop { unitId, text } 떠오르는 글               lost { unitId } 충전을 잃음       pulse { kind, x, y } 구역 표시
+ *   pop { unitId, text } 떠오르는 글               lost { unitId } 충전을 잃음       pulse { kind, x, y, radius } 범위 표시
  *   path { unitId, cells, ms, leap, slide } 이동   act { unitId, from, to, style, self, ms } 공격 동작
  *   impact { x, y, style, radius … } 닿은 순간      hit { unitId, damage, from } 피해         miss { x, y } 빗나감
  *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
@@ -53,7 +53,7 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
     if (e.lost) add(at, 'lost', { unitId: e.unitId });
   };
 
-  // 처리 순서의 경계(mark)로 나눔. 첫 경계 앞은 감시 구역
+  // 처리 순서의 경계(mark)로 나눔. 첫 경계 앞은 감시
   const parts = { before: [], moves: [], pushes: [], actions: [], after: [] };
   let part = 'before';
   for (const e of events) {
@@ -61,11 +61,11 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
     else parts[part].push(e);
   }
 
-  // ---------- 감시 구역 ----------
+  // ---------- 감시 ----------
   if (parts.before.length) {
     for (const e of parts.before) {
       if (e.type === 'status') pop(t, e);
-      else if (e.type === 'cast') add(t, 'pulse', { kind: e.kind, x: e.x, y: e.y });
+      else if (e.type === 'cast') add(t, 'pulse', { kind: e.kind, x: e.x, y: e.y, radius: e.radius });
     }
     t += M.note;
   }

@@ -5,7 +5,6 @@ import { app } from './app/store.js';
 import { drawBoard } from './board/board.js';
 import { resetView, tileAt, updateView } from './board/camera.js';
 import { resetTokens, updateTokens } from './board/tokens.js';
-import { drawAlert } from './screens/alert.js';
 import { drawBackdrop } from './screens/backdrop.js';
 import { boardFrame } from './screens/board-frame.js';
 import { drawBottomSlot, drawHud } from './screens/hud.js';
@@ -55,7 +54,6 @@ function drawGame(mode, dt, held, pointing, deck) {
   drawHud(mode, open);
   drawBottomSlot(mode, open);
   drawTurnMark();
-  drawAlert(mode);
   drawLog(mode);
   drawUnitPanels(mode);
   stage.drawFront();

@@ -1,4 +1,4 @@
-// 선택과 명령 (행동 정하기, 감시 대응)
+// 선택과 명령 (행동 정하기)
 //
 //   캐릭터 선택 → 확대 + 정보 / 행동 패널
 //   → 행동 버튼 → 확대 해제, 범위 표시 (이전 행동은 취소됨)
@@ -44,8 +44,8 @@ export function chooseAction(action, { skill = null, turns = 1 } = {}) {
   const def = action === 'move' ? moveOf(state, u) : null;
   // steps: 한 칸씩 고르는 중인 경로 (여러 칸을 걷는 이동만)
   const steps = def?.type === 'walk' && def.range > 1 ? [] : null;
-  app.targeting = action === 'none' ? null : { unitId: u.id, action, skill, steps };
-  if (app.targeting && targetingDef()?.aim === 'self') { // 고를 칸이 없어 바로 확정
+  app.targeting = { unitId: u.id, action, skill, steps };
+  if (targetingDef()?.aim === 'self') { // 고를 칸이 없어 바로 확정
     planTarget(u, u);
     app.targeting = null;
   }

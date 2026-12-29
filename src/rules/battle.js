@@ -3,15 +3,13 @@
 //   - 모두가 함께 정하는 때는 없음. 발동을 마쳤거나 행동을 잃은 캐릭터가 생기면 멈추고(phase 'plan'), 그 캐릭터만 다음 행동을 정함
 //   - 노리는 칸·방향·대상은 정할 때 고정. 충전하던 것을 그만두고 새로 정할 수도 있지만 그동안의 턴은 버림 (unit.kept 는 되돌릴 때 씀)
 //   - 충전 중에 밀려나거나 기절하면 행동을 잃음. 교란탄은 발동을 늦춤 (shove.js)
-//   - 상대에게는 몇 턴째 충전 중인지만 보임. 상대의 감시 구역 안이면 행동·노리는 곳·발동하는 턴이 드러나고 그만둘 수 없음 (zones.js 의 isSeen)
-//   - 감시 구역 안의 적에게 노려진 아군은 바로 1칸 피할 수 있고, 대신 충전하던 것을 잃음 (respond.js)
+//   - 상대에게는 몇 턴째 충전 중인지만 보임. 상대의 감시에 걸리면 그 행동이 끝날 때까지 행동·노리는 곳·발동하는 턴이 공개됨 (scan.js)
 //   - 같은 턴이면 공격이 이동보다 먼저 (resolve.js). 공격이나 기술 없이 이어서 이동하면 againMove 만큼 더 걸림 (skills.js 의 moveOf)
 
 import { canPlan } from './plan.js';
 import { resolveTogether } from './resolve.js';
-import { openResponse, resolveResponses } from './respond.js';
+import { resolveScans } from './scan.js';
 import { addLog, aliveUnits, defaultPlan, planOf, unitLabel } from './state.js';
-import { openZones } from './zones.js';
 
 /** 다음 행동을 정해야 하는지: 충전도 기절도 하지 않은 상태 */
 export const isIdle = (state, u) => u.hp > 0 && !u.stunned && !planOf(state, u)?.busy;
@@ -26,7 +24,7 @@ export const turnsSpent = (state, u) => (planOf(state, u)?.busy ? state.turn - p
 
 /** turns 턴 동안 기다린다 */
 export function planWait(state, u, turns = 1) {
-  if (!canPlan(state, u) || state.response) return false;
+  if (!canPlan(state, u)) return false;
   state.plans[u.id] = { ...defaultPlan(), wait: true, since: state.turn, cost: turns, at: state.turn + turns };
   return true;
 }
@@ -34,7 +32,7 @@ export function planWait(state, u, turns = 1) {
 /** 충전하던 행동을 그만두고 새로 정하기 시작한다. 시간이 흐르기 전에는 keepOn 으로 되돌릴 수 있음 */
 export function dropAct(state, u) {
   const p = planOf(state, u);
-  if (!canPlan(state, u) || state.response || !p.busy) return false;
+  if (!canPlan(state, u) || !p.busy) return false;
   u.kept = p;
   state.plans[u.id] = defaultPlan();
   return true;
@@ -62,37 +60,15 @@ export function startBattle(state) {
   return true;
 }
 
-/**
- * 한 턴을 흘려보내고 그 턴에 발동하는 행동을 함께 처리한다.
- * 감시 대응이 열리면(state.response) 발동 직전에 멈춘다. 대응을 고른 뒤 다시 부르면 고른 대응을 처리하고,
- * 한 번 더 부르면 그 턴을 이어서 처리한다 (고른 대응이 없으면 바로 이어짐).
- */
+/** 한 턴을 흘려보내고 그 턴에 발동하는 행동을 함께 처리한다 */
 export function runNextTurn(state) {
   if (state.phase !== 'execute') return;
-  if (state.response) {
-    if (!resolveResponses(state)) finishTurn(state);
-    else if (state.winner) state.phase = 'over';
-    else state.resume = true;
-    return;
-  }
-  state.events = [];
-  if (state.resume) {
-    state.resume = false;
-    finishTurn(state);
-    return;
-  }
-  state.turn += 1;
-  const actors = firing(state);
-  if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[${state.turn}턴]`);
-  openZones(state, actors);
-  if (!openResponse(state, actors)) finishTurn(state);
-}
-
-const firing = (state) => aliveUnits(state).filter((u) => planOf(state, u).busy && planOf(state, u).at === state.turn);
-
-function finishTurn(state) {
   const { heavyCost, maxTurns } = state.data.rules;
-  const actors = firing(state);
+  state.events = [];
+  state.turn += 1;
+  const actors = aliveUnits(state).filter((u) => planOf(state, u).busy && planOf(state, u).at === state.turn);
+  if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[${state.turn}턴]`);
+  resolveScans(state, actors);
   state.heavy = actors.filter((u) => ['attack', 'skill'].includes(planOf(state, u).action) && planOf(state, u).cost >= heavyCost).map((u) => u.id);
   for (const u of actors) if (['attack', 'skill'].includes(planOf(state, u).action)) u.justMoved = false;
   const movers = actors.filter((u) => planOf(state, u).action === 'move');
@@ -119,6 +95,6 @@ function endTurn(state, u) {
     if (state.turn >= u.stunnedUntil) Object.assign(u, { stunned: false, stunnedUntil: null });
   }
   const p = planOf(state, u);
-  // 발동했거나(걷는 중이면 다음 칸으로 가는 턴이 적혀 있음), 행동을 잃었거나, 대응으로 피했으면 다음 행동을 정함
+  // 발동했거나(걷는 중이면 다음 칸으로 가는 턴이 적혀 있음) 행동을 잃었으면 다음 행동을 정함
   if (u.stunned || p.at <= state.turn || (p.action === 'none' && !p.wait)) state.plans[u.id] = defaultPlan();
 }

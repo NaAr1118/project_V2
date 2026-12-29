@@ -1,11 +1,9 @@
-// 전장이 놓일 자리: 안내판과 패널을 피해 정함.
+// 전장이 놓일 자리: 패널을 피해 정함.
 
-import { alertInfo } from '../app/hud-text.js';
 import { canCommand } from '../app/phase.js';
 import { app } from '../app/store.js';
 import { unitById } from '../rules/index.js';
 import { ui } from '../ui/index.js';
-import { alertHeight } from './alert.js';
 import { HUD_H, SIDE_W } from './layout.js';
 import { timelineRoom } from './timeline.js';
 import { sheetSize } from './unit-panel.js';
@@ -13,10 +11,9 @@ import { sheetSize } from './unit-panel.js';
 /** 전장이 놓일 자리(rect)와 확대했을 때의 가운데(focus), 캐릭터를 고른 동안 패널에 가리지 않는 자리(area) */
 export function boardFrame(mode) {
   const { W, H, safe } = ui;
-  const alert = alertInfo();
   const room = timelineRoom(mode);
   if (mode === 'short') {
-    const left = safe.l + (alert ? 236 : SIDE_W);
+    const left = safe.l + SIDE_W;
     const x0 = safe.l + 226;
     const x1 = W - safe.r - (canShowActions() ? 252 : 0);
     return {
@@ -25,7 +22,7 @@ export function boardFrame(mode) {
       area: { x: x0, y: 0, w: x1 - x0, h: H, bust: false },
     };
   }
-  const top = safe.t + HUD_H + (alert ? alertHeight(alert, mode) + 14 : mode === 'wide' ? 52 : 8);
+  const top = safe.t + HUD_H + (mode === 'wide' ? 52 : 8);
   const bottom = H - safe.b - room - 6;
   const rect = { x: safe.l + 10, y: top, w: W - safe.l - safe.r - 20, h: bottom - top };
   if (mode === 'wide') {

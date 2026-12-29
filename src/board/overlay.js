@@ -1,4 +1,4 @@
-// 전장의 계획 표시: 이동·공격·기술 계획, 감시 구역, 고를 수 있는 범위.
+// 전장의 계획 표시: 이동·공격·기술 계획, 고를 수 있는 범위.
 
 import { rangeTiles, targetTiles } from '../app/commands.js';
 import { planVisible } from '../app/phase.js';
@@ -15,15 +15,11 @@ import { drawAround, hexMark, ring, tag, wire } from './marks.js';
 /** 이동·범위·구역·계획 표시 */
 export function drawPlans() {
   const { state, targeting } = app;
-  for (const z of state.zones) drawZone(z, z.radius, true, '◉ 감시 중');
   if (targeting) drawTargeting();
   const hi = targeting ? targeting.unitId : app.focusId;
   if (hi != null) hexMark(unitById(state, hi).x, unitById(state, hi).y, 2, { stroke: PAL.gold, width: 3.5 });
-  // 계획 (내 캐릭터는 항상, 적은 보여도 될 때만). 대응을 고르면 원래 행동은 하지 않음
-  for (const u of aliveUnits(state)) {
-    const res = state.response?.plans[u.id];
-    if (planVisible(u)) drawPlan(u, res && res.action !== 'none' ? res : planOf(state, u));
-  }
+  // 계획 (내 캐릭터는 항상, 적은 보여도 될 때만).
+  for (const u of aliveUnits(state)) if (planVisible(u)) drawPlan(u, planOf(state, u));
 }
 
 /** 고를 수 있는 칸과 지금까지 고른 길 */
@@ -63,10 +59,10 @@ function drawMove(u, p) {
   const { state } = app;
   const color = moveColor(u);
   const def = planMoveOf(state, u, p);
-  const arrive = p.response ? '대응' : turnsLeft(state, u, p);
+  const arrive = turnsLeft(state, u, p);
   const end = p.path.at(-1);
   const to = tilePoint(end.x, end.y);
-  if (def.type === 'walk') drawWalk(u, p.path, (i) => (p.response ? arrive : arrive - p.path.length + 1 + i));
+  if (def.type === 'walk') drawWalk(u, p.path, (i) => arrive - p.path.length + 1 + i);
   else {
     const dash = def.type === 'dash';
     if (dash) for (const c of p.path) hexMark(c.x, c.y, 8, { fill: `${color}2e`, stroke: color, width: 1.8 });
@@ -83,7 +79,7 @@ function drawPlan(u, p) {
   if (p.action === 'move') return drawMove(u, p);
   if (!usesSkill(p)) return;
   const def = planSkillOf(state, u, p);
-  if (isSurveying(state, u)) return drawZone(p.target, def.radius, false, `◉ 감시 ${whenText(u, p)}부터`);
+  if (isSurveying(state, u)) return drawScan(p.target, def.radius, `◉ 감시 · ${whenText(u, p)}`);
 
   // 지금 위치 기준의 목표 칸. 사거리를 벗어나 있으면 계획한 곳에 '사거리 밖'으로 표시
   const now = aimCell(state, u, p);
@@ -109,10 +105,9 @@ function drawPlan(u, p) {
   tag(`⚡ ${planName(u, p)} · ${whenText(u, p)}${now ? '' : ' · 사거리 밖'}`, t, self ? 1.05 : -0.95, attack ? '#ffd48a' : col);
 }
 
-function drawZone(center, radius, armed, text) {
-  const { state } = app;
-  const alpha = armed ? 0.7 + 0.3 * (state.phase === 'execute' ? glow(1400) : 1) : 1;
-  const look = { fill: armed ? '#c99cff48' : '#c99cff28', stroke: PAL.watch, width: 1.5, dash: armed ? [] : [5, 3], alpha };
-  for (const { x, y } of tilesWhere(state, (tx, ty) => hexDistance(center, { x: tx, y: ty }) <= radius)) hexMark(x, y, 5, look);
+/** 감시할 범위 */
+function drawScan(center, radius, text) {
+  const look = { fill: '#c99cff28', stroke: PAL.watch, width: 1.5, dash: [5, 3] };
+  for (const { x, y } of tilesWhere(app.state, (tx, ty) => hexDistance(center, { x: tx, y: ty }) <= radius)) hexMark(x, y, 5, look);
   tag(text, tilePoint(center.x, center.y), -0.95, PAL.watch);
 }

@@ -43,12 +43,6 @@ export function pathFrom(tiles, unit, x, y) {
   return path;
 }
 
-/** 대응 이동은 바로 하므로 빈 칸으로만. 함께 피하는 다른 아군이 고른 칸도 제외 */
-function canDodgeTo(state, unit, c) {
-  if (unitAt(state, c.x, c.y)) return false;
-  return !Object.entries(state.response.plans).some(([id, p]) => Number(id) !== unit.id && p.path.some((d) => d.x === c.x && d.y === c.y));
-}
-
 /** 이동으로 고를 수 있는 칸들. 일반형은 걸어서 닿는 칸, 도약형은 거리 안의 칸, 돌진형은 6방향의 길 위 */
 export function moveTiles(state, unit) {
   const { type, range } = moveOf(state, unit);
@@ -59,8 +53,7 @@ export function moveTiles(state, unit) {
       return d >= 1 && d <= range && moveCost(state, x, y) < Infinity;
     });
   }
-  const cells = [...reachableTiles(state, unit).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
-  return state.response ? cells.filter((c) => canDodgeTo(state, unit, c)) : cells;
+  return [...reachableTiles(state, unit).keys()].map(cellOf).filter((c) => c.x !== unit.x || c.y !== unit.y);
 }
 
 /** 고를 수 있는 이동: [{ x, y: 멈출 칸, to: 고를 칸, rams: 돌진으로 부딪히는 횟수 }]. 제자리는 이동하지 않음 */

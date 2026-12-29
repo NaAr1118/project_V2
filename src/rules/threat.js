@@ -1,8 +1,8 @@
-// 누가 누구를 노리는지. 감시 대응과 적의 판단이 같은 기준을 씁니다.
+// 누가 누구를 노리는지. 적의 판단과 화면 표시에 씁니다.
 
 import { hexDistance } from '../hex.js';
-import { aimCell, lineHits } from './aim.js';
-import { planMoveOf, planSkillOf, usesSkill } from './skills.js';
+import { lineHits } from './aim.js';
+import { planMoveOf, planSkillOf } from './skills.js';
 import { planOf, unitById } from './state.js';
 
 /** 효과가 목표 칸에서 몇 칸까지 퍼지는지 */
@@ -18,17 +18,4 @@ export function targetsUnit(state, actor, other) {
   if (def.aim === 'self') return hexDistance(actor, other) === 1;
   if (def.aim === 'line') return lineHits(state, actor, p).includes(other);
   return hexDistance(def.aim === 'unit' ? unitById(state, p.targetId) : p.target, other) <= spreadOf(def);
-}
-
-/** 적의 계획이 지금 서 있는 칸 기준으로 아군을 노리는지 */
-export function threatens(state, enemy, ally) {
-  const p = planOf(state, enemy);
-  if (p.action === 'skill' && !['blast', 'delay', 'push'].includes(planSkillOf(state, enemy).kind)) return false;
-  return (p.action === 'move' || usesSkill(p)) && targetsUnit(state, enemy, ally);
-}
-
-/** 지금 위치에서 계획한 행동을 할 수 있는지 (사거리를 벗어났으면 false) */
-export function canStrike(state, u) {
-  const p = planOf(state, u);
-  return usesSkill(p) ? !!aimCell(state, u, p) : p.action === 'move';
 }

@@ -44,11 +44,8 @@ export function createGame(data, mapId) {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
     turn: 1, phase: 'plan', winner: null, log: [],
     plans: {}, // 캐릭터 id → 행동 계획
-    zones: [], // 감시 구역
     events: [], // 방금 일어난 일
     heavy: [], // 방금 큰 기술을 발동한 캐릭터 id 들 (연출에서 크게 보여줌)
-    // 감시 대응을 고르는 중인지, 대응을 처리해 그 턴을 이어서 할 차례인지
-    response: null, resume: false,
   };
   for (const u of units) state.plans[u.id] = defaultPlan();
   addLog(state, `${map.name} 시작`);
@@ -79,7 +76,7 @@ export function tilesWhere(state, test) {
  *   target: {x,y}, targetId (대상 지정), dir (방향 지정·돌진의 방향),
  *   path, move: 이동의 정의, steps: 걷는 칸 수(일반형이 아니면 0), walked: 지나온 칸 수,
  *   busy: 충전 중인지, since: 정한 턴, cost: 드는 턴, at: 발동하는 턴 (걷는 중이면 다음 칸으로 가는 턴),
- *   wait: 일부러 기다리는 중, delayed: 교란탄에 늦춰졌는지, response: 감시 대응 }
+ *   wait: 일부러 기다리는 중, delayed: 교란탄에 늦춰졌는지, seen: 상대의 감시로 공개되었는지 }
  */
 export const defaultPlan = () => ({ action: 'none', path: [], target: null });
 

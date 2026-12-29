@@ -22,20 +22,16 @@ export function planLines(u) {
   const { state } = app;
   const p = planOf(state, u);
   if (!planVisible(u)) {
-    return [{ text: p.busy && p.action !== 'none' ? `${turnsSpent(state, u)}턴째 충전 중 · 무엇인지 알 수 없음 (감시 구역에 넣으면 보여요)` : '충전하고 있지 않음' }];
+    return [{ text: p.busy && p.action !== 'none' ? `${turnsSpent(state, u)}턴째 충전 중 · 무엇인지 알 수 없음 (감시하면 보여요)` : '충전하고 있지 않음' }];
   }
   const own = [];
   const add = (text, warn = false) => own.push({ text, warn });
   if (p.action !== 'none') add(`[${planName(u, p)}] · ${whenText(u, p)} ${p.action === 'move' ? '도착' : '발동'}`);
   else if (p.wait) add(`${whenText(u, p)}까지 기다림`);
   else add(u.stunned ? '기절해서 움직일 수 없음' : '아직 행동을 정하지 않음');
-  if (isSurveying(state, u)) add(`${whenText(u, p)}부터 새 구역 감시`);
+  if (isSurveying(state, u)) add(`${whenText(u, p)}에 범위 안의 적 행동 공개`);
   if (p.action === 'attack') attackLines(u, p, add);
-  const res = state.response?.plans[u.id];
-  if (!res) return own;
-  const out = [{ text: `대응 행동: ${res.action === 'none' ? '피하지 않음' : '1칸 피하기'}` }, { ...own[0], text: `원래 행동: ${own[0].text}` }, ...own.slice(1)];
-  if (res.action !== 'none') out.push({ text: '피하면 충전하던 행동을 잃어요', warn: true });
-  return out;
+  return own;
 }
 
 /** 지금 발동하면 누가 맞는지 */
@@ -64,7 +60,7 @@ export function statusNotes(u) {
   const { state } = app;
   const p = planOf(state, u);
   const out = [];
-  if (isSeen(state, u)) out.push({ tone: 'watch', text: '◉ 감시로 드러남: 보이는 대로 발동해요. 밀거나 기절시키면 막을 수 있어요.' });
+  if (isSeen(state, u)) out.push({ tone: 'watch', text: '◉ 감시로 공개됨: 이 행동이 끝날 때까지 보여요. 밀거나 기절시키면 막을 수 있어요.' });
   else if (u.side !== human() && p.busy && p.action !== 'none') out.push({ tone: 'charge', text: '⚡ 충전 중: 밀거나 기절시키면 막을 수 있어요.' });
   if (u.shield?.amount > 0) out.push({ tone: 'plan', text: `보호막 ${u.shield.amount}: ${u.shield.until}턴 끝까지 피해를 막아요.` });
   return out;

@@ -11,20 +11,16 @@ export function skillOf(state, unit, skill) {
   return (skill === 'second' ? s.second : s.skill) ?? null;
 }
 
-/** 감시 구역을 정하는 기술인지 */
+/** 적의 행동을 공개하는 감시 기술인지 */
 export const isWatchSkill = (def) => def?.kind === 'watch';
 
 // ---------- 이동 ----------
-
-/** 감시 대응에서 할 수 있는 단 하나의 행동 */
-const DODGE = { name: '대응 이동', type: 'walk', range: 1, cost: 0, description: '바로 1칸 이동한다.' };
 
 /** 이어서 이동하는 것인지 (지난 행동이 이동. 공격이나 기술을 쓰면 풀림) */
 export const isMovingOn = (unit) => !!unit.justMoved;
 
 /** 지금 이동하면 쓰는 정의. type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js */
 export function moveOf(state, unit) {
-  if (state.response) return DODGE;
   const { move } = stats(state, unit);
   return isMovingOn(unit) ? { ...move, cost: move.cost + state.data.rules.againMove } : move;
 }
@@ -44,7 +40,7 @@ const planKind = (state, unit) => {
   const p = planOf(state, unit);
   return p.action === 'skill' ? planSkillOf(state, unit, p).kind : null;
 };
-/** 감시 구역을 정하는 계획인지 */
+/** 감시하는 계획인지 */
 export const isSurveying = (state, unit) => planKind(state, unit) === 'watch';
 /** 밀치기 계획인지 */
 export const isPushing = (state, unit) => planKind(state, unit) === 'push';

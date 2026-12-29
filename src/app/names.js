@@ -21,8 +21,7 @@ export const costText = (def) => (def.type === 'walk' ? `${def.cost + 1}~${def.c
 
 /** 기술 설명 */
 export const skillDesc = (def) => (!isWatchSkill(def) ? def.description ?? ''
-  : `목표 칸과 주변 ${def.radius}칸을 감시한다. 다른 행동을 해도 계속 유지. 구역 안에서 충전 중인 적이 무엇을, 어디에, 언제 쓸지 보여준다. `
-    + '그 적이 아군을 노리는 순간, 노려진 아군은 충전하던 행동을 버리고 바로 1칸 피할 수 있다.');
+  : `목표 칸과 주변 ${def.radius}칸 안의 적이 그 순간 충전하던 행동을 모두 공개한다. 공개된 행동은 끝날 때까지 보이고, 그 뒤에 새로 정한 행동은 보이지 않는다.`);
 
 /** 좁은 화면의 행동 버튼에 쓰는 한 줄 설명 */
 export function skillBrief(def) {
@@ -31,7 +30,7 @@ export function skillBrief(def) {
     case 'push': return `1칸 밀기 · 피해 ${def.power}`;
     case 'blast': return `피해 ${def.power} · 주변 ${Math.round((def.splash ?? 0) * 100)}%`;
     case 'delay': return `적의 발동을 ${def.power}턴 늦춤`;
-    case 'watch': return `반경 ${def.radius}칸 감시`;
+    case 'watch': return `반경 ${def.radius}칸의 적 행동 공개`;
     default: return '';
   }
 }

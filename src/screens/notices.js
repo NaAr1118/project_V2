@@ -64,13 +64,13 @@ export function drawBanner() {
   ctx.save();
   const g = ctx.createLinearGradient(0, 0, W, 0);
   g.addColorStop(0, 'rgba(10,7,5,0)');
-  g.addColorStop(0.5, b.danger ? 'rgba(40,14,66,.92)' : 'rgba(18,12,8,.92)');
+  g.addColorStop(0.5, 'rgba(18,12,8,.92)');
   g.addColorStop(1, 'rgba(10,7,5,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, cy - half, W, half * 2);
   const line = ctx.createLinearGradient(0, 0, W, 0);
   line.addColorStop(0.1, 'rgba(201,150,74,0)');
-  line.addColorStop(0.5, b.danger ? PAL.watch : PAL.brassHi);
+  line.addColorStop(0.5, PAL.brassHi);
   line.addColorStop(0.9, 'rgba(201,150,74,0)');
   ctx.fillStyle = line;
   const lw = W * slit;
@@ -83,7 +83,7 @@ export function drawBanner() {
     const k = mixNum(0.72, 1, near);
     ctx.translate(W / 2, cy);
     ctx.scale(k, k);
-    label(b.text, 0, 0, { size, title: true, align: 'center', color: b.danger ? '#e4ccff' : PAL.gold, stroke: PAL.ink, strokeWidth: 7 });
+    label(b.text, 0, 0, { size, title: true, align: 'center', color: PAL.gold, stroke: PAL.ink, strokeWidth: 7 });
   }
   ctx.restore();
 }

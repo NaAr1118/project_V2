@@ -1,10 +1,10 @@
 // 시간표: 앞으로 9턴 동안 누가 언제 발동하는지.
-//   왼쪽 끝이 지금. 아군은 한 줄씩 발동하는 턴까지 막대로, 감시로 드러난 적은 발동하는 칸에, 나머지 적은 몇 턴째 충전 중인지만
+//   왼쪽 끝이 지금. 아군은 한 줄씩 발동하는 턴까지 막대로, 감시로 공개된 적은 발동하는 칸에, 나머지 적은 몇 턴째 충전 중인지만
 //   줄을 누르면 그 캐릭터에게 명령. 휴대폰 가로에서는 높이가 모자라 모두 한 줄에 모음
 
 import { focusUnit } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
-import { planVisible, planning, responding, unordered } from '../app/phase.js';
+import { planVisible, planning, unordered } from '../app/phase.js';
 import { turnSlide } from '../board/token-view.js';
 import { app, human, sideColor } from '../app/store.js';
 import { planName } from '../app/unit-text.js';
@@ -38,7 +38,7 @@ function barBox(mode) {
 /** 확인: 누르면 시간이 흐름. 모두 정하면 테두리가 깜박임. 아직 정하지 않은 캐릭터는 하던 것을 계속하거나 1턴 기다림 */
 export function goKey(x, y, w, h) {
   const left = planning() ? unordered().length : 0;
-  button('go', x, y, w, h, { primary: !left && planning(), disabled: !planning() || responding(), onTap: confirmTurn, draw: (bx, by, bw, bh) => {
+  button('go', x, y, w, h, { primary: !left && planning(), disabled: !planning(), onTap: confirmTurn, draw: (bx, by, bw, bh) => {
     if (!left && planning()) {
       cutPath(bx + 4, by + 4, bw - 8, bh - 8, 6);
       ui.ctx.strokeStyle = `rgba(255,246,214,${(0.25 + 0.75 * glow(1200)).toFixed(2)})`;
@@ -138,12 +138,12 @@ function crewRow(u, x, y, w, h, gx, gw, cw) {
   label(name, inside ? gx + 6 : gx + bw + 5, cy, { size: 12.5, bold: 800, color: '#fff', max: inside ? bw - 14 : gw - bw - 8 });
 }
 
-/** 드러난 적은 발동하는 칸에, 나머지는 ?와 지금까지 충전한 턴 */
+/** 공개된 적은 발동하는 칸에, 나머지는 ?와 지금까지 충전한 턴 */
 function foeRows(x, y, w, gx, cw) {
   const foes = aliveUnits(app.state).filter((u) => u.side !== human());
   label('적', x + 14, y + FOE_H / 2, { size: 13, bold: 800, align: 'center', color: '#ff9a8a' });
   const seen = foes.filter((u) => planVisible(u) && planOf(app.state, u).action !== 'none');
-  if (!seen.length) label('감시 구역 안의 적은 여기에 보여요', gx + 6, y + FOE_H / 2, { size: 11.5, color: PAL.muted, max: cw * SPAN - 8 });
+  if (!seen.length) label('감시로 공개한 적은 여기에 보여요', gx + 6, y + FOE_H / 2, { size: 11.5, color: PAL.muted, max: cw * SPAN - 8 });
   const used = {};
   for (const u of seen) {
     const at = Math.max(1, Math.min(SPAN, turnsLeft(app.state, u)));

@@ -27,7 +27,7 @@
 //   공격   : damage(피해), pierce, stun(목표 칸의 적이 기절), splash(주변 6칸의 적에게 주는 피해 비율), lunge(대상 옆으로 뛰어듦)
 //   기술   : kind — blast(목표 칸에 power 피해, splashRadius 칸 안의 적에게 splash 비율. splashRadius 가 없으면 주변 6칸)
 //                   heal(아군 수리 power, 보호막 shield) · delay(충전 중인 적의 발동을 power 턴 늦춤)
-//                   watch(감시 구역. radius 는 반지름) · push(밀치기. push 에는 적지 않음)
+//                   watch(감시. 발동하는 순간 목표 칸과 주변 radius 칸 안의 적이 충전하던 행동을 공개) · push(밀치기. push 에는 적지 않음)
 //   밀치기 : power(피해), friendly(아군도 밀 수 있음. 아군은 피해가 없고 충전을 지킴)
 
 export const CHARACTERS = {

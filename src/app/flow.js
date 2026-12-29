@@ -1,13 +1,12 @@
 // 게임 진행: 시작 → 명령할 캐릭터가 생기면 멈춤 → 한 턴씩 흐름 → 결과.
 //
 // 규칙이 한 턴을 끝까지 계산한 뒤, 일어난 일(state.events)을 연출에 넘기고(app.onEvents) 다 보여주면 다음으로 갑니다.
-// 감시 구역의 적이 아군을 노리면 멈추고, 노려진 아군이 피할지 고름
 
 import { GAME_DATA } from '../../data/index.js';
-import { createGame, planSide, runNextTurn, startBattle, unitById } from '../rules/index.js';
+import { createGame, planSide, runNextTurn, startBattle } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { fx } from './fx.js';
-import { idleCrew, planning, responding } from './phase.js';
+import { idleCrew, planning } from './phase.js';
 import { aiSide, app, human } from './store.js';
 import { changed, showBanner } from './windows.js';
 
@@ -26,7 +25,7 @@ export function startGame(mapId) {
   app.menu = app.result = app.settings = false;
   app.onNewGame();
   changed();
-  showBanner('전투 시작', false, 420); // 전장이 올라와 자리를 잡은 뒤
+  showBanner('전투 시작', 420); // 전장이 올라와 자리를 잡은 뒤
 }
 
 /** 저장해 둔 진행 상태로 이어서 시작 */
@@ -38,14 +37,13 @@ export function restoreGame(saved) {
   changed();
 }
 
-/** 확인: 고른 명령(또는 감시 대응)대로 시간을 흐르게 한다. 명령을 모두 내려도 이것을 부르기 전에는 흐르지 않음 */
+/** 확인: 고른 명령대로 시간을 흐르게 한다. 명령을 모두 내려도 이것을 부르기 전에는 흐르지 않음 */
 export function confirmTurn() {
   if (!planning()) return;
   app.focusId = null;
   app.targeting = null;
   app.banner = null; // 턴 글자와 겹치지 않게
-  if (responding()) nextTurn();
-  else flowOn();
+  flowOn();
 }
 
 /** 적도 다음 행동을 정하고 시간을 흐르게 한다 */
@@ -74,9 +72,7 @@ function nextTurn() {
     app.showing = null;
     if (state.turn !== turn && !state.winner) markTurn(state.turn);
     changed();
-    if (state.response && Object.keys(state.response.plans).some((id) => unitById(state, Number(id)).side === human())) {
-      showBanner('적 행동 감지!', true); // 피할지 고르고 확정하면 confirmTurn 에서 이어짐
-    } else if (state.phase === 'execute') timer = setTimeout(nextTurn, TURN_MS / fx.speed);
+    if (state.phase === 'execute') timer = setTimeout(nextTurn, TURN_MS / fx.speed);
     else if (state.winner) timer = setTimeout(showResult, 500);
     else if (!idleCrew().length) timer = setTimeout(flowOn, TURN_MS / fx.speed); // 적만 다음 행동을 정하면 되니 멈추지 않음
   });

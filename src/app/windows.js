@@ -9,8 +9,8 @@ export function changed() {
 }
 
 /** wait: 나오기 전에 기다리는 시간 (다른 장치가 움직이는 동안) */
-export function showBanner(text, danger = false, wait = 0) {
-  app.banner = { text, danger, t0: performance.now() + (app.reduced ? 0 : wait) };
+export function showBanner(text, wait = 0) {
+  app.banner = { text, t0: performance.now() + (app.reduced ? 0 : wait) };
   app.onChange();
 }
 

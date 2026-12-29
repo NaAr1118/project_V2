@@ -42,7 +42,7 @@ const CUES = {
   pop(c, tk) { popText(tk.x, tk.y, 'status', c.text); },
   lost(c, tk) { tk.charge = 0; },
   pulse(c) {
-    effect(700, 'ring', { x: c.x, y: c.y, radius: 1, color: c.kind === 'watch' ? PAL.watch : PAL.skill });
+    effect(700, 'ring', { x: c.x, y: c.y, radius: c.radius, color: PAL.watch, fill: true });
     playSound('note');
   },
 

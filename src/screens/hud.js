@@ -1,10 +1,9 @@
 // 상단 HUD와 아래쪽 버튼 자리.
 
 import { cancelCommand, finishSteps } from '../app/commands.js';
-import { confirmTurn } from '../app/flow.js';
 import { fx, nextSpeed } from '../app/fx.js';
-import { alertInfo, guideText, phaseText } from '../app/hud-text.js';
-import { battling, responding } from '../app/phase.js';
+import { guideText, phaseText } from '../app/hud-text.js';
+import { battling } from '../app/phase.js';
 import { openSettings } from '../app/settings.js';
 import { app } from '../app/store.js';
 import { openMenu } from '../app/windows.js';
@@ -104,11 +103,10 @@ function topBar(wide, phase, sub) {
 function slotNow(mode) {
   if (app.state.winner) return {};
   const now = app.targeting ? { guide: guideText() } : {};
-  if (mode === 'short') return { ...now, timeline: true, [battling() && (app.showing || !responding()) ? 'speed' : 'go']: true };
+  if (mode === 'short') return { ...now, timeline: true, [battling() ? 'speed' : 'go']: true };
   if (mode === 'wide') return { ...now, timeline: true };
   if (app.targeting) return now;
-  const alert = alertInfo();
-  return alert ? { alert: alert.button } : { timeline: true };
+  return { timeline: true };
 }
 
 function goSlot(mode, m, spec) {
@@ -118,7 +116,7 @@ function goSlot(mode, m, spec) {
 }
 const timelineSlot = (mode, m, spec) => drawTimeline(mode, m, spec, speedButton);
 
-const SLOTS = { timeline: timelineSlot, go: goSlot, guide: guideSlot, speed: speedSlot, alert: alertSlot };
+const SLOTS = { timeline: timelineSlot, go: goSlot, guide: guideSlot, speed: speedSlot };
 const slotData = {}; // 들어가는 동안 보여줄 값
 
 /** 아래쪽 자리: 시간표와 확인 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */
@@ -178,14 +176,6 @@ function speedSlot(mode, m, spec) {
   const { W, H, safe } = ui;
   const box = { x: W - safe.r - SIDE_W + 8, y: H - safe.b - 124, w: SIDE_W - 16, h: 44 };
   mounted(m, spec, 'right', box, () => speedButton(box.x, box.y, box.w, box.h));
-}
-
-/** 세로 화면에서 감시 대응 안내판이 나와 있을 때 */
-function alertSlot(mode, m, spec, text) {
-  const w = slotW(440);
-  const x = ui.W / 2 - w / 2;
-  const y = slotY();
-  mounted(m, spec, 'down', { x, y, w, h: 52 }, () => button('alert-go', x, y, w, 52, { primary: true, text, size: 17, onTap: confirmTurn }));
 }
 
 const speedButton = (x, y, w, h) => button('fx-speed', x, y, w, h, { onTap: nextSpeed, draw: (bx, by, bw, bh) => {

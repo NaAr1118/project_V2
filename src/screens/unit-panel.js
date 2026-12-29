@@ -1,6 +1,6 @@
 // 캐릭터 정보와 행동 패널.
 
-import { actionList, actionTitle } from '../app/action-list.js';
+import { actionList } from '../app/action-list.js';
 import { chooseAction, closeFocus } from '../app/commands.js';
 import { AIM_NAME } from '../app/names.js';
 import { canCommand, waitsOrder } from '../app/phase.js';
@@ -139,7 +139,7 @@ function sheetBody(u, { act, live, detail, since }) {
     y += statRow(u, x, y, w) + 8;
     y += unitNotes(u, x, y, w) + 2;
     if (act && !detail) {
-      para(actionTitle(), x, y, w, { size: 14, title: true, color: PAL.muted });
+      para('행동 선택', x, y, w, { size: 14, title: true, color: PAL.muted });
       y += 22;
       y += actionButtons(u, x, y, w, { cols: 2, brief: true, live, since }) + 4;
     } else y += unitDetail(u, x, y + 4, w) + 8;
@@ -217,7 +217,7 @@ function drawActionPanel(u, open, { short, top, pad, room }) {
   mounted(m, MECH.railLate, 'right', { x, y: top, w, h }, () => {
     plate(x, top, w, h, { cut: 12, rivets: !short });
     hit('panel-right', x, top, w, h);
-    label(actionTitle(), x + pad + 2, top + pad + 10, { size: 16, title: true, color: PAL.muted, max: iw - 50 });
+    label('행동 선택', x + pad + 2, top + pad + 10, { size: 16, title: true, color: PAL.muted, max: iw - 50 });
     button('close-focus', x + w - pad - 40, top + pad - 7, 42, 36, { iconName: 'close', iconSize: 13, onTap: closeFocus });
     drum('panel-right', u.id, { x: x + 7, y: top + pad + 30, w: w - 14, h: h - pad - 37 }, (id) => {
       const v = unitById(app.state, id);

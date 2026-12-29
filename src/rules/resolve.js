@@ -7,9 +7,8 @@ import { resolvePushes } from './shove.js';
 import { isPushing, isSurveying, usesSkill } from './skills.js';
 import { addLog, aliveUnits, planOf, record, sideName } from './state.js';
 import { applyResults, resolveActions } from './strikes.js';
-import { dropOrphanZones } from './zones.js';
 
-/** 한 턴 또는 감시 대응의 행동을 처리한다. 감시 구역은 그 전에 openZones 로 켜 둠 */
+/** 한 턴의 행동을 처리한다. 감시는 그 전에 resolveScans 로 적용 */
 export function resolveTogether(state, actors) {
   // 밀치기·공격에서 생긴 피해는 함께, 수리·기절은 피해를 모두 적용한 뒤에 처리
   const results = { hits: [], heals: [], stuns: [] };
@@ -25,7 +24,6 @@ export function resolveTogether(state, actors) {
   applyResults(state, results);
 
   moveLast(state, actors.filter((u) => u.hp > 0 && planOf(state, u).action === 'move'));
-  dropOrphanZones(state);
   checkWinner(state);
 }
 

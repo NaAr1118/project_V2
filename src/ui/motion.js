@@ -25,8 +25,6 @@ export const CURVES = {
   },
   /** 감개: 톱니 한 칸씩 풀려 나옴 */
   reel: (x) => { const k = Math.min(x, 0.9999) * 6; return (Math.floor(k) + sigmoid(clamp((k % 1) * 1.8, 0, 1))) / 6; },
-  /** 경첩에 매달린 판: 제 무게로 떨어져 흔들리다 멈춤 (보이는 높이) */
-  swing: (x) => (x >= 1 ? 1 : Math.cos((Math.PI / 2) * Math.exp(-4.6 * x) * Math.abs(Math.cos(2.5 * Math.PI * x)))),
   /** 들어 올리는 잭: 천천히 힘을 받아 올라와 걸림 */
   jack: (x) => (x < 0.86 ? (x / 0.86) ** 2 * (3 - 2 * (x / 0.86)) : 1 - 0.018 * Math.sin((Math.PI * (x - 0.86)) / 0.14)),
 };
@@ -42,7 +40,6 @@ export const MECH = {
   tongue: { ready: 40, travel: 140, near: 0, close: 110, poke: 0.15, far: 1, curve: CURVES.rail },
   key: { ready: 0, travel: 110, near: 90, close: 130, poke: 0, far: 0.9, curve: CURVES.rail },
   reel: { ready: 60, travel: 260, near: 110, close: 170, poke: 0.07, far: 0.95, curve: CURVES.reel },
-  flap: { ready: 0, travel: 380, near: 0, close: 130, poke: 0, far: 1, curve: CURVES.swing },
   chain: { ready: 90, travel: 340, near: 150, close: 230, poke: 0.04, far: 0.86, curve: CURVES.chain },
   jack: { ready: 160, travel: 300, near: 180, close: 220, poke: 0.05, far: 0.78, curve: CURVES.jack },
   bezel: { delay: 60, ready: 40, travel: 230, near: 0, close: 170, poke: 0.12, far: 1, curve: CURVES.rail },

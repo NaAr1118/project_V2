@@ -34,17 +34,15 @@ const circle = (x, y, r) => {
   ui.ctx.arc(x, y, r, 0, 7);
 };
 
-/** 지금 행동하는 중 / 명령이나 대응을 고를 수 있음 / 아군을 노리다 감지됨 */
+/** 지금 행동하는 중 / 명령을 기다림 */
 export function drawHalo(u, tk, c, r, spot) {
-  const { response } = app.state;
   const { ctx } = ui;
   const alive = tk.hp > 0;
   const acting = !!spot?.includes(u.id);
-  const canPick = alive && ((planning() && !!response?.plans[u.id]) || (!app.targeting && waitsOrder(u.id)));
-  const seen = alive && !!response?.threats.some((t) => t.enemyId === u.id);
-  if (!acting && !canPick && !seen) return;
+  const canPick = alive && !app.targeting && waitsOrder(u.id);
+  if (!acting && !canPick) return;
   circle(c.x, c.y, r * 1.16);
-  ctx.strokeStyle = seen && !canPick ? PAL.watch : PAL.gold;
+  ctx.strokeStyle = PAL.gold;
   ctx.lineWidth = px(3 + 2 * glow(1000));
   ctx.stroke();
 }

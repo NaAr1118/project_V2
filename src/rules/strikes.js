@@ -81,7 +81,7 @@ function useSkill(state, a, results) {
   SKILL_EFFECTS[def.kind](state, a, def, target, results);
 }
 
-/** 기술 종류(kind)별 효과. 새 종류는 여기에 더함 (밀치기는 shove.js, 감시는 zones.js) */
+/** 기술 종류(kind)별 효과. 새 종류는 여기에 더함 (밀치기는 shove.js, 감시는 scan.js) */
 const SKILL_EFFECTS = {
   /** 목표 칸에 피해, 주변 6칸(splashRadius)의 적에게 splash 비율만큼 피해 */
   blast(state, a, def, target, { hits }) {

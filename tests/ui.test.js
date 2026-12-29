@@ -268,7 +268,6 @@ for (const piece of ['crest', 'sd']) test(`${piece}: 전투를 한 판 끝까지
           if (planning()) {
             assert.ok(!scenePlaying());
             planSide(app.state, 'player');
-            if (app.state.response) for (const p of Object.values(app.state.response.plans)) p.action = 'none';
             confirmTurn();
           }
           t.mock.timers.tick(50);
