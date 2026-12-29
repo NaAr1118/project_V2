@@ -100,7 +100,7 @@ function topBar(wide, phase, sub) {
   }
 }
 
-/** 지금 아래쪽 자리에 있어야 하는 것: { 이름: 그릴 때 쓸 값 }. 휴대폰 가로에서는 진행·배속 버튼이 시간표가 아니라 오른쪽 기둥에 있음 */
+/** 지금 아래쪽 자리에 있어야 하는 것: { 이름: 그릴 때 쓸 값 }. 휴대폰 가로에서는 확인·배속 버튼이 시간표가 아니라 오른쪽 기둥에 있음 */
 function slotNow(mode) {
   if (app.state.winner) return {};
   const now = app.targeting ? { guide: guideText() } : {};
@@ -121,7 +121,7 @@ const timelineSlot = (mode, m, spec) => drawTimeline(mode, m, spec, speedButton)
 const SLOTS = { timeline: timelineSlot, go: goSlot, guide: guideSlot, speed: speedSlot, alert: alertSlot };
 const slotData = {}; // 들어가는 동안 보여줄 값
 
-/** 아래쪽 자리: 시간표와 진행 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */
+/** 아래쪽 자리: 시간표와 확인 버튼, 범위 고르는 중에는 안내와 취소. 바뀌면 있던 것이 들어가고 새것이 솟아오름 */
 export function drawBottomSlot(mode, open) {
   const now = open ? slotNow(mode) : {};
   for (const [name, draw] of Object.entries(SLOTS)) {

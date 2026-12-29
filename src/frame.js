@@ -10,7 +10,7 @@ import { drawBackdrop } from './screens/backdrop.js';
 import { boardFrame } from './screens/board-frame.js';
 import { drawBottomSlot, drawHud } from './screens/hud.js';
 import { drawMenu, drawResult } from './screens/menu.js';
-import { drawBanner, drawLog } from './screens/notices.js';
+import { drawBanner, drawLog, drawTurnMark } from './screens/notices.js';
 import { drawSettings } from './screens/settings-screen.js';
 import { drawUnitPanels } from './screens/unit-panel.js';
 import { stage } from './stage/index.js';
@@ -54,6 +54,7 @@ function drawGame(mode, dt, held, pointing, deck) {
   stage.drawBehind(area);
   drawHud(mode, open);
   drawBottomSlot(mode, open);
+  drawTurnMark();
   drawAlert(mode);
   drawLog(mode);
   drawUnitPanels(mode);

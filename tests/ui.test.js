@@ -102,7 +102,6 @@ for (const [name, size] of Object.entries(SCREENS)) {
   });
 
   test(`${name}: 시간표와 패널이 안전 영역 안에 있다`, () => {
-    setFx('auto', false);
     begin();
     draw(size);
     checkButtons(size, '시간표');
@@ -131,7 +130,6 @@ for (const [name, size] of Object.entries(SCREENS)) {
         checkButtons(size, '진행');
       }
     }
-    setFx('auto', true);
   });
 
   test(`${name}: 전장이 자리 안에 다 들어오고 누른 칸을 찾는다`, () => {
@@ -355,9 +353,10 @@ test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것�
   }
 });
 
-test('명령할 캐릭터가 차례로 크게 나오고, 닫으면 다시 열지 않으며, 다 내리면 저절로 진행한다', (t) => {
+test('명령할 캐릭터가 차례로 크게 나오고, 닫으면 다시 열지 않으며, 확인을 눌러야 진행한다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   app.onChange = autoFlow;
+  app.onEvents = (done) => done();
   try {
     begin();
     const ids = unordered().map((u) => u.id);
@@ -376,8 +375,16 @@ test('명령할 캐릭터가 차례로 크게 나오고, 닫으면 다시 열지
     assert.deepEqual([app.focusId, app.state.turn], [null, 1]);
     focusUnit(app.state.units.find((u) => u.id === ids[1]));
     chooseAction('wait', { turns: 3 });
+    t.mock.timers.tick(60000);
+    assert.deepEqual([app.state.turn, unordered().length, planning()], [1, 0, true]);
+    // 확인하기 전에는 고른 행동을 바꿀 수 있음
+    focusUnit(app.state.units.find((u) => u.id === ids[1]));
+    chooseAction('wait', { turns: 1 });
+    confirmTurn();
+    assert.deepEqual([app.state.turn, app.turnMark.turn], [2, 2]);
     t.mock.timers.tick(5000);
-    assert.ok(app.state.turn > 1);
+    assert.equal(app.focusId, ids[1]);
+    closeFocus();
     setFx('focus', false);
     t.mock.timers.tick(5000);
     assert.equal(app.focusId, null);

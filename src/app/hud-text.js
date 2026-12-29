@@ -14,7 +14,7 @@ export function phaseText() {
   if (responding()) return ['대응 선택', '피할지 고르기'];
   if (state.phase === 'execute') return ['시간이 흐르는 중', ''];
   const todo = unordered();
-  return todo.length ? ['명령할 차례', todo.length > 2 ? `${todo.length}명` : todo.map((u) => stats(state, u).name).join(', ')] : ['명령 완료', '곧 진행해요'];
+  return todo.length ? ['명령할 차례', todo.length > 2 ? `${todo.length}명` : todo.map((u) => stats(state, u).name).join(', ')] : ['명령 완료', '확인을 누르면 시작'];
 }
 
 /** 범위를 고르는 중의 안내: [캐릭터 이름, 고를 것, 지금까지 고른 길로 확정할 수 있는지] */

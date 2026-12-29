@@ -19,6 +19,7 @@ export const app = {
   draft: null, draftId: null, // 설정 화면에서 고치는 중인 값과 고른 캐릭터
   banner: null, toast: null,
   reduced: false, // 움직임 줄이기
+  turnMark: null, // 방금 넘어간 턴 { turn, t0, ms, joined } (화면 가운데의 글자)
   // main.js 가 채움
   // onEvents(done): 방금 일어난 일을 보여주고 끝나면 done 을 부름
   showing: null, // 연출을 보여주는 동안의 { turn } (규칙은 이미 다음으로 넘어가 있으므로 따로 적어 둠)

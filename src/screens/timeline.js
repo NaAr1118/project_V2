@@ -4,7 +4,7 @@
 
 import { focusUnit } from '../app/commands.js';
 import { confirmTurn } from '../app/flow.js';
-import { battling, planVisible, planning, responding, unordered } from '../app/phase.js';
+import { planVisible, planning, responding, unordered } from '../app/phase.js';
 import { turnSlide } from '../board/token-view.js';
 import { app, human, sideColor } from '../app/store.js';
 import { planName } from '../app/unit-text.js';
@@ -17,7 +17,7 @@ const HEAD = 17;
 const FOE_H = 24;
 const PAD = 8;
 const NAME_W = 34;
-const KEYS_W = 78; // 오른쪽의 진행·배속 버튼
+const KEYS_W = 78; // 오른쪽의 확인·배속 버튼
 
 /** 손가락으로 누를 수 있는 줄 높이 (화면 배율이 작으면 더 높게) */
 const rowH = () => Math.max(30, Math.ceil(29 / ui.s));
@@ -35,12 +35,18 @@ function barBox(mode) {
   return { x: W / 2 - w / 2, y: H - safe.b - h - 4, w, h };
 }
 
-/** 시간을 흐르게 하는 버튼. 아직 정하지 않은 캐릭터는 하던 것을 계속하거나 1턴 기다림 */
+/** 확인: 누르면 시간이 흐름. 모두 정하면 테두리가 깜박임. 아직 정하지 않은 캐릭터는 하던 것을 계속하거나 1턴 기다림 */
 export function goKey(x, y, w, h) {
-  const left = unordered().length;
-  button('go', x, y, w, h, { primary: !left, disabled: !planning() || responding(), onTap: confirmTurn, draw: (bx, by, bw, bh) => {
-    label('진행', bx + bw / 2, by + bh * (left ? 0.36 : 0.5), { size: 19, title: true, align: 'center', color: '#fff8e6', stroke: PAL.ink, strokeWidth: 3 });
-    if (left) label(`${left}명 대기`, bx + bw / 2, by + bh * 0.7, { size: 11.5, bold: 800, align: 'center', color: PAL.soft });
+  const left = planning() ? unordered().length : 0;
+  button('go', x, y, w, h, { primary: !left && planning(), disabled: !planning() || responding(), onTap: confirmTurn, draw: (bx, by, bw, bh) => {
+    if (!left && planning()) {
+      cutPath(bx + 4, by + 4, bw - 8, bh - 8, 6);
+      ui.ctx.strokeStyle = `rgba(255,246,214,${(0.25 + 0.75 * glow(1200)).toFixed(2)})`;
+      ui.ctx.lineWidth = 2.5;
+      ui.ctx.stroke();
+    }
+    label('확인', bx + bw / 2, by + bh * 0.36, { size: 19, title: true, align: 'center', color: '#fff8e6', stroke: PAL.ink, strokeWidth: 3 });
+    label(left ? `${left}명 대기` : planning() ? '턴 시작' : '진행 중', bx + bw / 2, by + bh * 0.7, { size: 11.5, bold: 800, align: 'center', color: left ? PAL.soft : '#fff8e6', stroke: left ? null : PAL.ink, strokeWidth: 2.5 });
   } });
 }
 
@@ -53,11 +59,9 @@ export function drawTimeline(mode, m, spec, speedKey) {
     const { x, y, w, h } = box;
     const keysX = x + w - KEYS_W - PAD;
     const speedH = 46;
-    if (battling()) speedKey(keysX, y + PAD, KEYS_W, h - PAD * 2);
-    else {
-      goKey(keysX, y + PAD, KEYS_W, h - PAD * 2 - speedH - 6);
-      speedKey(keysX, y + h - PAD - speedH, KEYS_W, speedH);
-    }
+    // 두 번 눌러도 배속이 바뀌지 않게, 시간이 흐르는 동안에도 확인 버튼의 자리를 비우지 않음
+    goKey(keysX, y + PAD, KEYS_W, h - PAD * 2 - speedH - 6);
+    speedKey(keysX, y + h - PAD - speedH, KEYS_W, speedH);
     rows(x + PAD, y + PAD, keysX - x - PAD * 2);
   });
 }

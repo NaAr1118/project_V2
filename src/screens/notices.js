@@ -88,6 +88,47 @@ export function drawBanner() {
   ctx.restore();
 }
 
+const TURN_FADE = 100;
+
+/** 턴이 넘어갈 때마다 화면 가운데에서 숫자가 한 칸 굴러 올라옴. 이어서 넘어가는 동안에는 띠를 열어 둔 채 숫자만 바뀜 */
+export function drawTurnMark() {
+  const mark = app.turnMark;
+  if (!mark) return;
+  const t = ui.now - mark.t0;
+  const rest = t - mark.ms - 50; // 다음 턴이 조금 늦게 와도 깜박이지 않게 잠깐 더 둠
+  if (rest >= TURN_FADE || app.focusId != null || app.targeting) { app.turnMark = null; return; }
+  ui.animating = true;
+  if (app.banner) return;
+  const { W, H, ctx } = ui;
+  const size = Math.min(76, W * 0.17, H * 0.17);
+  const half = size * 0.72;
+  const cy = H * 0.42;
+  const roll = ui.reduced ? 1 : detent(clamp(t / (mark.ms * 0.45), 0, 1));
+  const open = ui.reduced || mark.joined ? 1 : easeOut(clamp(t / (mark.ms * 0.25), 0, 1));
+  const opts = { size, title: 'always', color: PAL.gold, stroke: PAL.ink, strokeWidth: 7 };
+  ctx.save();
+  ctx.globalAlpha *= 1 - clamp(rest / TURN_FADE, 0, 1);
+  const across = (rgb, a) => {
+    const g = ctx.createLinearGradient(W / 2 - size * 3, 0, W / 2 + size * 3, 0);
+    [[0, 0], [0.5, a], [1, 0]].forEach(([at, v]) => g.addColorStop(at, `rgba(${rgb},${v})`));
+    return g;
+  };
+  ctx.fillStyle = across('18,12,8', 0.82);
+  ctx.fillRect(W / 2 - size * 3, cy - half * open, size * 6, half * 2 * open);
+  ctx.fillStyle = across('240,200,120', 0.95);
+  for (const y of [cy - half * open, cy + half * open - 2]) ctx.fillRect(W / 2 - size * 3, y, size * 6, 2);
+  ctx.beginPath();
+  ctx.rect(0, cy - half * open, W, half * 2 * open);
+  ctx.clip();
+  const small = { ...opts, size: size * 0.58 };
+  const nw = textWidth(String(mark.turn), opts);
+  const x = W / 2 - (nw + size * 0.12 + textWidth('턴', small)) / 2;
+  label('턴', x + nw + size * 0.12, cy + size * 0.12, small);
+  label(mark.turn, x + nw, cy + (1 - roll) * half * 2, { ...opts, align: 'right' });
+  if (roll < 1) label(mark.turn - 1, x + nw, cy - roll * half * 2, { ...opts, align: 'right' });
+  ctx.restore();
+}
+
 const TOAST_MS = 2600;
 
 /** 알림: 위에서 표가 튀어나와 걸렸다가 다시 들어감 */
