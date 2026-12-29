@@ -7,8 +7,8 @@ const FX_KEY = 'tbs-battle-fx';
 export const FX_SPEEDS = { 1: '보통', 1.5: '빠르게', 2.5: '아주 빠르게' };
 export const FX_PIECES = { crest: '문양 장기말', sd: '문양 + SD 캐릭터' };
 
-/** piece: 말의 모습, speed: 배속, closeup: 큰 기술의 클로즈업, strong: 흔들림·번쩍임·순간 정지·확대, sound: 효과음, focus: 명령할 캐릭터를 바로 크게 보여줌 */
-export const fx = { speed: 1, closeup: true, piece: 'crest', strong: true, sound: true, focus: true };
+/** piece: 말의 모습, speed: 배속, closeup: 큰 기술의 클로즈업, strong: 흔들림·번쩍임·순간 정지·확대, sound: 효과음 */
+export const fx = { speed: 1, closeup: true, piece: 'crest', strong: true, sound: true };
 
 export function loadFx() {
   try {
@@ -16,7 +16,7 @@ export function loadFx() {
     if (o.closeup === 'off') o.closeup = false; // 이전 버전에서는 글자로 저장
     if (FX_SPEEDS[o.speed]) fx.speed = o.speed;
     if (FX_PIECES[o.piece]) fx.piece = o.piece;
-    for (const f of ['closeup', 'strong', 'sound', 'focus']) if (typeof o[f] === 'boolean') fx[f] = o[f];
+    for (const f of ['closeup', 'strong', 'sound']) if (typeof o[f] === 'boolean') fx[f] = o[f];
   } catch { /* 저장 불가 환경 */ }
   setSound(fx.sound);
 }

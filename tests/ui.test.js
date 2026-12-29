@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { setFx } from '../src/app/fx.js';
 import { chooseAction, cancelCommand, closeFocus, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
-import { autoFlow, confirmTurn, startGame } from '../src/app/flow.js';
+import { confirmTurn, startGame } from '../src/app/flow.js';
 import { planning, unordered } from '../src/app/phase.js';
 import { applyOverrides, applySettings, loadOverrides, openSettings, stepDraft } from '../src/app/settings.js';
 import { app } from '../src/app/store.js';
@@ -353,44 +353,31 @@ test('연출을 통째로 바꿔도 게임이 끝까지 진행된다 (아무것�
   }
 });
 
-test('명령할 캐릭터가 차례로 크게 나오고, 닫으면 다시 열지 않으며, 확인을 눌러야 진행한다', (t) => {
+test('명령할 캐릭터는 직접 눌러야 크게 나오고, 확인을 눌러야 진행한다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  app.onChange = autoFlow;
   app.onEvents = (done) => done();
+  const wait = () => t.mock.timers.tick(60000);
+  const order = (id, turns) => {
+    focusUnit(app.state.units.find((u) => u.id === id));
+    chooseAction('wait', { turns });
+  };
   try {
     begin();
     const ids = unordered().map((u) => u.id);
-    t.mock.timers.tick(3000);
-    assert.equal(app.focusId, ids[0]);
-    chooseAction('wait', { turns: 3 });
-    t.mock.timers.tick(1000);
-    assert.equal(app.focusId, ids[1]);
-    closeFocus();
-    t.mock.timers.tick(1000);
-    assert.equal(app.focusId, ids[2]);
-    chooseAction('wait', { turns: 3 });
-    t.mock.timers.tick(1000);
-    chooseAction('wait', { turns: 3 });
-    t.mock.timers.tick(5000);
-    assert.deepEqual([app.focusId, app.state.turn], [null, 1]);
-    focusUnit(app.state.units.find((u) => u.id === ids[1]));
-    chooseAction('wait', { turns: 3 });
-    t.mock.timers.tick(60000);
+    wait();
+    assert.equal(app.focusId, null, '새 게임');
+    for (const id of ids) {
+      order(id, 3);
+      wait();
+      assert.equal(app.focusId, null, '다음 캐릭터로 넘어가지 않음');
+    }
     assert.deepEqual([app.state.turn, unordered().length, planning()], [1, 0, true]);
-    // 확인하기 전에는 고른 행동을 바꿀 수 있음
-    focusUnit(app.state.units.find((u) => u.id === ids[1]));
-    chooseAction('wait', { turns: 1 });
+    order(ids[1], 1); // 확인하기 전에는 고른 행동을 바꿀 수 있음
     confirmTurn();
     assert.deepEqual([app.state.turn, app.turnMark.turn], [2, 2]);
-    t.mock.timers.tick(5000);
-    assert.equal(app.focusId, ids[1]);
-    closeFocus();
-    setFx('focus', false);
-    t.mock.timers.tick(5000);
-    assert.equal(app.focusId, null);
+    wait();
+    assert.deepEqual([app.focusId, unordered().map((u) => u.id)], [null, [ids[1]]], '턴이 지난 뒤');
   } finally {
-    setFx('focus', true);
-    app.onChange = () => {};
     t.mock.timers.reset();
   }
 });

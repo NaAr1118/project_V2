@@ -9,7 +9,7 @@ import { hexDistance } from '../hex.js';
 import {
   attackableTiles, attackOf, clearPlan, dropAct, keepOn, key, moveOf, moveTiles, nextSteps, planAttack, planMove, planOf, planSkill, planWait, skillOf, skillTiles, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
-import { planning, waitsOrder } from './phase.js';
+import { planning } from './phase.js';
 import { app } from './store.js';
 import { changed } from './windows.js';
 
@@ -22,9 +22,7 @@ export function focusUnit(u) {
   changed();
 }
 
-/** 명령하지 않고 닫으면 전장을 보려는 것이므로, 그 캐릭터는 저절로 다시 열지 않음 */
 export function closeFocus() {
-  if (waitsOrder(app.focusId)) app.passed.push(app.focusId);
   app.focusId = null;
   changed();
 }

@@ -110,6 +110,5 @@ function battleFx(x, y, w) {
   cell(2, '흔들림·번쩍임·확대', (cx, cy, full) => toggle('fx-strong', cx, cy, full, fx.strong, () => setFx('strong', !fx.strong)));
   cell(3, '효과음', (cx, cy, full) => toggle('fx-sound', cx, cy, full, fx.sound, () => setFx('sound', !fx.sound)));
   cell(4, '말의 모습', (cx, cy) => button('fx-piece', cx, cy, w, 46, { text: FX_PIECES[fx.piece], size: 16, onTap: () => setFx('piece', fx.piece === 'sd' ? 'crest' : 'sd') }));
-  cell(6, '명령할 캐릭터를 바로 크게', (cx, cy) => toggle('fx-focus', cx, cy, w, fx.focus, () => setFx('focus', !fx.focus)));
-  return 306 + y - y0;
+  return 228 + y - y0;
 }

@@ -6,18 +6,14 @@
 import { GAME_DATA } from '../../data/index.js';
 import { createGame, planSide, runNextTurn, startBattle, unitById } from '../rules/index.js';
 import { playSound } from '../sound.js';
-import { focusUnit } from './commands.js';
 import { fx } from './fx.js';
-import { idleCrew, planning, responding, unordered } from './phase.js';
+import { idleCrew, planning, responding } from './phase.js';
 import { aiSide, app, human } from './store.js';
 import { changed, showBanner } from './windows.js';
 
 const TURN_MS = 430; // 한 턴이 지나가는 간격. 그동안 화면 가운데에 넘어간 턴을 글자로 보여줌 (app.turnMark)
-const FOCUS_MS = 480; // 명령할 캐릭터를 전장에서 알아본 뒤 크게 보여줄 때까지
-const FIRST_MS = 1700; // 새 게임은 전장이 자리를 잡은 뒤
 
 let timer = null; // 다음 턴이나 결과로 넘어가는 예약
-let autoTimer = null; // 저절로 할 일의 예약
 
 export function startGame(mapId) {
   clearTimeout(timer);
@@ -25,7 +21,6 @@ export function startGame(mapId) {
   app.state = createGame(GAME_DATA, mapId);
   app.focusId = null;
   app.targeting = null;
-  app.passed = [];
   app.pan.x = app.pan.y = 0;
   app.zoom = 1;
   app.menu = app.result = app.settings = false;
@@ -55,24 +50,10 @@ export function confirmTurn() {
 
 /** 적도 다음 행동을 정하고 시간을 흐르게 한다 */
 function flowOn() {
-  app.passed = [];
   planSide(app.state, aiSide());
   startBattle(app.state);
   changed();
   nextTurn();
-}
-
-/**
- * 명령할 캐릭터가 남았으면 잠시 뒤 시간표 순서대로 크게 보여준다 (화면이 바뀔 때마다 불러 다시 셈)
- */
-export function autoFlow() {
-  clearTimeout(autoTimer);
-  const { state } = app;
-  if (!state || app.menu || app.settings || app.logOpen || !planning() || responding()) return;
-  if (app.targeting || app.focusId != null) return;
-  const todo = unordered();
-  const next = todo.find((u) => !app.passed.includes(u.id));
-  if (next && fx.focus) autoTimer = setTimeout(() => focusUnit(next), (state.turn === 1 && todo.length === idleCrew().length ? FIRST_MS : FOCUS_MS) / fx.speed);
 }
 
 /** 화면 가운데에 턴이 넘어간 것을 글자로 보여준다. 이어서 넘어가면 닫지 않고 숫자만 바뀜(joined) */
