@@ -2,7 +2,7 @@
 
 import { hexDistance } from '../hex.js';
 import {
-  aimCell, aliveUnits, attackOf, damageOf, isSeen, isSurveying, lineHits, planMoveOf, planOf, planSkillOf, skillOf, stats, turnsLeft, turnsSpent, unitAt,
+  aimCell, aliveUnits, attackOf, damageOf, channelOf, isRushed, isSeen, isSurveying, lineHits, planMoveOf, planOf, planSkillOf, skillOf, stats, turnsLeft, turnsSpent, unitAt, unitById,
 } from '../rules/index.js';
 import { aimKind, costText, skillDesc } from './names.js';
 import { planVisible } from './phase.js';
@@ -10,6 +10,8 @@ import { app, human } from './store.js';
 
 /** 몇 턴 뒤에 발동하는지 */
 export const whenText = (u, p) => {
+  if (isRushed(app.state, u, p)) return '가속으로 바로';
+  if (p.ticks) return `매 턴 +${channelOf(app.state, u, p).power}`;
   const n = turnsLeft(app.state, u, p);
   return n > 0 ? `${n}턴 뒤` : '지금';
 };
@@ -26,7 +28,9 @@ export function planLines(u) {
   }
   const own = [];
   const add = (text, warn = false) => own.push({ text, warn });
-  if (p.action !== 'none') add(`[${planName(u, p)}] · ${whenText(u, p)} ${p.action === 'move' ? '도착' : '발동'}`);
+  const channel = p.ticks ? channelOf(state, u, p) : null;
+  if (channel) add(`[${channel.name}] ${stats(state, unitById(state, p.targetId)).name}을(를) 매 턴 ${channel.power}씩 회복하는 중`);
+  else if (p.action !== 'none') add(`[${planName(u, p)}] · ${whenText(u, p)} ${p.action === 'move' ? '도착' : '발동'}`);
   else if (p.wait) add(`${whenText(u, p)}까지 기다림`);
   else add(u.stunned ? '기절해서 움직일 수 없음' : '아직 행동을 정하지 않음');
   if (isSurveying(state, u)) add(`${whenText(u, p)}에 범위 안의 적 행동 공개`);
@@ -63,6 +67,7 @@ export function statusNotes(u) {
   if (isSeen(state, u)) out.push({ tone: 'watch', text: '◉ 감시로 공개됨: 이 행동이 끝날 때까지 보여요. 밀거나 기절시키면 막을 수 있어요.' });
   else if (u.side !== human() && p.busy && p.action !== 'none') out.push({ tone: 'charge', text: '⚡ 충전 중: 밀거나 기절시키면 막을 수 있어요.' });
   if (u.shield?.amount > 0) out.push({ tone: 'plan', text: `보호막 ${u.shield.amount}: ${u.shield.until}턴 끝까지 피해를 막아요.` });
+  if (u.haste) out.push({ tone: 'plan', text: `가속 ${u.haste}: 충전이 ${u.haste}턴 이하로 남은 행동을 바로 발동하고 사라져요.` });
   return out;
 }
 
@@ -88,7 +93,7 @@ export function skillBlocks(u) {
     { title: `이동 · ${move.name} (${costText(move)})`, aim: move.type, text: move.description },
     { title: `공격 · ${attack.name} (${costText(attack)})`, aim: aimKind(attack), text: attackReach(u) },
   ];
-  for (const [skill, wait] of [[null, u.cooldown], ['second', u.cooldown2], ['push', 0]]) {
+  for (const [skill, wait] of [[null, u.cooldown], ['second', u.cooldown2], ['third', u.cooldown3], ['push', 0]]) {
     const def = skillOf(state, u, skill);
     if (def) out.push({ title: `${def.name} (${costText(def)})`, aim: aimKind(def), text: skillDesc(def), foot: wait > 0 ? `재사용 대기 중 (${wait}턴)` : def.cooldown ? '사용 가능' : null });
   }

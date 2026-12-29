@@ -20,13 +20,18 @@ export const aimTip = (aim) => (AIM_TIP[aim] ? `${AIM_TIP[aim]}. ` : '');
 export const costText = (def) => (def.type === 'walk' ? `${def.cost + 1}~${def.cost + def.range}턴` : `${def.cost}턴`);
 
 /** 기술 설명 */
-export const skillDesc = (def) => (!isWatchSkill(def) ? def.description ?? ''
-  : `목표 칸과 주변 ${def.radius}칸 안의 적이 그 순간 충전하던 행동을 모두 공개한다. 공개된 행동은 끝날 때까지 보이고, 그 뒤에 새로 정한 행동은 보이지 않는다.`);
+export function skillDesc(def) {
+  if (def.channel) return `옆 칸의 아군 하나를 매 턴 ${def.power}씩 회복한다. 체력이 다 차거나, 떨어지거나, 그만둘 때까지 계속한다.`;
+  if (def.kind === 'haste') return `${def.range[1]}칸 안의 아군 하나에게 가속 ${def.power}을 준다. 그 아군의 충전이 ${def.power}턴 이하로 남으면 가속이 사라지면서 행동을 바로 발동한다. 가속은 쓸 때까지 남는다.`;
+  return !isWatchSkill(def) ? def.description ?? '' : `목표 칸과 주변 ${def.radius}칸 안의 적이 그 순간 충전하던 행동을 모두 공개한다. 공개된 행동은 끝날 때까지 보이고, 그 뒤에 새로 정한 행동은 보이지 않는다.`;
+}
 
 /** 좁은 화면의 행동 버튼에 쓰는 한 줄 설명 */
 export function skillBrief(def) {
   switch (def.kind) {
-    case 'heal': return `아군 ${[def.power && `체력 +${def.power}`, def.shield && `보호막 ${def.shield}`].filter(Boolean).join(' · ')}`;
+    case 'haste': return `아군의 충전 ${def.power}턴 앞당김`;
+    case 'heal': if (def.channel) return `옆 아군 매 턴 +${def.power}`;
+      return `아군 ${[def.power && `체력 +${def.power}`, def.shield && `보호막 ${def.shield}`].filter(Boolean).join(' · ')}`;
     case 'push': return `1칸 밀기 · 피해 ${def.power}`;
     case 'blast': return `피해 ${def.power} · 주변 ${Math.round((def.splash ?? 0) * 100)}%`;
     case 'delay': return `적의 발동을 ${def.power}턴 늦춤`;

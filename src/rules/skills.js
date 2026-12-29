@@ -1,4 +1,4 @@
-// 캐릭터가 쓰는 행동의 정의: 공격·이동·고유 기술·둘째 기술·밀치기. 값은 data/characters.js
+// 캐릭터가 쓰는 행동의 정의: 공격·이동·고유 기술·둘째·셋째 기술·밀치기. 값은 data/characters.js
 
 import { planOf, stats } from './state.js';
 
@@ -8,8 +8,13 @@ export const attackOf = (state, unit) => stats(state, unit).attack;
 export function skillOf(state, unit, skill) {
   const s = stats(state, unit);
   if (skill === 'push') return s.push ? { ...s.push, kind: 'push' } : null;
-  return (skill === 'second' ? s.second : s.skill) ?? null;
+  return s[skill ?? 'skill'] ?? null;
 }
+
+/** 그 기술의 재사용 대기를 적는 곳 (밀치기에는 쓰지 말 것) */
+export const cooldownKey = (skill) => ({ second: 'cooldown2', third: 'cooldown3' })[skill] ?? 'cooldown';
+/** 우리 편에게 쓰는 기술인지 */
+export const helpsAlly = (def) => ['heal', 'haste'].includes(def.kind);
 
 /** 적의 행동을 공개하는 감시 기술인지 */
 export const isWatchSkill = (def) => def?.kind === 'watch';
@@ -42,5 +47,10 @@ const planKind = (state, unit) => {
 };
 /** 감시하는 계획인지 */
 export const isSurveying = (state, unit) => planKind(state, unit) === 'watch';
+/** 매 턴 되풀이하는 기술의 계획이면 그 정의, 아니면 null */
+export function channelOf(state, unit, plan = planOf(state, unit)) {
+  const def = plan.action === 'skill' ? planSkillOf(state, unit, plan) : null;
+  return def?.channel ? def : null;
+}
 /** 밀치기 계획인지 */
 export const isPushing = (state, unit) => planKind(state, unit) === 'push';

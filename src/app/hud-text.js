@@ -34,6 +34,7 @@ function aimGuide(def, attack) {
   if (def.aim === 'line') return attack ? '공격할 방향' : '기술을 쓸 방향';
   if (def.aim !== 'unit') return attack ? '공격할 칸' : '기술을 쓸 칸';
   if (attack) return '공격할 적';
+  if (def.kind === 'haste') return '가속할 아군';
   return def.kind !== 'heal' ? '기술을 쓸 적' : def.power ? '수리할 아군' : '보호막을 줄 아군';
 }
 

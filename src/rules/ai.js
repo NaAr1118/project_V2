@@ -62,7 +62,9 @@ function worth(state, u, plan, weight = () => 1) {
   for (const v of aliveUnits(state)) {
     if (v === u || !targetsUnit(state, u, v)) continue;
     if (def.kind === 'heal') {
-      if (v.side === u.side) sum += Math.min(def.power, stats(state, v).hp - v.hp) - def.power / 2;
+      const lost = stats(state, v).hp - v.hp;
+      // 되풀이하는 수리는 여러 번 할 만큼 다쳤을 때만
+      if (v.side === u.side) sum += def.channel ? (lost >= def.power * 2 ? def.power : 0) : Math.min(def.power, lost) - def.power / 2;
       continue;
     }
     if (v.side === u.side && plan.dir == null) continue;

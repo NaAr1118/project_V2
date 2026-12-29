@@ -380,3 +380,14 @@ test('명령할 캐릭터는 직접 눌러야 크게 나오고, 확인을 눌러
     t.mock.timers.reset();
   }
 });
+
+test('설정: V1.3 까지 저장한 값은 이어 쓰되, 뜻이 바뀐 수선인의 수리 값만 버린다', () => {
+  const real = globalThis.localStorage;
+  const text = JSON.stringify({ version: 5, characters: { mender: { hp: 30, skillPower: 7 }, sweeper: { hp: 20 } } });
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => text, setItem() {} }, configurable: true, writable: true });
+  try {
+    assert.deepEqual(loadOverrides(), { version: 6, characters: { mender: { hp: 30 }, sweeper: { hp: 20 } } });
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { value: real, configurable: true, writable: true });
+  }
+});

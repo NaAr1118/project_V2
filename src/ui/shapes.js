@@ -136,6 +136,7 @@ const ICONS = {
   gear: (c) => { gearPath(c, 0, 0, 0.45, 8, 0, 0.24); c.moveTo(0.15, 0); c.arc(0, 0, 0.15, 0, 7); },
   push: (c) => { c.moveTo(-0.42, -0.34); c.lineTo(-0.42, 0.34); c.moveTo(-0.26, 0); c.lineTo(0.4, 0); c.moveTo(0.14, -0.26); c.lineTo(0.42, 0); c.lineTo(0.14, 0.26); },
   watch: (c) => { c.moveTo(-0.46, 0); c.quadraticCurveTo(0, -0.5, 0.46, 0); c.quadraticCurveTo(0, 0.5, -0.46, 0); c.moveTo(0.14, 0); c.arc(0, 0, 0.14, 0, 7); },
+  haste: (c) => { for (const x of [-0.36, 0.02]) { c.moveTo(x, -0.36); c.lineTo(x + 0.36, 0); c.lineTo(x, 0.36); } },
   charge: (c) => { c.moveTo(0.1, -0.46); c.lineTo(-0.24, 0.08); c.lineTo(0.02, 0.08); c.lineTo(-0.1, 0.46); c.lineTo(0.26, -0.1); c.lineTo(0, -0.1); c.closePath(); },
   wait: (c) => { c.moveTo(-0.28, -0.42); c.lineTo(0.28, -0.42); c.lineTo(-0.28, 0.42); c.lineTo(0.28, 0.42); c.closePath(); },
   clock: (c) => { c.arc(0, 0, 0.42, 0, 7); c.moveTo(0, -0.26); c.lineTo(0, 0); c.lineTo(0.2, 0.12); },

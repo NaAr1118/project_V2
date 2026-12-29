@@ -227,7 +227,7 @@ test('모든 캐릭터의 행동에 이름·드는 턴·지정 방식이 있고,
     assert.ok(c.hp > 0 && c.name && c.role, id);
     assert.ok(c.move.name && c.move.cost > 0 && c.move.range > 0 && ['walk', 'leap', 'dash'].includes(c.move.type), `${id} 이동`);
     if (c.move.type === 'dash') assert.ok(c.move.ram > 0, `${id} 돌진 피해`);
-    for (const def of [c.attack, c.skill, c.second, c.push].filter(Boolean)) {
+    for (const def of [c.attack, c.skill, c.second, c.third, c.push].filter(Boolean)) {
       assert.ok(def.name && def.cost > 0 && def.range[0] <= def.range[1], `${id} ${def.name}`);
       assert.ok(['area', 'unit', 'line', 'self'].includes(def.aim), `${id} ${def.name}`);
       if (def.aim === 'unit') assert.ok((def.damage ?? 0) <= 5 && def.kind !== 'blast', `${id} ${def.name}`);
@@ -317,19 +317,84 @@ test('범위 지정: 목표 칸에 전부, 주변의 적에게만 일부 피해.
   assert.equal(of2('golem').hp, stats(g2, of2('golem')).hp);
 });
 
-test('수리는 최대 체력을 넘지 않고, 보호막은 정해진 턴 동안 피해를 먼저 막는다', () => {
+test('보호막은 정해진 턴 동안 피해를 먼저 막는다', () => {
   const [g, of] = setup({ mender: [3, 3], sweeper: [4, 3], golem: [9, 7] });
   const [m, s] = [of('mender'), of('sweeper')];
-  s.hp -= 3;
-  assert.ok(planSkill(g, m, 4, 3));
-  pass(g, 4);
-  assert.equal(s.hp, stats(g, s).hp);
   assert.ok(planSkill(g, m, 4, 3, { skill: 'second' }));
   pass(g, 1);
   assert.equal(s.shield.amount, 6);
   pass(g, 5);
   assert.equal(s.shield, null);
   assert.equal(planSkill(g, m, 4, 3, { skill: 'second' }), false, '재사용 대기');
+});
+
+test('정밀 수리: 옆 칸의 아군만, 체력이 다 찰 때까지 다시 묻지 않고 매 턴 회복한다', () => {
+  const [g, of] = setup({ mender: [3, 3], sweeper: [4, 3], watcher: [5, 3], golem: [11, 7] });
+  const [m, s] = [of('mender'), of('sweeper')];
+  const { power } = skillOf(g, m);
+  const full = stats(g, s).hp;
+  assert.equal(planSkill(g, m, 3, 3), false, '자신은 안 됨');
+  assert.equal(planSkill(g, m, 5, 3), false, '2칸은 안 됨');
+  s.hp = full - power * 2 - 1;
+  assert.ok(planSkill(g, m, 4, 3));
+  pass(g, 1);
+  assert.deepEqual([s.hp, isIdle(g, m)], [full - power - 1, false]);
+  pass(g, 1);
+  assert.deepEqual([s.hp, isIdle(g, m)], [full - 1, false]);
+  pass(g, 1);
+  assert.deepEqual([s.hp, isIdle(g, m)], [full, true]);
+});
+
+test('정밀 수리는 그만두거나, 대상이 떨어지거나 쓰러지거나, 기절하면 끝난다', () => {
+  for (const how of ['그만둠', '떨어짐', '쓰러짐', '기절']) {
+    const [g, of] = setup({ mender: [3, 3], sweeper: [4, 3], golem: [11, 7] });
+    const [m, s] = [of('mender'), of('sweeper')];
+    s.hp = 1;
+    assert.ok(planSkill(g, m, 4, 3));
+    pass(g, 2);
+    const { hp } = s;
+    if (how === '그만둠') assert.ok(dropAct(g, m) && planWait(g, m, 1));
+    if (how === '떨어짐') s.x = 6;
+    if (how === '쓰러짐') s.hp = 0;
+    if (how === '기절') m.stunned = true;
+    pass(g, how === '기절' ? 3 : 1);
+    assert.equal(s.hp, how === '쓰러짐' ? 0 : how === '기절' ? hp + skillOf(g, m).power : hp, how);
+    assert.ok(isIdle(g, m), how);
+  }
+});
+
+test('가속: 받을 때 이미 수치 이하로 남은 충전은 시간이 흐르지 않고 바로 발동한다', () => {
+  const [g, of] = setup({ mender: [3, 3], sweeper: [4, 3], golem: [7, 3] });
+  const [m, s, foe] = [of('mender'), of('sweeper'), of('golem')];
+  assert.equal(planSkill(g, m, 3, 3, { skill: 'third' }), false, '자신은 안 됨');
+  assert.ok(planAttack(g, s, 5, 3)); // 산탄 3턴
+  assert.ok(planSkill(g, m, 4, 3, { skill: 'third' }));
+  const { cost, power, cooldown } = skillOf(g, m, 'third');
+  pass(g, cost);
+  assert.deepEqual([g.turn, s.haste, foe.hp, g.phase], [1 + cost, power, stats(g, foe).hp, 'execute'], '이어서 발동할 것이 있으면 멈추지 않음');
+  runNextTurn(g);
+  assert.deepEqual([g.turn, s.haste, foe.hp, g.phase], [1 + cost, 0, stats(g, foe).hp - attackOf(g, s).damage, 'plan']);
+  assert.ok(isIdle(g, s) && isIdle(g, m));
+  assert.equal(m.cooldown3, cooldown);
+});
+
+test('가속은 쓸 때까지 남고, 긴 충전은 가속 수치만큼 남았을 때, 짧은 행동은 고르자마자 발동한다', () => {
+  const [g, of] = setup({ mender: [3, 3], sweeper: [4, 3], disruptor: [2, 3], golem: [7, 3] });
+  const [m, s, d, foe] = [of('mender'), of('sweeper'), of('disruptor'), of('golem')];
+  assert.ok(planSkill(g, m, 4, 3, { skill: 'third' }));
+  pass(g, 4);
+  assert.equal(s.haste, 3);
+  assert.ok(isIdle(g, s));
+  assert.ok(planSkill(g, s, 7, 3, { skill: 'second' })); // 보일러 폭발 8턴
+  const from = g.turn;
+  while (foe.hp === stats(g, foe).hp) { if (g.phase === 'plan') startBattle(g); runNextTurn(g); }
+  assert.equal(g.turn - from, 5);
+  d.haste = 3;
+  const at = g.turn;
+  assert.ok(planSkill(g, d, 6, 3) || (Object.assign(d, { x: 5 }), planSkill(g, d, 7, 3))); // 교란탄: 재사용 대기도 그대로 4턴
+  startBattle(g);
+  runNextTurn(g);
+  assert.deepEqual([g.turn, d.haste, d.cooldown], [at, 0, 4]);
 });
 
 test('같은 턴의 공격은 함께 처리되어 서로 쓰러뜨릴 수 있고, 모두 쓰러지면 무승부', () => {

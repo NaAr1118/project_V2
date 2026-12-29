@@ -3,13 +3,17 @@
 //   - 모두가 함께 정하는 때는 없음. 발동을 마쳤거나 행동을 잃은 캐릭터가 생기면 멈추고(phase 'plan'), 그 캐릭터만 다음 행동을 정함
 //   - 노리는 칸·방향·대상은 정할 때 고정. 충전하던 것을 그만두고 새로 정할 수도 있지만 그동안의 턴은 버림 (unit.kept 는 되돌릴 때 씀)
 //   - 충전 중에 밀려나거나 기절하면 행동을 잃음. 교란탄은 발동을 늦춤 (shove.js)
+//   - 되풀이하는 기술(channel)은 한 번 발동한 뒤 매 턴 이어짐 (acting.js 의 goesOn)
+//   - 가속이 있는 캐릭터의 충전이 가속 수치 이하로 남으면, 시간이 흐르지 않은 채 그 행동만 바로 발동하고 가속은 사라짐
 //   - 상대에게는 몇 턴째 충전 중인지만 보임. 상대의 감시에 걸리면 그 행동이 끝날 때까지 행동·노리는 곳·발동하는 턴이 공개됨 (scan.js)
 //   - 같은 턴이면 공격이 이동보다 먼저 (resolve.js). 공격이나 기술 없이 이어서 이동하면 againMove 만큼 더 걸림 (skills.js 의 moveOf)
 
+import { goesOn } from './acting.js';
 import { canPlan } from './plan.js';
 import { resolveTogether } from './resolve.js';
 import { resolveScans } from './scan.js';
-import { addLog, aliveUnits, defaultPlan, planOf, unitLabel } from './state.js';
+import { channelOf, cooldownKey } from './skills.js';
+import { addLog, aliveUnits, defaultPlan, planOf, record, unitLabel } from './state.js';
 
 /** 다음 행동을 정해야 하는지: 충전도 기절도 하지 않은 상태 */
 export const isIdle = (state, u) => u.hp > 0 && !u.stunned && !planOf(state, u)?.busy;
@@ -21,6 +25,10 @@ export function turnsLeft(state, u, p = planOf(state, u)) {
 }
 /** 몇 턴째 충전하고 있는지 */
 export const turnsSpent = (state, u) => (planOf(state, u)?.busy ? state.turn - planOf(state, u).since : 0);
+
+/** 가속으로 바로 발동할 행동인지. 이미 걷고 있는 이동과 기다리기는 아님 */
+export const isRushed = (state, u, p = planOf(state, u)) => !!u.haste && p.action !== 'none' && !p.walked && !p.ticks && p.at - state.turn <= u.haste;
+const rushedUnits = (state) => aliveUnits(state).filter((u) => planOf(state, u).busy && isRushed(state, u));
 
 /** turns 턴 동안 기다린다 */
 export function planWait(state, u, turns = 1) {
@@ -60,14 +68,21 @@ export function startBattle(state) {
   return true;
 }
 
-/** 한 턴을 흘려보내고 그 턴에 발동하는 행동을 함께 처리한다 */
+/** 한 턴을 흘려보내고 그 턴에 발동하는 행동을 함께 처리한다. 가속으로 발동할 행동이 있으면 시간은 그대로 두고 그것만 처리 */
 export function runNextTurn(state) {
   if (state.phase !== 'execute') return;
   const { heavyCost, maxTurns } = state.data.rules;
   state.events = [];
-  state.turn += 1;
+  const rushed = rushedUnits(state);
+  if (!rushed.length) state.turn += 1;
+  for (const u of rushed) {
+    addLog(state, `[${state.turn}턴] ${unitLabel(state, u)}: 가속으로 바로 발동`);
+    record(state, 'status', { unitId: u.id, text: '가속 발동!' });
+    planOf(state, u).at = state.turn;
+    u.haste = 0;
+  }
   const actors = aliveUnits(state).filter((u) => planOf(state, u).busy && planOf(state, u).at === state.turn);
-  if (actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[${state.turn}턴]`);
+  if (!rushed.length && actors.some((u) => planOf(state, u).action !== 'none')) addLog(state, `[${state.turn}턴]`);
   resolveScans(state, actors);
   state.heavy = actors.filter((u) => ['attack', 'skill'].includes(planOf(state, u).action) && planOf(state, u).cost >= heavyCost).map((u) => u.id);
   for (const u of actors) if (['attack', 'skill'].includes(planOf(state, u).action)) u.justMoved = false;
@@ -78,23 +93,29 @@ export function runNextTurn(state) {
     state.phase = 'over';
     return;
   }
-  for (const u of aliveUnits(state)) endTurn(state, u);
+  for (const u of aliveUnits(state)) endTurn(state, u, !rushed.length);
   if (state.turn >= maxTurns) {
     state.winner = 'draw';
     state.phase = 'over';
     addLog(state, `${maxTurns}턴이 지나 무승부`);
-  } else if (aliveUnits(state).some((u) => isIdle(state, u))) state.phase = 'plan';
+  } else if (!rushedUnits(state).length && aliveUnits(state).some((u) => isIdle(state, u))) state.phase = 'plan';
 }
 
-/** 턴의 끝: 남은 시간을 줄이고, 끝난 상태와 끝난 행동을 비운다 */
-function endTurn(state, u) {
-  for (const f of ['cooldown', 'cooldown2']) if (u[f] > 0) u[f] -= 1;
+/** 턴의 끝: 남은 시간을 줄이고, 끝난 상태와 끝난 행동을 비운다. passed: 시간이 흘렀는지 (가속이면 방금 쓴 기술의 대기만 맞춤) */
+function endTurn(state, u, passed) {
+  const { action, skill, at } = planOf(state, u);
+  const used = action === 'skill' && at === state.turn && skill !== 'push' ? cooldownKey(skill) : null;
+  for (const f of ['cooldown', 'cooldown2', 'cooldown3']) if (u[f] > 0 && (passed || f === used)) u[f] -= 1;
   if (u.shield && u.shield.until <= state.turn) u.shield = null;
   if (u.stunned) {
     u.stunnedUntil ??= state.turn + state.data.rules.stunTurns; // 처음 걸린 턴에 끝나는 때를 적어 둠
     if (state.turn >= u.stunnedUntil) Object.assign(u, { stunned: false, stunnedUntil: null });
   }
   const p = planOf(state, u);
+  if (p.at === state.turn && !u.stunned && channelOf(state, u, p)) {
+    if (goesOn(state, u)) p.at += 1;
+    else addLog(state, `  ${unitLabel(state, u)}: [${channelOf(state, u, p).name}] 끝`);
+  }
   // 발동했거나(걷는 중이면 다음 칸으로 가는 턴이 적혀 있음) 행동을 잃었으면 다음 행동을 정함
   if (u.stunned || p.at <= state.turn || (p.action === 'none' && !p.wait)) state.plans[u.id] = defaultPlan();
 }

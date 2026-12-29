@@ -30,7 +30,7 @@ export function planAttack(state, unit, x, y) {
   return commit(state, unit, def, { action: 'attack', ...aimFields(state, unit, def, x, y) });
 }
 
-/** skill: 고유 기술이 아니면 'second'(둘째 기술) 또는 'push'(밀치기) */
+/** skill: 고유 기술이 아니면 'second'(둘째 기술)·'third'(셋째 기술) 또는 'push'(밀치기) */
 export function planSkill(state, unit, x, y, { skill = null } = {}) {
   if (!canPlan(state, unit) || !skillReady(state, unit, skill)) return false;
   if (!skillTiles(state, unit, skill).some((t) => t.x === x && t.y === y)) return false;

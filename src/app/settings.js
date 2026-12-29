@@ -6,7 +6,7 @@ import { app } from './store.js';
 import { showToast } from './windows.js';
 
 const SETTINGS_KEY = 'tbs-character-overrides';
-const SETTINGS_VERSION = 5; // 이보다 낮은 것은 V1.0 전투 이전의 규칙에 맞춘 값이라 쓰지 않음
+const SETTINGS_VERSION = 6; // 5보다 낮은 것은 V1.0 전투 이전의 규칙에 맞춘 값이라 쓰지 않음
 const ORIGINAL_CHARACTERS = JSON.parse(JSON.stringify(GAME_DATA.characters));
 
 /** [필드, 이름, 최소, 최대, 행동(없으면 캐릭터 자체), 값의 이름, 배열이면 몇 번째]. 캐릭터에 없는 값은 화면에 나오지 않음 */
@@ -23,6 +23,9 @@ export const SETTING_FIELDS = [
   ['secondPower', '둘째 기술 위력', 0, 99, 'second', 'power'],
   ['secondCost', '둘째 기술에 드는 턴', 1, 20, 'second', 'cost'],
   ['secondCooldown', '둘째 기술 재사용 대기', 0, 20, 'second', 'cooldown'],
+  ['thirdPower', '셋째 기술 위력', 0, 99, 'third', 'power'],
+  ['thirdCost', '셋째 기술에 드는 턴', 1, 20, 'third', 'cost'],
+  ['thirdCooldown', '셋째 기술 재사용 대기', 0, 20, 'third', 'cooldown'],
 ];
 
 function readField(c, [, , , , part, name, i]) {
@@ -40,6 +43,10 @@ const valuesOf = (c) => Object.fromEntries(SETTING_FIELDS.map((f) => [f[0], read
 export function loadOverrides() {
   try {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    if (o?.version === 5) { // V1.4 에서 수선인의 수리가 매 턴 이어지는 것으로 바뀌어, 그 값만 버림
+      for (const f of ['skillPower', 'skillCost', 'skillCooldown']) delete o.characters?.mender?.[f];
+      return { ...o, version: SETTINGS_VERSION };
+    }
     if (o?.version === SETTINGS_VERSION) return o;
   } catch { /* 저장 불가 환경 */ }
   return {};

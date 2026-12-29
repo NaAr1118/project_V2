@@ -8,7 +8,7 @@
 // 판정은 모두 발동하는 순간의 위치 기준.
 
 import { hexDistance, hexStep } from '../hex.js';
-import { attackOf, planSkillOf, skillOf } from './skills.js';
+import { attackOf, cooldownKey, helpsAlly, planSkillOf, skillOf } from './skills.js';
 import { inBounds, tilesWhere, unitAt, unitById } from './state.js';
 
 const inRange = ([minR, maxR], a, b) => {
@@ -81,14 +81,15 @@ export function attackReaches(state, unit, foe, pos = unit) {
 
 // ---------- 고를 수 있는 칸 ----------
 
-/** 고를 수 있는 칸인지: 대상 지정은 (수리면 아군, 아니면 적) 캐릭터가 있는 칸만, 방향 지정은 6방향의 길 위만 */
-function aimable(state, unit, { aim, range, kind }, x, y) {
+/** 고를 수 있는 칸인지: 대상 지정은 (우리 편에게 쓰는 기술이면 아군, 아니면 적) 캐릭터가 있는 칸만, 방향 지정은 6방향의 길 위만 */
+function aimable(state, unit, def, x, y) {
+  const { aim, range } = def;
   if (aim === 'self') return x === unit.x && y === unit.y;
   if (aim === 'line') return lineDir(state, unit, x, y, range[1]) >= 0;
   if (!inRange(range, unit, { x, y })) return false;
   if (aim !== 'unit') return true;
   const t = unitAt(state, x, y);
-  return !!t && (t.side === unit.side) === (kind === 'heal');
+  return !!t && (t.side === unit.side) === helpsAlly(def);
 }
 
 /** 유형에 맞는 계획 필드 (고를 수 있는 칸인지는 먼저 확인할 것) */
@@ -103,11 +104,11 @@ export const attackableTiles = (state, unit) => tilesWhere(state, (x, y) => aima
 
 /** 기술을 지금 쓸 수 있는지 (재사용 대기가 끝났는지) */
 export const skillReady = (state, unit, skill) =>
-  !!skillOf(state, unit, skill) && (skill === 'push' || (skill === 'second' ? unit.cooldown2 : unit.cooldown) <= 0);
+  !!skillOf(state, unit, skill) && (skill === 'push' || unit[cooldownKey(skill)] <= 0);
 
-/** 기술을 쓸 수 있는 칸. 수리는 자신과 아군이 있는 칸만 */
+/** 기술을 쓸 수 있는 칸. 가속은 이미 가속이 있는 아군에게는 쓰지 않음 */
 export function skillTiles(state, unit, skill) {
   const def = skillOf(state, unit, skill);
   if (!def) return [];
-  return tilesWhere(state, (x, y) => aimable(state, unit, def, x, y) && (def.kind !== 'heal' || unitAt(state, x, y)?.side === unit.side));
+  return tilesWhere(state, (x, y) => aimable(state, unit, def, x, y) && !(def.kind === 'haste' && unitAt(state, x, y).haste));
 }

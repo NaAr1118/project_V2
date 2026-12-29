@@ -8,7 +8,7 @@
 // strike : 공격 연출의 모양 (src/stage/styles.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
 //          다가가서: swing(휘두르기)·thrust(찌르기)·punch(주먹)·bite(물기). 규칙에는 영향 없음
 //
-// 행동: move(이동) · attack(공격) · skill(고유 기술) · second(둘째 기술) · push(밀치기). 없으면 null 이거나 적지 않음
+// 행동: move(이동) · attack(공격) · skill(고유 기술) · second(둘째 기술) · third(셋째 기술) · push(밀치기). 없으면 null 이거나 적지 않음
 //   name, description : 이름과 설명
 //   cost  : 행동을 정한 뒤 발동할 때까지의 턴 수. 일반형(walk) 이동은 cost 만큼 준비한 뒤 턴마다 1칸씩 걸음 (3칸이면 cost + 3)
 //   aim   : 지정 방식 (이동에는 없음)
@@ -19,14 +19,15 @@
 //             범위형   — 길 위의 모든 캐릭터가 맞음 (아군도 맞음). pierce: true 를 적음
 //           self(자기 주변 6칸)
 //   range : 사거리 [최소, 최대] (헥스 칸 수. 0 = 자기 자신의 칸). 이동은 칸 수 하나
-//   cooldown : (skill·second) 다시 쓸 수 있을 때까지의 턴 수
+//   cooldown : (skill·second·third) 다시 쓸 수 있을 때까지의 턴 수
 //   이동   : type — walk 일반형(한 칸씩 경로를 고르고 턴마다 1칸씩 걸음. 앞이 막히면 멈춤)
 //                   leap 도약형(고른 칸으로 한 번에. 사이를 뛰어넘고, 그 칸에 누가 있으면 그 앞에 떨어짐)
 //                   dash 돌진형(방향을 골라 range 번 전진을 시도. 적이 막으면 ram 피해를 주고, 쓰러지면 그 칸으로 들어감)
 //            landHeal(도착하면 자신과 주변 아군을 수리)
 //   공격   : damage(피해), pierce, stun(목표 칸의 적이 기절), splash(주변 6칸의 적에게 주는 피해 비율), lunge(대상 옆으로 뛰어듦)
 //   기술   : kind — blast(목표 칸에 power 피해, splashRadius 칸 안의 적에게 splash 비율. splashRadius 가 없으면 주변 6칸)
-//                   heal(아군 수리 power, 보호막 shield) · delay(충전 중인 적의 발동을 power 턴 늦춤)
+//                   heal(아군 수리 power, 보호막 shield. channel: true 면 대상의 체력이 다 차거나 취소될 때까지 매 턴 되풀이)
+//                   haste(아군에게 가속 power. 충전이 power 턴 이하로 남은 행동이 있으면 가속을 쓰고 바로 발동) · delay(충전 중인 적의 발동을 power 턴 늦춤)
 //                   watch(감시. 발동하는 순간 목표 칸과 주변 radius 칸 안의 적이 충전하던 행동을 공개) · push(밀치기. push 에는 적지 않음)
 //   밀치기 : power(피해), friendly(아군도 밀 수 있음. 아군은 피해가 없고 충전을 지킴)
 
@@ -59,8 +60,9 @@ export const CHARACTERS = {
     weapon: '대형 렌치', strike: 'swing',
     move: { name: '현장 출동', type: 'walk', range: 3, landHeal: 2, cost: 1, description: '턴마다 1칸씩 3칸까지 걷고, 도착하면 자신과 주변 아군을 2 수리한다.' },
     attack: { name: '렌치 회오리', aim: 'self', range: [1, 1], damage: 6, cost: 3 },
-    skill: { name: '정밀 수리', kind: 'heal', aim: 'unit', range: [0, 2], power: 7, cooldown: 0, cost: 4, description: '2칸 안의 아군 하나를 7 수리한다.' },
+    skill: { name: '정밀 수리', kind: 'heal', aim: 'unit', range: [1, 1], power: 2, channel: true, cooldown: 0, cost: 1 },
     second: { name: '방열판', kind: 'heal', aim: 'unit', range: [0, 3], power: 0, shield: 6, cooldown: 6, cost: 1, description: '3칸 안의 아군 하나에게 5턴 동안 피해를 6 막는 보호막을 준다.' },
+    third: { name: '태엽 가속', kind: 'haste', aim: 'unit', range: [1, 3], power: 3, cooldown: 8, cost: 2 },
     description: '강철 앞치마를 두른 노련한 정비공. 가장 단단해서 앞줄을 버틴다.',
   },
   // 주시자 — 복잡한 장치로 환경과 변수를 파악·통제

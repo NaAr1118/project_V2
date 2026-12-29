@@ -14,7 +14,7 @@ export {
   key, cellOf, tilesWhere, createGame, sideName, stats, aliveUnits, unitAt, unitById, planOf,
 } from './state.js';
 export {
-  attackOf, skillOf, isWatchSkill, moveOf, isMovingOn, planMoveOf, usesSkill, planSkillOf, isSurveying,
+  attackOf, skillOf, isWatchSkill, moveOf, isMovingOn, planMoveOf, usesSkill, planSkillOf, channelOf, cooldownKey, helpsAlly, isSurveying,
 } from './skills.js';
 export { planLine, lineHits, aimCell, attackableTiles, skillReady, skillTiles } from './aim.js';
 export { moveTiles, nextSteps } from './paths.js';
@@ -23,5 +23,5 @@ export { isSeen } from './scan.js';
 export { canPlan, planMove, planAttack, planSkill, clearPlan } from './plan.js';
 export { damageOf } from './hits.js';
 export { pushDest } from './shove.js';
-export { isIdle, hasOrder, turnsLeft, turnsSpent, planWait, dropAct, keepOn, startBattle, runNextTurn } from './battle.js';
+export { isIdle, hasOrder, turnsLeft, turnsSpent, isRushed, planWait, dropAct, keepOn, startBattle, runNextTurn } from './battle.js';
 export { planSide } from './ai.js';

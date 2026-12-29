@@ -1,6 +1,6 @@
 // 전투 정의 (헥스 맵, 홀수 행이 오른쪽으로 반 칸 밀린 배치)
 //
-// name  : 버전으로 이름을 지음 (사용자 지정). 조금 고치면 V1.3 → V1.4, 전투 구조가 바뀌면 V2.0
+// name  : 버전으로 이름을 지음 (사용자 지정). 조금 고치면 V1.4 → V1.5, 전투 구조가 바뀌면 V2.0
 // tiles : 한 줄이 한 행. 글자는 data/terrain.js 의 char 값
 //         . 필드 (지금은 효과 없는 타일 한 종류)
 // units : 시작 배치. character 는 data/characters.js 의 키.
@@ -11,7 +11,7 @@
 export const MAPS = [
   {
     id: 'v1',
-    name: 'V1.3 전투',
+    name: 'V1.4 전투',
     description: '까마귀단 4명 대 경비대 5기',
     tiles: [
       '............',

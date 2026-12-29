@@ -8,7 +8,7 @@ import { planVisible, planning, unordered } from '../app/phase.js';
 import { turnSlide } from '../board/token-view.js';
 import { app, human, sideColor } from '../app/store.js';
 import { planName } from '../app/unit-text.js';
-import { aliveUnits, isIdle, planOf, stats, turnsLeft, turnsSpent } from '../rules/index.js';
+import { aliveUnits, channelOf, isIdle, isRushed, planOf, stats, turnsLeft, turnsSpent, unitById } from '../rules/index.js';
 import { button, charMark, cutPath, fillRect, glow, hit, label, mounted, PAL, plate, ui } from '../ui/index.js';
 import { SIDE_W } from './layout.js';
 
@@ -124,7 +124,10 @@ function crewRow(u, x, y, w, h, gx, gw, cw) {
   if (u.stunned) return note('기절', PAL.warn);
   if (todo) return note('▶ 행동을 정해 주세요', PAL.gold, 0.6 + 0.4 * glow(1200));
   if (isIdle(app.state, u) && !plan.wait && plan.action === 'none') return note('…', PAL.muted);
-  const left = turnsLeft(app.state, u);
+  const channel = channelOf(app.state, u, plan);
+  const hurt = channel && unitById(app.state, plan.targetId);
+  // 되풀이하는 수리는 체력이 다 찰 때까지의 길이로
+  const left = channel ? turnsLeft(app.state, u) - 1 + Math.max(1, Math.ceil((stats(app.state, hurt).hp - hurt.hp) / channel.power)) : isRushed(app.state, u) ? 1 : turnsLeft(app.state, u);
   const slide = turnsSpent(app.state, u) ? turnSlide() : 0; // 한 턴이 지날 때마다 한 칸씩 당겨짐
   const bw = Math.max(cw * 0.5, cw * Math.min(left + slide, SPAN) - 2);
   const color = plan.wait ? '#6b5d4c' : plan.action === 'move' ? '#3d6fb8' : plan.action === 'attack' ? '#b06a1c' : '#7a4bb0';
@@ -132,7 +135,7 @@ function crewRow(u, x, y, w, h, gx, gw, cw) {
   ctx.fillStyle = color;
   ctx.fill();
   if (left <= SPAN) fillRect(gx + bw - 4, y + 4, 4, h - 8, PAL.gold); // 발동하는 때
-  const name = plan.wait ? '기다림' : planName(u, plan);
+  const name = plan.wait ? '기다림' : `${planName(u, plan)}${channel ? ` · 매 턴 +${channel.power}` : isRushed(app.state, u) ? ' · 가속' : ''}`;
   // 막대가 짧으면 이름을 오른쪽 빈 자리에
   const inside = bw > 74;
   label(name, inside ? gx + 6 : gx + bw + 5, cy, { size: 12.5, bold: 800, color: '#fff', max: inside ? bw - 14 : gw - bw - 8 });

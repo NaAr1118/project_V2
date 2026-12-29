@@ -26,7 +26,7 @@ STRIKES.bite = STRIKES.punch;
 
 /** 공격·기술의 모양(style) → 이 캐릭터의 자세 이름 */
 export function strikePose(character, style) {
-  if (style === 'heal' || style === 'watch') return 'raise';
+  if (['heal', 'watch', 'haste'].includes(style)) return 'raise';
   if (style === 'push') return ['disruptor', 'mender'].includes(character) ? 'swing' : 'thrust';
   if (style === 'blast') return character === 'sweeper' ? 'shell' : 'raise';
   if (style === 'delay') return 'spark';

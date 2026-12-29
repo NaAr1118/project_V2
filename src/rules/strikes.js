@@ -76,8 +76,10 @@ function useSkill(state, a, results) {
   const { skill, target } = planOf(state, a);
   const def = planSkillOf(state, a);
   startCooldown(a, def, skill);
+  const again = planOf(state, a).ticks > 0; // 되풀이하는 중이면 결과만 보여줌
+  planOf(state, a).ticks = (planOf(state, a).ticks ?? 0) + 1;
   addLog(state, `  ${unitLabel(state, a)}: [${def.name}]`);
-  record(state, 'cast', { attackerId: a.id, kind: def.kind, x: target.x, y: target.y, radius: def.splashRadius ?? (def.kind === 'blast' ? 1 : 0) });
+  if (!again) record(state, 'cast', { attackerId: a.id, kind: def.kind, x: target.x, y: target.y, radius: def.splashRadius ?? (def.kind === 'blast' ? 1 : 0) });
   SKILL_EFFECTS[def.kind](state, a, def, target, results);
 }
 
@@ -99,6 +101,14 @@ const SKILL_EFFECTS = {
     const ally = unitAt(state, target.x, target.y);
     if (ally?.side === a.side) heals.push({ a, ally, amount: def.power, shield: def.shield });
     else addLog(state, '    수리할 대상이 없음');
+  },
+  /** 목표한 아군에게 가속을 준다. 쓰는 것은 battle.js */
+  haste(state, a, def, target) {
+    const ally = unitAt(state, target.x, target.y);
+    if (ally?.side !== a.side) return addLog(state, '    가속할 대상이 없음');
+    ally.haste = def.power;
+    addLog(state, `    ${unitLabel(state, ally)}: 가속 ${def.power}`);
+    record(state, 'status', { unitId: ally.id, text: `가속 ${def.power}`, by: a.id });
   },
   /** 목표한 적이 충전 중이면 발동을 power 턴 늦춤 */
   delay(state, a, def, target) {

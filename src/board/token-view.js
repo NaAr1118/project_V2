@@ -133,13 +133,17 @@ export function drawBadges(u, tk, c, r) {
   const { charge } = tk;
   if (planning() && u.side === human() && hasOrder(app.state, u)) badge(0.8, -0.78, PAL.gold, (b) => icon('check', b.x, b.y, r * 0.5, PAL.ink, 0.2));
   if (charge) {
-    const text = { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' };
+    const text = { size: r * (charge === '수리' ? 0.32 : 0.42), bold: 800, align: 'center', color: '#2b1200' };
     badge(0.86, 0.5, '#ff9d4d', (b) => {
       if (typeof charge === 'string') return label(charge, b.x, b.y, text);
       icon('charge', b.x - r * 0.13, b.y, r * 0.44, '#2b1200', 0.04);
       label(charge, b.x + r * 0.17, b.y, text);
     }, 0.42 * (1 + 0.45 * Math.sin(Math.PI * turnSlide())));
   }
+  if (tk.haste) badge(-0.86, 0.5, '#ffd66b', (b) => {
+    icon('haste', b.x - r * 0.13, b.y, r * 0.4, '#2b1200', 0.14);
+    label(tk.haste, b.x + r * 0.19, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });
+  }, 0.42);
   if (!app.targeting && waitsOrder(u.id)) drawCall(c, r);
   if (!tk.stunned) return;
   const fs = Math.max(10, px(11));

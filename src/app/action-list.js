@@ -1,7 +1,7 @@
 // 행동 버튼의 목록.
 
 import {
-  attackableTiles, attackOf, isMovingOn, isWatchSkill, moveOf, planOf, skillOf, skillReady, skillTiles, turnsLeft, turnsSpent,
+  attackableTiles, attackOf, channelOf, cooldownKey, helpsAlly, isMovingOn, isWatchSkill, moveOf, planOf, skillOf, skillReady, skillTiles, turnsLeft, turnsSpent,
 } from '../rules/index.js';
 import { aimKind, aimTip, costText, skillBrief, skillDesc } from './names.js';
 import { app } from './store.js';
@@ -21,6 +21,7 @@ export function actionList(u) {
     moveItem(u), attackItem(u),
     ...(own ? [skillItem(u, own)] : []),
     ...(skillOf(state, u, 'second') ? [skillItem(u, skillOf(state, u, 'second'), 'second')] : []),
+    ...(skillOf(state, u, 'third') ? [skillItem(u, skillOf(state, u, 'third'), 'third')] : []),
     ...(push ? [skillItem(u, push, 'push')] : []),
   ].map((a) => ({ ...a, cur: plan.action === a.act && (a.act !== 'skill' || (plan.skill || null) === a.skill) }));
   if (u.kept) list.unshift({ act: 'keep', tone: 'charge', icon: 'charge', title: '하던 충전 계속하기', cur: false, desc: '그만두지 않은 것으로 되돌림', brief: '그만두지 않고 되돌리기' });
@@ -33,11 +34,12 @@ export function actionList(u) {
 /** 충전 중: 계속하거나 그만두거나 */
 function busyList(u, plan) {
   const { state } = app;
-  const left = `${turnsLeft(state, u)}턴 뒤에 끝남`;
-  const lost = `충전한 ${turnsSpent(state, u)}턴은 사라짐`;
+  const channel = plan.ticks ? channelOf(state, u, plan) : null;
+  const left = channel ? '체력이 다 찰 때까지 매 턴 회복' : `${turnsLeft(state, u)}턴 뒤에 끝남`;
+  const lost = channel ? '이미 회복한 체력은 그대로' : `충전한 ${turnsSpent(state, u)}턴은 사라짐`;
   return [
     { act: 'keep', tone: 'charge', icon: 'charge', title: `계속: ${plan.wait ? '기다리기' : planName(u, plan)}`, cur: true, desc: left, brief: left },
-    { act: 'drop', tone: 'none', icon: 'close', title: '그만두고 다시 정하기', cur: false, desc: `지금까지 ${lost}`, brief: lost },
+    { act: 'drop', tone: 'none', icon: 'close', title: '그만두고 다시 정하기', cur: false, desc: lost, brief: lost },
   ];
 }
 
@@ -69,10 +71,10 @@ function attackItem(u) {
 function skillItem(u, def, skill = null) {
   const { state } = app;
   const watch = isWatchSkill(def);
-  const off = !skillReady(state, u, skill) ? `재사용 대기 중 · ${skill === 'second' ? u.cooldown2 : u.cooldown}턴 뒤 사용 가능`
-    : def.aim === 'unit' && !skillTiles(state, u, skill).length ? `사거리 안에 ${def.kind === 'heal' ? '아군' : '적'}이 없음` : null;
+  const off = !skillReady(state, u, skill) ? `재사용 대기 중 · ${u[cooldownKey(skill)]}턴 뒤 사용 가능`
+    : def.aim === 'unit' && !skillTiles(state, u, skill).length ? `${def.channel ? '옆 칸' : '사거리 안'}에 ${helpsAlly(def) ? '아군' : '적'}이 없음` : null;
   return {
-    act: 'skill', skill, tone: watch ? 'watch' : 'skill', icon: watch ? 'watch' : def.kind === 'push' ? 'push' : 'gear',
+    act: 'skill', skill, tone: watch ? 'watch' : 'skill', icon: { watch: 'watch', push: 'push', haste: 'haste' }[def.kind] ?? 'gear',
     title: def.name, aim: aimKind(def),
     ...texts(def, skillDesc(def), skillBrief(def), off),
   };

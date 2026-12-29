@@ -37,7 +37,7 @@ export function createGame(data, mapId) {
   const units = map.units.map((u, i) => {
     const c = data.characters[u.character];
     if (!c) throw new Error(`맵 "${map.id}": 알 수 없는 캐릭터 "${u.character}"`);
-    return { id: i, character: u.character, side: u.side, x: u.x, y: u.y, hp: c.hp, cooldown: 0, cooldown2: 0 };
+    return { id: i, character: u.character, side: u.side, x: u.x, y: u.y, hp: c.hp, cooldown: 0, cooldown2: 0, cooldown3: 0 };
   });
 
   const state = {
@@ -72,11 +72,12 @@ export function tilesWhere(state, test) {
 
 /**
  * 행동 계획. 행동이 끝날 때까지 남는다.
- * { action: 'none' | 'move' | 'attack' | 'skill', skill: 고유 기술이 아니면 'second' | 'push',
+ * { action: 'none' | 'move' | 'attack' | 'skill', skill: 고유 기술이 아니면 'second' | 'third' | 'push',
  *   target: {x,y}, targetId (대상 지정), dir (방향 지정·돌진의 방향),
  *   path, move: 이동의 정의, steps: 걷는 칸 수(일반형이 아니면 0), walked: 지나온 칸 수,
  *   busy: 충전 중인지, since: 정한 턴, cost: 드는 턴, at: 발동하는 턴 (걷는 중이면 다음 칸으로 가는 턴),
- *   wait: 일부러 기다리는 중, delayed: 교란탄에 늦춰졌는지, seen: 상대의 감시로 공개되었는지 }
+ *   wait: 일부러 기다리는 중, delayed: 교란탄에 늦춰졌는지, seen: 상대의 감시로 공개되었는지,
+ *   ticks: 되풀이하는 기술을 한 횟수, broken: 되풀이가 끊겼는지 }
  */
 export const defaultPlan = () => ({ action: 'none', path: [], target: null });
 

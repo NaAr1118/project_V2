@@ -67,7 +67,10 @@ const isPending = (state, p) => p.action !== 'none' && (p.at > state.turn || (p.
 /** 밀려난 적은 충전하던 행동을 잃는다. 같은 턴에 발동하는 공격은 그대로 나감 */
 function loseCharge(state, v, by) {
   const p = planOf(state, v);
-  if (!isPending(state, p)) return;
+  if (!isPending(state, p)) {
+    p.broken = true; // 되풀이하는 기술은 이번까지만
+    return;
+  }
   p.action = 'none';
   addLog(state, `    ${unitLabel(state, v)}: 충전을 잃음`);
   record(state, 'status', { unitId: v.id, text: '충전 잃음', lost: true, by });
