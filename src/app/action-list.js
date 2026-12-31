@@ -74,7 +74,7 @@ function skillItem(u, def, skill = null) {
   const off = !skillReady(state, u, skill) ? `재사용 대기 중 · ${u[cooldownKey(skill)]}턴 뒤 사용 가능`
     : def.aim === 'unit' && !skillTiles(state, u, skill).length ? `${def.channel ? '옆 칸' : '사거리 안'}에 ${helpsAlly(def) ? '아군' : '적'}이 없음` : null;
   return {
-    act: 'skill', skill, tone: watch ? 'watch' : 'skill', icon: { watch: 'watch', push: 'push', haste: 'haste' }[def.kind] ?? 'gear',
+    act: 'skill', skill, tone: watch ? 'watch' : 'skill', icon: { watch: 'watch', push: 'push', pull: 'pull', swap: 'swap', haste: 'haste', shot: 'attack', mine: 'mine', cover: 'shield' }[def.kind] ?? 'gear',
     title: def.name, aim: aimKind(def),
     ...texts(def, skillDesc(def), skillBrief(def), off),
   };

@@ -67,6 +67,62 @@ const EMBLEMS = {
     lines(c, 0.18, [[0, -0.98], [0, -0.3]], [[0, 0.98], [0, 0.3]], [[-0.98, 0], [-0.3, 0]], [[0.98, 0], [0.3, 0]]);
     c.beginPath(); dotAt(c, 0, 0, 0.12); c.fill();
   },
+  // 긴 총과 탄환
+  gunner(c) {
+    c.rotate(-Math.PI / 5);
+    lines(c, 0.2, [[-0.55, 0.12], [1, 0.12]]);
+    lines(c, 0.16, [[-0.2, -0.24], [0.35, -0.24]]);
+    shape(c, [-1, 0.1], [-0.4, 0], [-0.4, 0.3], [-0.95, 0.62]);
+    lines(c, 0.13, [[0.05, -0.2], [0.05, 0.1]]);
+  },
+  // 갈고리
+  chainer(c) {
+    c.lineWidth = 0.24;
+    c.beginPath(); c.arc(0, 0.3, 0.5, -0.1, Math.PI * 1.02); c.stroke();
+    lines(c, 0.24, [[0.5, 0.25], [0.12, -0.35]]);
+    shape(c, [-0.78, 0.36], [-0.5, -0.16], [-0.24, 0.36]);
+    c.lineWidth = 0.17;
+    c.beginPath(); dotAt(c, 0, -0.68, 0.24); c.stroke();
+  },
+  // 방패와 십자
+  warden(c, hole) {
+    c.beginPath();
+    c.moveTo(-0.75, -0.8); c.lineTo(0.75, -0.8); c.lineTo(0.75, 0.2); c.quadraticCurveTo(0.6, 0.75, 0, 0.98); c.quadraticCurveTo(-0.6, 0.75, -0.75, 0.2);
+    c.closePath(); c.fill();
+    c.fillStyle = hole;
+    c.fillRect(-0.15, -0.52, 0.3, 1); c.fillRect(-0.48, -0.19, 0.96, 0.3);
+  },
+  // 이빨 달린 덫
+  trapper(c, hole) {
+    gearPath(c, 0, 0, 0.95, 10, 0, 0.3); c.fill();
+    c.fillStyle = hole;
+    c.beginPath(); dotAt(c, 0, 0, 0.46); c.fill();
+    c.fillStyle = c.strokeStyle;
+    c.beginPath(); dotAt(c, 0, 0, 0.22); c.fill();
+  },
+  // 박격포와 포탄
+  mortar(c) {
+    c.save(); c.rotate(0.6); c.fillRect(-0.26, -0.5, 0.52, 1.15); c.fillRect(-0.36, -0.62, 0.72, 0.22); c.restore();
+    lines(c, 0.17, [[-0.85, 0.85], [0.6, 0.85]], [[0.1, 0.3], [0.5, 0.85]]);
+    c.beginPath(); dotAt(c, 0.72, -0.75, 0.2); c.fill();
+  },
+  // 십자 모양 부품
+  tinker(c) {
+    c.fillRect(-0.26, -0.9, 0.52, 1.8); c.fillRect(-0.9, -0.26, 1.8, 0.52);
+  },
+  // 불붙은 폭탄
+  bomber(c) {
+    c.beginPath(); dotAt(c, -0.12, 0.25, 0.68); c.fill();
+    lines(c, 0.16, [[0.3, -0.3], [0.52, -0.6]]);
+    lines(c, 0.12, [[0.62, -0.92], [0.62, -0.8]], [[0.95, -0.62], [0.82, -0.62]], [[0.9, -0.9], [0.78, -0.78]]);
+  },
+  // 왕관을 쓴 시계
+  warlord(c, hole) {
+    shape(c, [-0.7, -0.28], [-0.85, -0.95], [-0.35, -0.62], [0, -1], [0.35, -0.62], [0.85, -0.95], [0.7, -0.28]);
+    c.beginPath(); dotAt(c, 0, 0.3, 0.68); c.fill();
+    c.strokeStyle = hole;
+    lines(c, 0.14, [[0, -0.12], [0, 0.32], [0.3, 0.5]]);
+  },
   // 발톱 자국이 난 발바닥
   hound(c) {
     c.beginPath();

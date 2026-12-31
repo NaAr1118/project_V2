@@ -8,7 +8,7 @@ import { attackableTiles, attackReaches, skillReady, skillTiles } from './aim.js
 import { dropAct, hasOrder, isIdle, keepOn, turnsLeft, turnsSpent } from './battle.js';
 import { moveChoices } from './paths.js';
 import { canPlan, planAttack, planMove, planSkill } from './plan.js';
-import { attackOf, planSkillOf, skillOf, usesSkill } from './skills.js';
+import { attackOf, isMovingOn, planSkillOf, skillOf, usesSkill } from './skills.js';
 import { aliveUnits, defaultPlan, key, planOf, stats, unitAt } from './state.js';
 import { targetsUnit } from './threat.js';
 
@@ -46,7 +46,7 @@ function chooseAct(state, u, foes, taken) {
   for (const c of attackableTiles(state, u)) if (useful(state, u, attackOf(state, u), c)) look(planAttack(state, u, c.x, c.y));
   for (const skill of [null, 'second']) {
     const def = skillOf(state, u, skill);
-    if (!def || !['blast', 'heal'].includes(def.kind) || !def.power || !skillReady(state, u, skill)) continue;
+    if (!def || !['blast', 'heal', 'shot'].includes(def.kind) || !def.power || !skillReady(state, u, skill)) continue;
     for (const c of skillTiles(state, u, skill)) if (useful(state, u, def, c)) look(planSkill(state, u, c.x, c.y, { skill }));
   }
   if (best.plan) state.plans[u.id] = best.plan;
@@ -88,7 +88,8 @@ function approach(state, u, foes, taken) {
   let best = null;
   for (const c of moveChoices(state, u)) {
     if (taken.has(key(c.x, c.y))) continue;
-    const score = Math.abs(hexDistance(c, target) - reach) * 2 - c.rams - (foes.some((f) => attackReaches(state, u, f, c)) ? 3 : 0);
+    const score = Math.abs(hexDistance(c, target) - reach) * 2 - c.rams - (foes.some((f) => attackReaches(state, u, f, c)) ? 3 : 0)
+      + (isMovingOn(u) ? ((state.turn * 5 + u.id * 3 + c.x * 7 + c.y * 11) % 5) * 0.5 : 0); // 이어서 이동하면 조금 흔들어 같은 자리를 오가지 않게
     if (!best || score < best.score) best = { ...c, score };
   }
   if (!best || (best.x === u.x && best.y === u.y && !best.rams)) return;

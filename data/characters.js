@@ -7,6 +7,7 @@
 // weapon : 공격 수단 (설명용, 화면에는 나오지 않음)
 // strike : 공격 연출의 모양 (src/stage/styles.js). 멀리서: shell(산탄)·spark(폭죽)·bolt(전기)·shot(탄환),
 //          다가가서: swing(휘두르기)·thrust(찌르기)·punch(주먹)·bite(물기). 규칙에는 영향 없음
+// 고를 수 있는 아군은 아래쪽 ROSTER 에 적은 캐릭터
 //
 // 행동: move(이동) · attack(공격) · skill(고유 기술) · second(둘째 기술) · third(셋째 기술) · push(밀치기). 없으면 null 이거나 적지 않음
 //   name, description : 이름과 설명
@@ -24,11 +25,17 @@
 //                   leap 도약형(고른 칸으로 한 번에. 사이를 뛰어넘고, 그 칸에 누가 있으면 그 앞에 떨어짐)
 //                   dash 돌진형(방향을 골라 range 번 전진을 시도. 적이 막으면 ram 피해를 주고, 쓰러지면 그 칸으로 들어감)
 //            landHeal(도착하면 자신과 주변 아군을 수리)
-//   공격   : damage(피해), pierce, stun(목표 칸의 적이 기절), splash(주변 6칸의 적에게 주는 피해 비율), lunge(대상 옆으로 뛰어듦)
+//   공격   : damage(피해), pierce, stun(목표 칸의 적이 기절), splash(주변 6칸의 적에게 주는 피해 비율), lunge(대상 옆으로 뛰어듦), suicide(발동하면 자신도 쓰러짐)
 //   기술   : kind — blast(목표 칸에 power 피해, splashRadius 칸 안의 적에게 splash 비율. splashRadius 가 없으면 주변 6칸)
 //                   heal(아군 수리 power, 보호막 shield. channel: true 면 대상의 체력이 다 차거나 취소될 때까지 매 턴 되풀이)
+//                       aim 이 self 면 자신과 주변 아군 모두
+//                   shot(방향으로 쏘아 길에 있는 캐릭터에게 power 피해. recoil: true 면 쏜 뒤 뒤로 1칸 밀려남)
 //                   haste(아군에게 가속 power. 충전이 power 턴 이하로 남은 행동이 있으면 가속을 쓰고 바로 발동) · delay(충전 중인 적의 발동을 power 턴 늦춤)
-//                   watch(감시. 발동하는 순간 목표 칸과 주변 radius 칸 안의 적이 충전하던 행동을 공개) · push(밀치기. push 에는 적지 않음)
+//                   watch(감시. 발동하는 순간 목표 칸과 주변 radius 칸 안의 적이 충전하던 행동을 공개. aim 이 self 면 모든 적)
+//                   cover(turns 턴 동안 그 아군이 받을 피해를 자신이 대신 받음) · swap(아군과 자리를 맞바꿈)
+//                   mine(빈 칸에 지뢰를 놓음. 적이 그 칸에 들어오면 power 피해. 한 명이 max 개까지)
+//                   pull(길에서 처음 만나는 캐릭터를 바로 앞까지 끌어당김. 나머지는 밀치기와 같음)
+//                   push(밀치기. push 에는 적지 않음)
 //   밀치기 : power(피해), friendly(아군도 밀 수 있음. 아군은 피해가 없고 충전을 지킴)
 
 export const CHARACTERS = {
@@ -75,6 +82,46 @@ export const CHARACTERS = {
     second: { name: '전기 폭풍', kind: 'blast', aim: 'area', range: [2, 5], power: 9, splash: 0.7, cooldown: 0, cost: 6, description: '정해 둔 칸에 9 피해, 주변 6칸의 적에게 70% 피해.' },
     description: '겹겹의 렌즈 고글로 전장을 읽는 관측가. 적의 다음 수를 미리 읽고 덫을 놓는다.',
   },
+  // 청소부 — 먼 거리에서 한 줄을 꿰뚫음
+  gunner: {
+    name: '로언 파이크', role: '청소부', symbol: '총', hp: 12,
+    weapon: '태엽 장총', strike: 'shot',
+    move: { name: '자리 옮기기', type: 'walk', range: 2, cost: 1, description: '턴마다 1칸씩 2칸까지 걷는다.' },
+    attack: { name: '조준 사격', aim: 'line', range: [1, 8], damage: 7, cost: 4 },
+    skill: { name: '관통탄', kind: 'shot', aim: 'line', range: [1, 10], power: 11, pierce: true, cooldown: 0, cost: 7, description: '한 방향 10칸의 모두에게 11 피해. 아군도 맞는다.' },
+    second: { name: '반동 사격', kind: 'shot', aim: 'line', range: [1, 2], power: 5, recoil: true, cooldown: 4, cost: 2, description: '2칸 안에서 처음 만나는 캐릭터에게 5 피해를 주고, 자신은 뒤로 1칸 물러난다.' },
+    description: '굴뚝 위에서 살아온 저격수. 멀리서 한 줄로 선 적을 꿰뚫지만, 붙잡히면 약하다.',
+  },
+  // 와해꾼 — 끌어오고 자리를 바꿔 진형을 흩트림
+  chainer: {
+    name: '마고 체인', role: '와해꾼', symbol: '사', hp: 14,
+    weapon: '감개에 감긴 사슬 갈고리', strike: 'swing',
+    move: { name: '사슬 그네', type: 'leap', range: 3, cost: 3, description: '다른 캐릭터를 뛰어넘어 3칸까지 이동한다.' },
+    attack: { name: '사슬 후려치기', aim: 'line', range: [1, 2], damage: 5, pierce: true, cost: 3 },
+    skill: { name: '끌어당기기', kind: 'pull', aim: 'line', range: [1, 4], power: 2, friendly: true, cooldown: 3, cost: 2, description: '4칸 안에서 처음 만나는 캐릭터를 바로 앞까지 끌어온다. 적은 2 피해를 받고, 끌려오면 충전을 잃는다. 아군은 피해가 없고 충전을 유지한다.' },
+    second: { name: '자리 바꾸기', kind: 'swap', aim: 'unit', range: [1, 5], power: 0, cooldown: 5, cost: 1, description: '5칸 안의 아군과 자리를 맞바꾼다. 같은 턴의 공격보다 먼저 바뀐다. 아군의 충전은 유지된다.' },
+    description: '항구에서 짐을 나르던 사슬꾼. 숨은 적을 끌어내고 위험한 동료를 빼낸다.',
+  },
+  // 수선인 — 여럿을 함께 고치고 대신 맞음
+  warden: {
+    name: '헬가 볼트', role: '수선인', symbol: '방', hp: 24,
+    weapon: '보일러 문짝 방패', strike: 'punch',
+    move: { name: '방패 전진', type: 'walk', range: 2, cost: 1, description: '턴마다 1칸씩 2칸까지 걷는다.' },
+    attack: { name: '방패 찍기', aim: 'unit', range: [1, 1], damage: 4, cost: 3 },
+    skill: { name: '증기 치료', kind: 'heal', aim: 'self', range: [0, 1], power: 4, cooldown: 3, cost: 3, description: '자신과 주변 6칸의 아군을 모두 4 회복한다.' },
+    second: { name: '대신 맞기', kind: 'cover', aim: 'unit', range: [1, 4], power: 0, turns: 6, cooldown: 9, cost: 1, description: '4칸 안의 아군 하나가 6턴 동안 받을 피해를 자신이 대신 받는다.' },
+    description: '무너진 보일러실에서 동료를 업고 나온 정비반장. 모여 있는 동료를 지킨다.',
+  },
+  // 주시자 — 지뢰로 길을 막고 전장 전체를 살핌
+  trapper: {
+    name: '테오 크랭크', role: '주시자', symbol: '덫', hp: 12,
+    weapon: '손목 석궁과 톱니 지뢰', strike: 'shot',
+    move: { name: '살금살금', type: 'walk', range: 3, cost: 1, description: '턴마다 1칸씩 3칸까지 걷는다.' },
+    attack: { name: '손목 석궁', aim: 'unit', range: [1, 4], damage: 3, cost: 3 },
+    skill: { name: '톱니 지뢰', kind: 'mine', aim: 'area', range: [1, 4], power: 8, max: 3, cooldown: 2, cost: 2, description: '빈 칸에 지뢰를 놓는다. 적이 그 칸에 들어오면 8 피해를 준다. 적은 지뢰를 보지 못하고, 3개까지 놓을 수 있다.' },
+    second: { name: '전역 관측', kind: 'watch', aim: 'self', range: [0, 0], radius: 99, cooldown: 6, cost: 3 },
+    description: '시계탑 설계도를 외우는 은둔 기술자. 적이 올 길을 먼저 알고 지뢰를 묻는다.',
+  },
 
   // ---------- 적: 시계탑 경비대 (태엽 자동인형) ----------
 
@@ -110,4 +157,44 @@ export const CHARACTERS = {
     skill: null,
     description: '빠르게 달려드는 네발 자동인형.',
   },
+  // 가까이 붙으면 쏘지 못하는 포격수
+  mortar: {
+    name: '박격포 인형', role: '포격', symbol: '포', hp: 11,
+    weapon: '등에 진 박격포', strike: 'shell',
+    move: { name: '포대 이동', type: 'walk', range: 2, cost: 2, description: '턴마다 1칸씩 2칸까지 걷는다.' },
+    attack: { name: '곡사 포격', aim: 'area', range: [3, 8], damage: 7, splash: 0.5, cost: 6 },
+    skill: null,
+    description: '먼 곳에 포탄을 떨어뜨리는 자동인형. 2칸 안으로 붙으면 쏘지 못한다.',
+  },
+  // 다른 적을 고침
+  tinker: {
+    name: '태엽 정비병', role: '정비', symbol: '정', hp: 10,
+    weapon: '기름총과 집게손', strike: 'thrust',
+    move: { name: '정비 도약', type: 'leap', range: 2, cost: 2, description: '2칸까지 이동한다.' },
+    attack: { name: '집게 찌르기', aim: 'unit', range: [1, 1], damage: 3, cost: 3 },
+    skill: { name: '긴급 정비', kind: 'heal', aim: 'unit', range: [0, 3], power: 5, cooldown: 0, cost: 4, description: '3칸 안의 동료 하나를 5 회복한다.' },
+    description: '망가진 자동인형을 고치는 자동인형. 먼저 쓰러뜨리지 않으면 싸움이 길어진다.',
+  },
+  // 다가와서 터짐
+  bomber: {
+    name: '시한폭탄 인형', role: '자폭', symbol: '폭', hp: 7,
+    weapon: '몸통에 든 화약', strike: 'spark',
+    move: { name: '종종걸음', type: 'walk', range: 3, cost: 1, description: '턴마다 1칸씩 3칸까지 걷는다.' },
+    attack: { name: '자폭', aim: 'self', range: [1, 1], damage: 9, suicide: true, cost: 4 },
+    skill: null,
+    description: '옆에 붙어 4턴 뒤에 터지는 자동인형. 터지기 전에 쓰러뜨리거나 떨어지면 된다.',
+  },
+  // 대장
+  warlord: {
+    name: '시계탑 수문장', role: '대장', symbol: '장', hp: 30,
+    weapon: '시곗바늘 대검', strike: 'swing',
+    move: { name: '무거운 걸음', type: 'walk', range: 2, cost: 2, description: '턴마다 1칸씩 2칸까지 걷는다.' },
+    attack: { name: '바늘 회전', aim: 'self', range: [1, 1], damage: 7, cost: 4 },
+    skill: { name: '시침 가르기', kind: 'shot', aim: 'line', range: [1, 5], power: 8, pierce: true, cooldown: 0, cost: 5, description: '한 방향 5칸의 모두에게 8 피해.' },
+    second: { name: '자정의 종', kind: 'blast', aim: 'area', range: [1, 6], power: 15, splash: 0.5, splashRadius: 2, cooldown: 0, cost: 9, description: '정해 둔 칸에 15 피해, 2칸 안의 적에게 절반 피해.' },
+    description: '시계탑의 꼭대기를 지키는 거대한 자동인형. 큰 공격은 오래 충전하므로 끊을 틈이 있다.',
+  },
 };
+
+/** 전투에 데려갈 수 있는 캐릭터. 고르는 화면의 순서 */
+export const ROSTER = ['sweeper', 'disruptor', 'mender', 'watcher', 'gunner', 'chainer', 'warden', 'trapper'];

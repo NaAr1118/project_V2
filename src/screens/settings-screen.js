@@ -60,7 +60,7 @@ function settingsBody(x, y, w) {
   const tw = (w - (per - 1) * 6) / per;
   ids.forEach((id, i) => {
     const c = GAME_DATA.characters[id];
-    const foe = !GAME_DATA.maps.some((m) => m.units.some((u) => u.character === id && u.side === human()));
+    const foe = !GAME_DATA.roster.includes(id);
     button(`pick-${id}`, x + (i % per) * (tw + 6), y + Math.floor(i / per) * 62, tw, 56, {
       cur: app.draftId === id, tone: PAL.edge, onTap: () => { app.draftId = id; app.onChange(); },
       draw: (bx, by, bw, bh) => {

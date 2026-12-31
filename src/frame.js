@@ -10,6 +10,7 @@ import { boardFrame } from './screens/board-frame.js';
 import { drawBottomSlot, drawHud } from './screens/hud.js';
 import { drawMenu, drawResult } from './screens/menu.js';
 import { drawBanner, drawLog, drawTurnMark } from './screens/notices.js';
+import { drawSetup } from './screens/setup-screen.js';
 import { drawSettings } from './screens/settings-screen.js';
 import { drawUnitPanels } from './screens/unit-panel.js';
 import { stage } from './stage/index.js';
@@ -20,7 +21,7 @@ export function resetFrame() {
   resetView();
   resetTokens();
   stage.reset();
-  rewind('deck', 'hud', 'slot-timeline'); // 전장과 계기판이 다시 자리를 잡으며 시작
+  rewind('deck', 'hud', 'slot-timeline', 'setup'); // 전장과 계기판이 다시 자리를 잡으며 시작
 }
 
 /**
@@ -53,6 +54,7 @@ function drawGame(mode, dt, held, pointing, deck) {
   stage.drawBehind(area);
   drawHud(mode, open);
   drawBottomSlot(mode, open);
+  drawSetup(mode, open);
   drawTurnMark();
   drawLog(mode);
   drawUnitPanels(mode);

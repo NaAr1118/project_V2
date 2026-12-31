@@ -3,7 +3,7 @@
 // 큰 기술(heavy)은 전장 대신 캐릭터를 크게 보여준다 (close, 그리기: closeup.js)
 //
 // 규칙에서는 같은 턴의 행동이 동시에 처리되지만, 화면에서는 알아볼 수 있게 나누어 보여준다.
-//   감시 → 밀치기 → 공격·기술(한 명씩) → 수리 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
+//   감시 → 밀치기 → 공격·기술(한 명씩) → 수리 → 지뢰 → 밀려남·기절(모두 함께) → 쓰러짐(모두 함께)
 //   → 이동(걷기와 도약은 모두 함께, 돌진은 이어서 부딪히는 순서대로) → 도착한 자리의 수리 → 쓰러짐
 // 쓰러짐을 뒤에 모으는 것은, 같은 턴에 서로 쓰러뜨린 캐릭터도 자기 공격까지 보여주기 위해서다.
 
@@ -55,9 +55,11 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
 
   // 처리 순서의 경계(mark)로 나눔. 첫 경계 앞은 감시
   const parts = { before: [], moves: [], pushes: [], actions: [], after: [] };
+  const mines = []; // 밟은 지뢰. 움직임과 공격을 다 보여준 뒤에 함께 터짐
   let part = 'before';
   for (const e of events) {
     if (e.type === 'mark') part = e.name;
+    else if (e.type === 'mine') mines.push(e);
     else parts[part].push(e);
   }
 
@@ -229,6 +231,16 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
       shot.cue.ms = t - shot.t0;
       t += M.closeOut;
     }
+  }
+
+  // ---------- 지뢰 ----------
+  if (mines.length) {
+    for (const e of mines) {
+      add(t, 'impact', { unitId: e.unitId, style: 'blast', from: { x: e.x, y: e.y }, x: e.x, y: e.y, radius: 0.4, missed: false, stop: 90, shake: 6 });
+      add(t, 'hit', { unitId: e.unitId, damage: e.damage, from: { x: e.x, y: e.y } });
+      hp[e.unitId] = Math.max(0, hp[e.unitId] - e.damage);
+    }
+    t += M.rest;
   }
 
   // ---------- 결과: 밀려남·기절, 쓰러짐 ----------

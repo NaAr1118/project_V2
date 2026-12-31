@@ -14,7 +14,7 @@ export function skillOf(state, unit, skill) {
 /** 그 기술의 재사용 대기를 적는 곳 (밀치기에는 쓰지 말 것) */
 export const cooldownKey = (skill) => ({ second: 'cooldown2', third: 'cooldown3' })[skill] ?? 'cooldown';
 /** 우리 편에게 쓰는 기술인지 */
-export const helpsAlly = (def) => ['heal', 'haste'].includes(def.kind);
+export const helpsAlly = (def) => ['heal', 'haste', 'cover', 'swap'].includes(def.kind);
 
 /** 적의 행동을 공개하는 감시 기술인지 */
 export const isWatchSkill = (def) => def?.kind === 'watch';
@@ -52,5 +52,5 @@ export function channelOf(state, unit, plan = planOf(state, unit)) {
   const def = plan.action === 'skill' ? planSkillOf(state, unit, plan) : null;
   return def?.channel ? def : null;
 }
-/** 밀치기 계획인지 */
-export const isPushing = (state, unit) => planKind(state, unit) === 'push';
+/** 자리를 바꾸는 기술(밀치기·끌어당기기·자리 바꾸기)의 계획인지. 같은 턴의 공격보다 먼저 처리 */
+export const isPushing = (state, unit) => ['push', 'pull', 'swap'].includes(planKind(state, unit));

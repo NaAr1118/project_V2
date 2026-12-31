@@ -2,6 +2,7 @@
 // 이동이 마지막이라 공격이 발동하는 턴에 떠나는 것으로는 피할 수 없음
 
 import { settleAims } from './acting.js';
+import { springMines } from './mines.js';
 import { resolveMoves } from './moves.js';
 import { resolvePushes } from './shove.js';
 import { isPushing, isSurveying, usesSkill } from './skills.js';
@@ -11,7 +12,7 @@ import { applyResults, resolveActions } from './strikes.js';
 /** 한 턴의 행동을 처리한다. 감시는 그 전에 resolveScans 로 적용 */
 export function resolveTogether(state, actors) {
   // 밀치기·공격에서 생긴 피해는 함께, 수리·기절은 피해를 모두 적용한 뒤에 처리
-  const results = { hits: [], heals: [], stuns: [] };
+  const results = { hits: [], heals: [], stuns: [], recoils: [] };
   const pushers = actors.filter((u) => isPushing(state, u));
   record(state, 'mark', { name: 'pushes' });
   settleAims(state, pushers);
@@ -22,6 +23,7 @@ export function resolveTogether(state, actors) {
   settleAims(state, strikers);
   resolveActions(state, strikers.filter((u) => usesSkill(planOf(state, u))), results);
   applyResults(state, results);
+  springMines(state); // 밀려나거나 끌려와 지뢰를 밟은 적
 
   moveLast(state, actors.filter((u) => u.hp > 0 && planOf(state, u).action === 'move'));
   checkWinner(state);

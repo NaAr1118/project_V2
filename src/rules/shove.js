@@ -1,6 +1,8 @@
-// 밀치기와 밀려남, 충돌, 기절, 발동 늦추기.
+// 밀치기·끌어당기기·자리 바꾸기, 밀려남, 충돌, 기절, 발동 늦추기.
 
-import { hexBeyond } from '../hex.js';
+import { hexBeyond, hexDistance, hexStep } from '../hex.js';
+import { startCooldown } from './acting.js';
+import { lineHits } from './aim.js';
 import { damageOf } from './hits.js';
 import { reroute } from './paths.js';
 import { planSkillOf } from './skills.js';
@@ -12,23 +14,46 @@ export function pushDest(state, from, target) {
   return inBounds(state, to.x, to.y) ? to : null;
 }
 
-/** 같은 턴의 밀치기를 함께 처리한다. 공격·기술보다 먼저라, 같은 턴의 공격은 밀려난 위치를 맞힘 */
+/** 같은 턴의 밀치기·끌어당기기·자리 바꾸기를 함께 처리한다. 공격·기술보다 먼저라, 같은 턴의 공격은 밀려난 위치를 맞힘 */
 export function resolvePushes(state, pushers, { hits }) {
   const jobs = [];
+  const swaps = [];
   for (const a of pushers) {
-    const { target } = planOf(state, a);
+    const plan = planOf(state, a);
+    const { target } = plan;
     const def = planSkillOf(state, a);
+    startCooldown(a, def, plan.skill);
     addLog(state, `  ${unitLabel(state, a)}: [${def.name}]`);
-    record(state, 'cast', { attackerId: a.id, kind: 'push', x: target.x, y: target.y });
-    const v = unitAt(state, target.x, target.y);
-    if (!v || (v.side === a.side && !def.friendly)) {
-      addLog(state, '    밀어낼 적이 없음');
+    record(state, 'cast', { attackerId: a.id, kind: def.kind, x: target.x, y: target.y });
+    if (def.kind === 'swap') {
+      swaps.push({ a, v: unitById(state, plan.targetId) });
       continue;
     }
-    jobs.push({ v, to: pushDest(state, a, v), by: a.id });
+    const pull = def.kind === 'pull';
+    const v = pull ? lineHits(state, a, plan)[0] : unitAt(state, target.x, target.y);
+    if (!v || (v.side === a.side && !def.friendly)) {
+      addLog(state, `    ${pull ? '끌어당길' : '밀어낼'} 적이 없음`);
+      continue;
+    }
+    if (!pull) jobs.push({ v, to: pushDest(state, a, v), by: a.id });
+    else if (hexDistance(a, v) > 1) jobs.push({ v, to: hexStep(a, plan.dir), by: a.id, pull });
+    else addLog(state, '    이미 바로 앞에 있음');
     if (def.power && v.side !== a.side) hits.push({ a, victim: v, damage: damageOf(state, def.power) });
   }
   shove(state, jobs);
+  for (const { a, v } of swaps) swapPlaces(state, a, v);
+}
+
+/** 아군과 자리를 맞바꾼다. 아군의 충전은 그대로 */
+function swapPlaces(state, a, v) {
+  if (a.hp <= 0 || v.hp <= 0) return;
+  const [here, there] = [{ x: a.x, y: a.y }, { x: v.x, y: v.y }];
+  Object.assign(a, there);
+  Object.assign(v, here);
+  addLog(state, `    ${unitLabel(state, v)}과(와) 자리를 바꿈`);
+  record(state, 'knock', { unitId: a.id, ...there, by: a.id });
+  record(state, 'knock', { unitId: v.id, ...here, by: a.id });
+  moveAgain(state, v);
 }
 
 /**
@@ -38,7 +63,7 @@ export function resolvePushes(state, pushers, { hits }) {
 function shove(state, jobs) {
   const free = jobs.filter(({ to }) => to && !unitAt(state, to.x, to.y));
   for (const j of jobs) {
-    const { v, to, by } = j;
+    const { v, to, by, pull } = j;
     const friend = unitById(state, by).side === v.side;
     const same = (o) => !!to && o.to.x === to.x && o.to.y === to.y;
     if (!free.includes(j) || free.some((o) => o !== j && (o.v === v || same(o)))) {
@@ -53,9 +78,9 @@ function shove(state, jobs) {
       continue;
     }
     Object.assign(v, { x: to.x, y: to.y });
-    addLog(state, `    ${unitLabel(state, v)}을(를) 1칸 밀어냄`);
+    addLog(state, `    ${unitLabel(state, v)}을(를) ${pull ? '끌어당김' : '1칸 밀어냄'}`);
     record(state, 'knock', { unitId: v.id, x: to.x, y: to.y, by });
-    record(state, 'status', { unitId: v.id, text: '밀려남', by });
+    record(state, 'status', { unitId: v.id, text: pull ? '끌려옴' : '밀려남', by });
     if (friend) moveAgain(state, v);
     else loseCharge(state, v, by);
   }

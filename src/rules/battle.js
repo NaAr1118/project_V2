@@ -107,6 +107,7 @@ function endTurn(state, u, passed) {
   const used = action === 'skill' && at === state.turn && skill !== 'push' ? cooldownKey(skill) : null;
   for (const f of ['cooldown', 'cooldown2', 'cooldown3']) if (u[f] > 0 && (passed || f === used)) u[f] -= 1;
   if (u.shield && u.shield.until <= state.turn) u.shield = null;
+  if (u.cover && u.cover.until <= state.turn) u.cover = null;
   if (u.stunned) {
     u.stunnedUntil ??= state.turn + state.data.rules.stunTurns; // 처음 걸린 턴에 끝나는 때를 적어 둠
     if (state.turn >= u.stunnedUntil) Object.assign(u, { stunned: false, stunnedUntil: null });

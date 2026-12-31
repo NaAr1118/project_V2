@@ -5,10 +5,12 @@ import { readFileSync } from 'node:fs';
 import { GAME_DATA } from '../data/index.js';
 import { setFx } from '../src/app/fx.js';
 import { chooseAction, cancelCommand, closeFocus, focusUnit, tapTile, targetTiles } from '../src/app/commands.js';
-import { confirmTurn, startGame } from '../src/app/flow.js';
+import { confirmTurn, openSetup, startFight } from '../src/app/flow.js';
 import { planning, unordered } from '../src/app/phase.js';
 import { applyOverrides, applySettings, loadOverrides, openSettings, stepDraft } from '../src/app/settings.js';
+import { lastCrew, showDetail, toggleCrew } from '../src/app/setup.js';
 import { app } from '../src/app/store.js';
+import { CREW } from './help.js';
 import { skillBlocks, statCells } from '../src/app/unit-text.js';
 import { openMenu } from '../src/app/windows.js';
 import { tileAt, tilePoint, zoomBoard } from '../src/board/camera.js';
@@ -18,7 +20,7 @@ import { boardFrame } from '../src/screens/board-frame.js';
 import { pickLayout } from '../src/screens/layout.js';
 import { closeShot, scenePlaying, skipShot } from '../src/stage/player.js';
 import { stage } from '../src/stage/index.js';
-import { ui } from '../src/ui/index.js';
+import { hitAt, ui } from '../src/ui/index.js';
 
 const gradient = { addColorStop() {} };
 const fakeCtx = () => new Proxy({ font: '14px x', globalAlpha: 1 }, {
@@ -47,7 +49,7 @@ function draw([w, h, t, r, b, l]) {
   drawFrame(mode, 0, { held: true });
   return { mode, rect: app.menu ? null : boardFrame(mode).rect };
 }
-const begin = (map = 'v1') => { app.onNewGame = resetFrame; startGame(map); app.logOpen = false; };
+const begin = (map = 'b2') => { app.onNewGame = resetFrame; openSetup(map, map === 'b2' ? CREW : GAME_DATA.maps.find((m) => m.id === map).tiles.flatMap((r, y) => [...r].flatMap((c, x) => (c === 'o' ? [{ x, y }] : []))).slice(0, 4).map((c, i) => ({ ...c, character: GAME_DATA.roster[i] }))); startFight(); app.logOpen = false; };
 
 /** 스크롤 영역 밖의 버튼이 모두 안전 영역 안에 있고 손가락으로 누를 크기인지 */
 function checkButtons([w, h, t, r, b, l], where) {
@@ -71,7 +73,49 @@ test('화면 요소는 HTML 이 아니라 캔버스 하나에 그린다', () => 
   assert.deepEqual([...body.matchAll(/<([a-z]+)/g)].map((m) => m[1]), ['canvas', 'script']);
 });
 
+const tapOn = (id) => { const h = ui.hits.findLast((x) => x.id === id); assert.ok(h?.onTap, `${id} 버튼`); h.onTap(); };
+
 for (const [name, size] of Object.entries(SCREENS)) {
+  test(`${name}: 전투를 고르고, 캐릭터를 골라 배치하고, 시작한다`, () => {
+    for (const map of GAME_DATA.maps) {
+      app.onNewGame = resetFrame;
+      app.state = null;
+      openMenu();
+      draw(size);
+      if (ui.hits.some((h) => h.id === `map-${map.id}`)) tapOn(`map-${map.id}`); // 작은 화면에서는 아래로 끌어야 보임
+      openSetup(map.id, []);
+      const { rect } = draw(size);
+      checkButtons(size, '전투 준비');
+      assert.ok(!ui.hits.findLast((h) => h.id === 'setup-start').onTap, '아무도 없으면 시작할 수 없음');
+      for (const c of app.state.zone) { const p = tilePoint(c.x, c.y); assert.ok(p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h); assert.equal(hitAt(p).id, 'board', '배치 칸이 가리지 않음'); }
+      for (const id of GAME_DATA.roster.slice(0, map.crew + 1)) { tapOn(`crew-${id}`); draw(size); }
+      assert.deepEqual(app.state.units.slice(0, map.crew).map((u) => u.character), GAME_DATA.roster.slice(0, map.crew), '인원을 넘으면 놓지 않음');
+      const [first] = GAME_DATA.roster;
+      tapOn(`crew-${first}`);
+      const free = app.state.zone.find((c) => !app.state.units.some((u) => u.x === c.x && u.y === c.y));
+      tapTile(free);
+      assert.deepEqual([app.state.units[0].x, app.state.units[0].y], [free.x, free.y], '고른 캐릭터를 옮김');
+      toggleCrew();
+      assert.equal(app.state.units.filter((u) => u.side === 'player').length, map.crew - 1);
+      toggleCrew();
+      for (const id of [...GAME_DATA.roster, ...map.foes.map((f) => f.character)]) {
+        app.setup = { pick: id, open: true };
+        draw(size);
+        checkButtons(size, `${id} 정보`);
+      }
+      tapTile(map.foes[0]);
+      assert.deepEqual([app.setup.pick, app.setup.open], [map.foes[0].character, true]);
+      showDetail(false);
+      draw(size);
+      tapOn('setup-start');
+      assert.equal(app.state.phase, 'plan');
+      draw(size);
+      checkButtons(size, '시작');
+      assert.ok(ui.hits.some((h) => h.id === 'go') && !ui.hits.some((h) => h.id === 'setup-start'));
+      assert.equal(lastCrew(map.id).length, map.crew);
+    }
+  });
+
   test(`${name}: 모든 화면의 버튼이 안전 영역 안에 있다`, () => {
     setFx('piece', 'sd');
     openMenu();
@@ -146,6 +190,13 @@ for (const [name, size] of Object.entries(SCREENS)) {
     }
   });
 }
+
+test('다시 준비하면 마지막으로 시작한 구성과 자리가 놓여 있다', () => {
+  begin('b2');
+  openSetup('b2');
+  assert.equal(app.state.phase, 'setup');
+  assert.deepEqual(app.state.units.filter((u) => u.side === 'player').map(({ character, x, y }) => ({ character, x, y })), CREW);
+});
 
 test('설정: 바꾼 값만 저장해 새 게임에 적용하고, V1.0 전투 이전에 저장한 값은 쓰지 않는다', () => {
   const saved = globalThis.localStorage;

@@ -8,6 +8,7 @@ export const app = {
   focusId: null, // 확대해서 보고 있는 캐릭터
   lastFocusId: null, // 패널이 닫히는 동안 보여줄 캐릭터
   targeting: null, // { unitId, action, skill, steps } — 범위를 표시하고 대상을 기다리는 중
+  setup: { pick: null, open: false }, // 전투 준비: 고른 캐릭터(data/characters.js 의 키)와 정보를 펼쳤는지
   menu: false, settings: false, result: false, // 열려 있는 화면
   logOpen: false,
   detailOpen: false, // 휴대폰 패널에서 캐릭터 상세를 펼쳤는지

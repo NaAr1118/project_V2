@@ -4,12 +4,12 @@
 import { planVisible } from '../app/phase.js';
 import { app } from '../app/store.js';
 import { hexCenter } from '../hex.js';
-import { planOf, turnsLeft, turnsSpent } from '../rules/index.js';
+import { channelOf, planOf, turnsLeft, turnsSpent } from '../rules/index.js';
 import { ui } from '../ui/index.js';
 import { HEX } from './camera.js';
 
 // 캐릭터 id → 말
-//   x, y, hp, charge, shield, stunned, haste : 보이는 값. lag: 줄어드는 중인 체력 막대
+//   x, y, hp, charge, shield, stunned, haste, cover : 보이는 값. lag: 줄어드는 중인 체력 막대
 //   cx, cy : 맵 좌표의 위치, a : 투명도
 //   ox, oy, lift, scale, flash : 연출의 자세 (밀림, 띄움, 크기, 번쩍임)
 const tokens = new Map();
@@ -20,12 +20,12 @@ export const tokenOf = (id) => tokens.get(id);
 function chargeMark(u) {
   const { state } = app;
   if (planOf(state, u).action === 'none') return 0;
-  if (planOf(state, u).ticks) return '수리'; // 매 턴 되풀이하는 중
+  if (planOf(state, u).ticks && channelOf(state, u)) return '수리'; // 매 턴 되풀이하는 중
   return planVisible(u) ? turnsLeft(state, u) : `?${turnsSpent(state, u)}`;
 }
 
 /** 화면에 보이는 값. 연출 중에는 순서표가 바꾸고, 끝나면 실제 값에 맞춤 */
-const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, charge: chargeMark(u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned, haste: u.haste ?? 0 });
+const shownOf = (u) => ({ x: u.x, y: u.y, hp: u.hp, charge: chargeMark(u), shield: u.shield?.amount ?? 0, stunned: !!u.stunned, haste: u.haste ?? 0, cover: !!u.cover });
 
 const newToken = (u) => ({ ...hexCenter(u.x, u.y, HEX), a: u.hp > 0 ? 1 : 0, lag: u.hp, ...shownOf(u) });
 

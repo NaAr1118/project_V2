@@ -8,7 +8,7 @@
 //   src/frame.js 그리는 순서           src/input.js 입력
 
 import { GAME_DATA } from '../data/index.js';
-import { restoreGame, startGame } from './app/flow.js';
+import { openSetup, restoreGame } from './app/flow.js';
 import { loadFx } from './app/fx.js';
 import { applyOverrides, loadOverrides } from './app/settings.js';
 import { app } from './app/store.js';
@@ -104,8 +104,8 @@ function boot(saved) {
   const urlMap = new URLSearchParams(location.search).get('map');
   const g = saved?.game;
   const known = (id) => GAME_DATA.maps.some((m) => m.id === id);
-  if (g?.units && g.phase === 'plan' && known(g.mapId)) restoreGame(g);
-  else if (urlMap && known(urlMap)) startGame(urlMap);
+  if (g?.units && ['plan', 'setup'].includes(g.phase) && known(g.mapId)) restoreGame(g);
+  else if (urlMap && known(urlMap)) openSetup(urlMap);
   else openMenu();
 }
 if (hot?.ready) hot.ready(boot);

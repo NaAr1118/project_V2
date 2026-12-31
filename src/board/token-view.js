@@ -140,6 +140,7 @@ export function drawBadges(u, tk, c, r) {
       label(charge, b.x + r * 0.17, b.y, text);
     }, 0.42 * (1 + 0.45 * Math.sin(Math.PI * turnSlide())));
   }
+  if (tk.cover) badge(-0.86, -0.4, '#9fe3ff', (b) => icon('shield', b.x, b.y, r * 0.44, '#0b2a3a', 0.16));
   if (tk.haste) badge(-0.86, 0.5, '#ffd66b', (b) => {
     icon('haste', b.x - r * 0.13, b.y, r * 0.4, '#2b1200', 0.14);
     label(tk.haste, b.x + r * 0.19, b.y, { size: r * 0.42, bold: 800, align: 'center', color: '#2b1200' });

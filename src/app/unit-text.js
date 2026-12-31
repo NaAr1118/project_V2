@@ -11,7 +11,8 @@ import { app, human } from './store.js';
 /** 몇 턴 뒤에 발동하는지 */
 export const whenText = (u, p) => {
   if (isRushed(app.state, u, p)) return '가속으로 바로';
-  if (p.ticks) return `매 턴 +${channelOf(app.state, u, p).power}`;
+  const again = p.ticks ? channelOf(app.state, u, p) : null;
+  if (again) return `매 턴 +${again.power}`;
   const n = turnsLeft(app.state, u, p);
   return n > 0 ? `${n}턴 뒤` : '지금';
 };
@@ -67,6 +68,7 @@ export function statusNotes(u) {
   if (isSeen(state, u)) out.push({ tone: 'watch', text: '◉ 감시로 공개됨: 이 행동이 끝날 때까지 보여요. 밀거나 기절시키면 막을 수 있어요.' });
   else if (u.side !== human() && p.busy && p.action !== 'none') out.push({ tone: 'charge', text: '⚡ 충전 중: 밀거나 기절시키면 막을 수 있어요.' });
   if (u.shield?.amount > 0) out.push({ tone: 'plan', text: `보호막 ${u.shield.amount}: ${u.shield.until}턴 끝까지 피해를 막아요.` });
+  if (u.cover) out.push({ tone: 'plan', text: `${stats(state, unitById(state, u.cover.by)).name}이(가) ${u.cover.until}턴 끝까지 피해를 대신 받아요.` });
   if (u.haste) out.push({ tone: 'plan', text: `가속 ${u.haste}: 충전이 ${u.haste}턴 이하로 남은 행동을 바로 발동하고 사라져요.` });
   return out;
 }
@@ -95,7 +97,7 @@ export function skillBlocks(u) {
   ];
   for (const [skill, wait] of [[null, u.cooldown], ['second', u.cooldown2], ['third', u.cooldown3], ['push', 0]]) {
     const def = skillOf(state, u, skill);
-    if (def) out.push({ title: `${def.name} (${costText(def)})`, aim: aimKind(def), text: skillDesc(def), foot: wait > 0 ? `재사용 대기 중 (${wait}턴)` : def.cooldown ? '사용 가능' : null });
+    if (def) out.push({ title: `${def.name} (${costText(def)})`, aim: aimKind(def), text: skillDesc(def), foot: wait > 0 ? `재사용 대기 중 (${wait}턴)` : def.cooldown ? `쓰고 나면 ${def.cooldown}턴 대기` : null });
   }
   return out;
 }

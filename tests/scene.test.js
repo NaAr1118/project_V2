@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
-import { createGame, planSide, startBattle, runNextTurn, unitById, stats } from '../src/rules/index.js';
+import { planSide, startBattle, runNextTurn, unitById, stats } from '../src/rules/index.js';
+import { fight, planRandom } from './help.js';
 import { buildScene } from '../src/stage/scene.js';
 
 const shown = (g) => Object.fromEntries(g.units.map((u) => [u.id, { x: u.x, y: u.y, hp: u.hp }]));
@@ -27,12 +28,14 @@ test('연출을 끝까지 재생하면 위치와 체력이 규칙의 결과와 �
   let scenes = 0;
   let close = 0;
   for (const map of GAME_DATA.maps) {
-    for (let game = 0; game < 6; game++) {
-      const g = createGame(GAME_DATA, map.id);
-      for (const u of g.units) u.hp += game; // 판마다 조금씩 다르게
+    for (let game = 0; game < 16; game++) {
+      let seed = game + 1;
+      const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+      const g = fight(map.id, GAME_DATA.roster.slice(game % 2 ? 0 : 4).concat(GAME_DATA.roster.slice(0, 4)));
+      for (const u of g.units) u.hp += game % 6; // 판마다 조금씩 다르게
       while (!g.winner) {
         if (g.phase === 'plan') {
-          for (const side of ['player', 'enemy']) planSide(g, side);
+          for (const side of ['player', 'enemy']) (game < 6 ? planSide(g, side) : planRandom(g, side, rnd)); // 뒤의 판은 모든 기술을 아무렇게나
           startBattle(g);
         }
         const before = shown(g);

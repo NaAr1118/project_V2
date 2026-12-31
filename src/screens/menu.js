@@ -1,7 +1,7 @@
 // 시작 메뉴와 결과 화면.
 
 import { GAME_DATA } from '../../data/index.js';
-import { startGame } from '../app/flow.js';
+import { openSetup } from '../app/flow.js';
 import { fx, FX_PIECES, setFx } from '../app/fx.js';
 import { resultText } from '../app/hud-text.js';
 import { openSettings } from '../app/settings.js';
@@ -36,7 +36,7 @@ export function drawMenu(mode, open) {
     const size = Math.min(tw / 6, mode === 'short' ? 40 : 62);
     label('헥사 택틱스', tx + tw / 2, y + size * 0.6, { size, title: true, align: 'center', color: PAL.gold, stroke: '#3b210a', strokeWidth: 9 });
     y += size * 1.2 + 4;
-    return y + para('증기와 톱니의 도시. 놋쇠 까마귀단이 시계탑에 맞선다', tx, y, tw, { size: 14, align: 'center', color: PAL.soft }) - y0;
+    return y + para(`${GAME_DATA.version} · 놋쇠 까마귀단이 시계탑에 맞선다`, tx, y, tw, { size: 14, align: 'center', color: PAL.soft }) - y0;
   };
   const maps = (tx, y, tw) => {
     const y0 = y;
@@ -46,12 +46,16 @@ export function drawMenu(mode, open) {
       y += 60;
     }
     GAME_DATA.maps.forEach((map, i) => {
-      rising(ui.measuring ? 1e9 : m.since, i + 1, tx, y, tw, mh, () => button(`map-${map.id}`, tx, y, tw, mh, { onTap: () => startGame(map.id), draw: (bx, by, bw, bh) => {
+      rising(ui.measuring ? 1e9 : m.since, i + 1, tx, y, tw, mh, () => button(`map-${map.id}`, tx, y, tw, mh, { onTap: () => openSetup(map.id), draw: (bx, by, bw, bh) => {
         const pw = bh * 1.35;
         drawMiniMap(map, bx + 12, by + 8, pw, bh - 16);
         const lx = bx + pw + 26;
-        label(map.name, lx, by + bh * 0.36, { size: 20, title: true, color: PAL.brassHi, max: bw - pw - 36 });
-        label(map.description ?? '', lx, by + bh * 0.68, { size: 12.5, color: PAL.soft, max: bw - pw - 36 });
+        const room = bw - pw - 38;
+        const nw = label(map.name, lx, by + bh * 0.24, { size: 20, title: true, color: PAL.brassHi, max: room });
+        label(`아군 ${map.crew}명 · 적 ${map.foes.length}기`, lx + nw + 10, by + bh * 0.25, { size: 12, bold: 800, color: PAL.gold, max: room - nw - 10 });
+        const text = { size: 12.5, color: PAL.soft, lead: 1.3 };
+        const th = measure(() => para(map.description, 0, 0, room, text));
+        para(map.description, lx, by + bh * 0.66 - th / 2, room, text);
       } }));
       y += mh + 10;
     });
@@ -119,6 +123,6 @@ function resultPlate(m, x, y, w, h, r) {
   label(title, W / 2, y + h * 0.22, { size: 54, title: true, align: 'center', color: win ? PAL.gold : ended.winner === 'draw' ? PAL.text : PAL.warn, stroke: PAL.ink, strokeWidth: 8 });
   para(sub, x + 24, y + h * 0.4, w - 48, { size: 14.5, align: 'center', color: PAL.soft });
   const key = (i, id, by, bh, opts) => rising(m.since, i, x + 24, by, w - 48, bh, () => button(id, x + 24, by, w - 48, bh, opts));
-  key(2, 'again', y + h - 130, 54, { primary: true, text: '다시 하기', size: 20, onTap: () => startGame(app.state.mapId) });
+  key(2, 'again', y + h - 130, 54, { primary: true, text: '다시 하기', size: 20, onTap: () => openSetup(app.state.mapId) });
   key(5, 'to-menu', y + h - 68, 48, { text: '메뉴로', onTap: openMenu });
 }

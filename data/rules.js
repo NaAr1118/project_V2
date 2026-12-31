@@ -7,6 +7,9 @@ export const RULES = {
   },
   humanSide: 'player',
 
+  // 전투 준비에서 배치할 수 있는 칸을 나타내는 맵 글자 (타일은 '필드'와 같음)
+  deployChar: 'o',
+
   // 실제 피해는 이 값보다 작아지지 않음
   minDamage: 1,
 

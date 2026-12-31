@@ -101,6 +101,7 @@ function topBar(wide, phase, sub) {
 
 /** 지금 아래쪽 자리에 있어야 하는 것: { 이름: 그릴 때 쓸 값 }. 휴대폰 가로에서는 확인·배속 버튼이 시간표가 아니라 오른쪽 기둥에 있음 */
 function slotNow(mode) {
+  if (app.state.phase === 'setup') return {}; // 대신 준비 판이 나옴 (setup-screen.js)
   if (app.state.winner) return {};
   const now = app.targeting ? { guide: guideText() } : {};
   if (mode === 'short') return { ...now, timeline: true, [battling() ? 'speed' : 'go']: true };

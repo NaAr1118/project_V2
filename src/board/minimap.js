@@ -1,6 +1,7 @@
-// 메뉴의 맵 미리보기: 칸과 시작 배치.
+// 메뉴의 맵 미리보기: 칸, 적의 배치, 아군을 놓을 수 있는 칸.
 
-import { sideColor } from '../app/store.js';
+import { RULES } from '../../data/rules.js';
+import { aiSide, human, sideColor } from '../app/store.js';
 import { hexCenter } from '../hex.js';
 import { tint, ui } from '../ui/index.js';
 
@@ -14,11 +15,11 @@ export function drawMiniMap(map, x, y, w, h) {
   for (let ty = 0; ty < rows; ty++) {
     for (let tx = 0; tx < cols; tx++) {
       const { cx, cy } = hexCenter(tx, ty, r);
-      const u = map.units.find((v) => v.x === tx && v.y === ty);
+      const foe = map.foes.some((v) => v.x === tx && v.y === ty);
       ctx.beginPath();
       for (let i = 0; i < 6; i++) ctx.lineTo(ox + cx + r * 0.92 * Math.cos((i * 60 * Math.PI) / 180 - Math.PI / 2), oy + cy + r * 0.92 * Math.sin((i * 60 * Math.PI) / 180 - Math.PI / 2));
       ctx.closePath();
-      ctx.fillStyle = u ? tint(sideColor(u.side), 1.25) : '#3b5a52';
+      ctx.fillStyle = foe ? tint(sideColor(aiSide()), 1.25) : map.tiles[ty][tx] === RULES.deployChar ? tint(sideColor(human()), 0.95) : '#3b5a52';
       ctx.fill();
     }
   }

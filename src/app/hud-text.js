@@ -1,6 +1,6 @@
 // 상단·안내판·결과 화면의 글.
 
-import { isWatchSkill, moveOf, sideName, stats, unitById } from '../rules/index.js';
+import { crewOf, isWatchSkill, moveOf, sideName, stats, unitById } from '../rules/index.js';
 import { targetingDef } from './commands.js';
 import { unordered } from './phase.js';
 import { app, human } from './store.js';
@@ -8,6 +8,7 @@ import { app, human } from './store.js';
 /** 상단에 보일 단계 이름과 곁들이는 글 */
 export function phaseText() {
   const { state } = app;
+  if (state.phase === 'setup') return ['전투 준비', `${crewOf(state).length}/${state.crew}명 배치`];
   if (app.showing) return ['시간이 흐르는 중', ''];
   if (state.winner) return ['전투 종료', ''];
   if (state.phase === 'execute') return ['시간이 흐르는 중', ''];
@@ -31,10 +32,14 @@ function moveGuide({ type, range }, steps) {
 function aimGuide(def, attack) {
   if (isWatchSkill(def)) return '감시할 범위의 가운데 칸';
   if (def.kind === 'push') return '밀어낼 방향';
+  if (def.kind === 'pull') return '끌어당길 방향';
+  if (def.kind === 'mine') return '지뢰를 놓을 빈 칸';
   if (def.aim === 'line') return attack ? '공격할 방향' : '기술을 쓸 방향';
   if (def.aim !== 'unit') return attack ? '공격할 칸' : '기술을 쓸 칸';
   if (attack) return '공격할 적';
   if (def.kind === 'haste') return '가속할 아군';
+  if (def.kind === 'cover') return '대신 맞아 줄 아군';
+  if (def.kind === 'swap') return '자리를 바꿀 아군';
   return def.kind !== 'heal' ? '기술을 쓸 적' : def.power ? '수리할 아군' : '보호막을 줄 아군';
 }
 

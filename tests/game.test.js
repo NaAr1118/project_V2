@@ -2,20 +2,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_DATA } from '../data/index.js';
+import { fight } from './help.js';
 import { hexDistance, hexNeighbors } from '../src/hex.js';
 import {
-  aliveUnits, attackOf, createGame, dropAct, isIdle, isSeen, keepOn, key, lineHits, moveOf, planAttack, planMove, planOf, planSide, planSkill, planWait, runNextTurn, skillOf, startBattle, stats, turnsLeft, turnsSpent,
+  aliveUnits, attackOf, beginBattle, createGame, crewOf, deployUnit, withdrawUnit, dropAct, isIdle, isSeen, keepOn, key, lineHits, moveOf, planAttack, planMove, planOf, planSide, planSkill, planWait, runNextTurn, skillOf, startBattle, stats, turnsLeft, turnsSpent,
 } from '../src/rules/index.js';
 
-/** place: { 캐릭터: [x, y] }. 적지 않은 캐릭터는 빼 둠 */
+/** place: { 캐릭터: [x, y] }. 적은 캐릭터만 있는 전투 */
 function setup(place) {
-  const g = createGame(GAME_DATA, 'v1');
-  for (const u of g.units) {
-    if (place[u.character]) [u.x, u.y] = place[u.character];
-    else { u.hp = 0; u.x = u.y = -1; }
-  }
-  const seen = new Set();
-  for (const u of g.units) if (u.hp > 0) { if (seen.has(u.character)) u.hp = 0; seen.add(u.character); }
+  const g = fight();
+  g.units = Object.entries(place).map(([character, [x, y]], id) => ({
+    id, character, side: GAME_DATA.roster.includes(character) ? 'player' : 'enemy', x, y, hp: GAME_DATA.characters[character].hp, cooldown: 0, cooldown2: 0, cooldown3: 0,
+  }));
+  g.plans = Object.fromEntries(g.units.map((u) => [u.id, { action: 'none', path: [], target: null }]));
   return [g, (id) => g.units.find((u) => u.character === id && u.hp > 0)];
 }
 /** turns 턴을 흘려보낸다. 멈추면 정하지 않은 캐릭터는 기다림 */
@@ -146,7 +145,7 @@ test('감시는 적의 충전을 막지 않고, 노려진 아군도 그대로 �
 });
 
 test('자동 대전이 끝까지 진행되고, 아무도 두 번 정하지 못한 채 멈추지 않는다', () => {
-  const g = createGame(GAME_DATA, 'v1');
+  const g = fight();
   for (let i = 0; i < 1000 && !g.winner; i++) {
     if (g.phase === 'plan') {
       assert.ok(aliveUnits(g).some((u) => isIdle(g, u)));
@@ -213,10 +212,14 @@ test('같은 턴에 밀려나거나 기절하면 그 턴의 이동도 하지 못
 
 // ---------- 데이터와 헥스 ----------
 
-test('모든 전투가 오류 없이 만들어지고, 이름은 버전으로 짓는다', () => {
+test('모든 전투가 오류 없이 만들어지고, 크기와 적의 구성이 서로 다르며, 이름은 전투 1부터 차례로 짓는다', () => {
+  assert.match(GAME_DATA.version, /^V\d+\.\d+$/);
+  assert.deepEqual(GAME_DATA.maps.map((m) => m.name), GAME_DATA.maps.map((m, i) => `전투 ${i + 1}`));
+  const looks = GAME_DATA.maps.map((m) => [`${m.tiles[0].length}x${m.tiles.length}`, m.foes.map((f) => f.character).sort().join()]);
+  for (const i of [0, 1]) assert.equal(new Set(looks.map((l) => l[i])).size, looks.length);
   for (const m of GAME_DATA.maps) {
-    assert.match(m.name, /^V\d+\.\d+ 전투$/);
-    const g = createGame(GAME_DATA, m.id);
+    const g = fight(m.id);
+    assert.ok(g.zone.length > g.crew && g.units.length === m.crew + m.foes.length, `${m.id}: 배치`);
     for (const u of g.units) assert.ok(u.x < g.width && u.y < g.height, `${m.id}: 캐릭터가 맵 밖`);
     assert.equal(new Set(g.units.map((u) => key(u.x, u.y))).size, g.units.length, `${m.id}: 같은 칸에 캐릭터 두 명`);
   }
@@ -415,4 +418,150 @@ test('밀치기 충돌: 뒤가 막혀 있으면 밀리지 않고 기절해 2턴 
   assert.deepEqual([foe.x, foe.stunned, planOf(g, foe).action], [4, true, 'none']);
   pass(g, 2);
   assert.ok(isIdle(g, foe));
+});
+
+// ---------- 전투 준비 ----------
+
+test('배치: 정해진 칸에, 정해진 인원까지만 놓고, 같은 캐릭터를 다시 놓으면 자리를 옮긴다', () => {
+  const g = createGame(GAME_DATA, 'b1');
+  const [a, b, c, d] = g.zone;
+  assert.equal(beginBattle(g), false, '아무도 없으면 시작하지 않음');
+  assert.equal(deployUnit(g, 'sweeper', { x: 5, y: 3 }), false, '배치 칸이 아님');
+  assert.equal(deployUnit(g, 'golem', a), false, '적은 고를 수 없음');
+  assert.ok(deployUnit(g, 'sweeper', a) && deployUnit(g, 'gunner', b));
+  assert.equal(deployUnit(g, 'mender', a), false, '찬 칸');
+  assert.ok(deployUnit(g, 'sweeper', c));
+  assert.deepEqual(crewOf(g).map((u) => [u.character, u.x, u.y]), [['sweeper', c.x, c.y], ['gunner', b.x, b.y]]);
+  assert.ok(deployUnit(g, 'mender', a));
+  assert.equal(deployUnit(g, 'warden', d), false, '3명까지');
+  withdrawUnit(g, 'gunner');
+  assert.ok(deployUnit(g, 'warden', d));
+  assert.ok(beginBattle(g));
+  assert.equal(g.phase, 'plan');
+  assert.equal(deployUnit(g, 'watcher', b), false, '시작한 뒤에는 바꿀 수 없음');
+  assert.equal(new Set(g.units.map((u) => u.id)).size, g.units.length);
+});
+
+test('캐릭터마다 가진 기술의 종류가 서로 다르다 (색이나 수치만 다른 캐릭터가 없게)', () => {
+  const kit = (id) => { const c = GAME_DATA.characters[id]; return [c.move.type, c.attack.aim, c.skill, c.second, c.third, c.push].map((d) => d?.kind ?? d?.name ?? d ?? '').join(); };
+  assert.equal(new Set(GAME_DATA.roster.map(kit)).size, GAME_DATA.roster.length);
+});
+
+// ---------- V1.5 에 더한 기술 ----------
+
+test('관통탄은 한 줄을 모두 맞히고, 반동 사격은 처음 만나는 하나만 맞히고 뒤로 물러난다', () => {
+  const [g, of] = setup({ gunner: [2, 3], golem: [4, 3], guard: [9, 3] });
+  assert.ok(planSkill(g, of('gunner'), 3, 3));
+  pass(g, 7);
+  for (const id of ['golem', 'guard']) assert.equal(of(id).hp, stats(g, of(id)).hp - skillOf(g, of('gunner')).power, id);
+  assert.ok(planSkill(g, of('gunner'), 3, 3, { skill: 'second' }));
+  const { hp } = of('guard');
+  pass(g, 2);
+  assert.deepEqual([of('gunner').x, of('guard').hp], [1, hp]);
+  assert.equal(of('golem').hp, stats(g, of('golem')).hp - 11 - 5);
+});
+
+test('끌어당기기: 처음 만나는 캐릭터를 바로 앞으로 옮긴다. 적은 충전을 잃고 아군은 지킨다', () => {
+  for (const [who, kept] of [['golem', false], ['sweeper', true]]) {
+    const [g, of] = setup({ chainer: [2, 3], [who]: [6, 3], mender: [0, 0], ...(who === 'golem' ? {} : { golem: [9, 3] }) });
+    const v = of(who);
+    assert.ok(who === 'golem' ? planSkill(g, v, 4, 3) : planSkill(g, v, 9, 3));
+    assert.ok(planSkill(g, of('chainer'), 3, 3));
+    pass(g, 2);
+    assert.deepEqual([v.x, v.y, planOf(g, v).action === 'skill'], [3, 3, kept]);
+    assert.equal(v.hp, stats(g, v).hp - (kept ? 0 : skillOf(g, of('chainer')).power));
+    assert.equal(of('chainer').cooldown, 3);
+  }
+});
+
+test('자리 바꾸기는 같은 턴의 공격보다 먼저: 노려진 아군 대신 맞고, 아군의 충전은 이어진다', () => {
+  const [g, of] = setup({ chainer: [1, 3], sweeper: [5, 3], golem: [6, 3] });
+  const [c, s, foe] = [of('chainer'), of('sweeper'), of('golem')];
+  assert.ok(planAttack(g, foe, 6, 3)); // 지면 강타 4턴
+  assert.ok(planSkill(g, s, 6, 3, { skill: 'second' })); // 보일러 폭발 8턴
+  planWait(g, c, 3);
+  pass(g, 3);
+  assert.ok(planSkill(g, c, 5, 3, { skill: 'second' }));
+  pass(g, 1);
+  assert.deepEqual([c.x, s.x], [5, 1]);
+  assert.deepEqual([c.hp, s.hp], [stats(g, c).hp - 7, stats(g, s).hp]);
+  assert.equal(planOf(g, s).action, 'skill');
+});
+
+test('증기 치료는 자신과 주변의 아군을 모두 회복한다', () => {
+  const [g, of] = setup({ warden: [3, 3], sweeper: [4, 3], mender: [6, 3], golem: [11, 7] });
+  for (const id of ['warden', 'sweeper', 'mender']) of(id).hp = 5;
+  assert.ok(planSkill(g, of('warden'), 3, 3));
+  pass(g, 3);
+  assert.deepEqual(['warden', 'sweeper', 'mender'].map((id) => of(id).hp), [9, 9, 5]);
+});
+
+test('대신 맞기: 정해진 턴 동안 아군의 피해를 대신 받고, 끝나거나 쓰러지면 그만둔다', () => {
+  const [g, of] = setup({ warden: [1, 3], sweeper: [4, 3], golem: [5, 3] });
+  const [w, s, foe] = [of('warden'), of('sweeper'), of('golem')];
+  assert.ok(planSkill(g, w, 4, 3, { skill: 'second' }));
+  assert.ok(planAttack(g, foe, 5, 3)); // 4턴
+  pass(g, 4);
+  assert.deepEqual([w.hp, s.hp], [stats(g, w).hp - 7, stats(g, s).hp]);
+  pass(g, 3);
+  assert.ok(!s.cover, '6턴이 지남');
+  s.cover = { by: w.id, until: 99 };
+  w.hp = 0;
+  assert.ok(planAttack(g, foe, 5, 3));
+  pass(g, 4);
+  assert.equal(s.hp, stats(g, s).hp - 7);
+});
+
+test('지뢰: 적이 들어오면 한 번 터지고, 아군은 밟지 않으며, 빈 칸에만 세 개까지 놓는다', () => {
+  const [g, of] = setup({ trapper: [1, 3], mender: [0, 0], hound: [6, 3] });
+  const [t, foe] = [of('trapper'), of('hound')];
+  assert.ok(planSkill(g, t, 4, 3));
+  pass(g, 2);
+  assert.equal(g.mines.length, 1);
+  Object.assign(of('mender'), { x: 4, y: 3 });
+  pass(g, 1);
+  assert.equal(g.mines.length, 1, '아군');
+  Object.assign(of('mender'), { x: 0, y: 0 });
+  foe.hp = 20;
+  assert.ok(planMove(g, foe, 4, 3));
+  pass(g, 2);
+  assert.deepEqual([foe.hp, g.mines.length], [12, 0]);
+  t.cooldown = 0;
+  assert.ok(planSkill(g, t, 4, 3));
+  pass(g, 2);
+  assert.equal(g.mines.length, 0, '찬 칸에는 놓지 못함');
+  for (const y of [1, 2, 3, 4]) { t.cooldown = 0; assert.ok(planSkill(g, t, 3, y)); pass(g, 2); }
+  assert.deepEqual(g.mines.map((m) => m.y), [2, 3, 4], '먼저 놓은 것이 사라짐');
+});
+
+test('돌진하는 적은 지나가는 칸의 지뢰도 밟고, 밀려나거나 끌려와도 밟는다', () => {
+  const [g, of] = setup({ trapper: [0, 0], chainer: [1, 3], guard: [7, 3] });
+  const foe = of('guard');
+  g.mines = [6, 2].map((x) => ({ x, y: 3, side: 'player', by: of('trapper').id, power: 3 }));
+  assert.ok(planMove(g, foe, 6, 3));
+  pass(g, 3);
+  assert.deepEqual([foe.x, foe.hp], [5, stats(g, foe).hp - 3]);
+  assert.ok(planSkill(g, of('chainer'), 2, 3));
+  pass(g, 2);
+  assert.deepEqual([foe.x, foe.hp], [2, stats(g, foe).hp - 3 - 3 - 2]);
+});
+
+test('전역 관측은 거리와 상관없이 모든 적의 행동을 공개한다', () => {
+  const [g, of] = setup({ trapper: [0, 0], golem: [11, 7], sniper: [11, 0] });
+  assert.ok(planSkill(g, of('trapper'), 0, 0, { skill: 'second' }));
+  assert.ok(planAttack(g, of('golem'), 11, 7) && planAttack(g, of('sniper'), 10, 0));
+  pass(g, 3);
+  assert.ok(isSeen(g, of('golem')) && isSeen(g, of('sniper')));
+});
+
+test('자폭 인형은 주변을 터뜨리고 자신도 쓰러지며, 먼저 쓰러뜨리거나 기절시키면 터지지 않는다', () => {
+  for (const stop of [false, true]) {
+    const [g, of] = setup({ mender: [3, 3], watcher: [0, 0], bomber: [4, 3], golem: [11, 7] });
+    const [m, foe] = [of('mender'), of('bomber')];
+    assert.ok(planAttack(g, foe, 4, 3));
+    pass(g, 3);
+    if (stop) foe.hp = 0;
+    pass(g, 1);
+    assert.deepEqual([m.hp, foe.hp], [stats(g, m).hp - (stop ? 0 : 9), 0]);
+  }
 });

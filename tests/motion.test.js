@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { focusUnit } from '../src/app/commands.js';
-import { startGame } from '../src/app/flow.js';
+import { openSetup, startFight } from '../src/app/flow.js';
 import { app } from '../src/app/store.js';
+import { CREW } from './help.js';
 import { openMenu } from '../src/app/windows.js';
 import { drawFrame, resetFrame } from '../src/frame.js';
 import { pickLayout } from '../src/screens/layout.js';
@@ -44,7 +45,7 @@ function run(ms, step = 16) {
     drawFrame(mode, step);
   }
 }
-const begin = () => { app.onNewGame = resetFrame; app.onEvents = stage.play; startGame('v1'); app.logOpen = false; run(2000); };
+const begin = () => { app.onNewGame = resetFrame; app.onEvents = stage.play; openSetup('b2', CREW); startFight(); app.logOpen = false; run(2000); };
 const spot = (id) => { const h = ui.hits.findLast((x) => x.id === id); return h && [h.x0, h.y0, h.x1, h.y1].map(Math.round); };
 
 test('판은 준비 → 이동 → 가까워지기 순서로 나오고, 들어갈 때는 먼저 멀어진다', () => {

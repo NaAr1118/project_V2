@@ -8,6 +8,7 @@
 
 import { hexStep } from '../hex.js';
 import { applyHits, damageOf } from './hits.js';
+import { springMines } from './mines.js';
 import { planMoveOf } from './skills.js';
 import { addLog, alliesNear, inBounds, key, planOf, record, unitAt, unitLabel } from './state.js';
 
@@ -52,6 +53,7 @@ function stepTogether(state, movers) {
     if (def.type === 'walk' && p.path.length > 1) Object.assign(p, { path: p.path.slice(1), at: state.turn + 1 }); // 다음 칸은 다음 턴에
     else arrived.push(m);
   }
+  springMines(state);
   for (const u of blocked) record(state, 'status', { unitId: u.id, text: '길 막힘' });
   return arrived;
 }
@@ -108,6 +110,7 @@ function dashTogether(state, movers) {
     for (const { u, from } of jobs) {
       if (u.x !== from.x || u.y !== from.y) record(state, 'move', { unitId: u.id, path: [from, { x: u.x, y: u.y }], dash: true });
     }
+    springMines(state);
   }
   for (const r of runs) {
     if (r.begun) continue;

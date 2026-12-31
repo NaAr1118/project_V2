@@ -1,12 +1,13 @@
-// 게임 진행: 시작 → 명령할 캐릭터가 생기면 멈춤 → 한 턴씩 흐름 → 결과.
+// 게임 진행: 전투 준비(setup.js) → 시작 → 명령할 캐릭터가 생기면 멈춤 → 한 턴씩 흐름 → 결과.
 //
 // 규칙이 한 턴을 끝까지 계산한 뒤, 일어난 일(state.events)을 연출에 넘기고(app.onEvents) 다 보여주면 다음으로 갑니다.
 
 import { GAME_DATA } from '../../data/index.js';
-import { createGame, planSide, runNextTurn, startBattle } from '../rules/index.js';
+import { beginBattle, createGame, deployUnit, planSide, runNextTurn, startBattle } from '../rules/index.js';
 import { playSound } from '../sound.js';
 import { fx } from './fx.js';
 import { idleCrew, planning } from './phase.js';
+import { lastCrew, rememberCrew } from './setup.js';
 import { aiSide, app, human } from './store.js';
 import { changed, showBanner } from './windows.js';
 
@@ -14,10 +15,13 @@ const TURN_MS = 430; // 한 턴이 지나가는 간격. 그동안 화면 가운�
 
 let timer = null; // 다음 턴이나 결과로 넘어가는 예약
 
-export function startGame(mapId) {
+/** 전투 준비 화면을 연다. crew: 미리 놓아 둘 아군 [{ character, x, y }] (없으면 지난번에 시작한 구성) */
+export function openSetup(mapId, crew = lastCrew(mapId)) {
   clearTimeout(timer);
   app.showing = app.turnMark = null;
   app.state = createGame(GAME_DATA, mapId);
+  for (const c of crew) deployUnit(app.state, c.character, c);
+  app.setup = { pick: null, open: false };
   app.focusId = null;
   app.targeting = null;
   app.pan.x = app.pan.y = 0;
@@ -25,12 +29,28 @@ export function startGame(mapId) {
   app.menu = app.result = app.settings = false;
   app.onNewGame();
   changed();
-  showBanner('전투 시작', 420); // 전장이 올라와 자리를 잡은 뒤
+}
+
+/** 배치를 마치고 전투를 시작한다 */
+export function startFight() {
+  if (!beginBattle(app.state)) return;
+  rememberCrew();
+  app.pan.x = app.pan.y = 0;
+  app.zoom = 1;
+  changed();
+  showBanner('전투 시작');
+}
+
+/** 확인 버튼(Space)이 하는 일 */
+export function goAhead() {
+  if (app.state.phase === 'setup') startFight();
+  else confirmTurn();
 }
 
 /** 저장해 둔 진행 상태로 이어서 시작 */
 export function restoreGame(saved) {
   app.state = { ...saved, data: GAME_DATA };
+  app.setup = { pick: null, open: false };
   app.menu = false;
   app.showing = app.turnMark = null;
   app.onNewGame();

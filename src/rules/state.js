@@ -6,7 +6,7 @@
 //   move    { unitId, path, leap, dash }         lunge { unitId, path }          knock { unitId, x, y, by }
 //   hit     { attackerId, victimId, damage }     miss  { attackerId, x, y }      heal  { unitId, amount, by }
 //   cast    { attackerId, kind, x, y, ... }      crash { unitId, x, y, by }
-//   status  { unitId, text, by?, lost? }         lost: 충전을 잃었음
+//   status  { unitId, text, by?, lost? }         lost: 충전을 잃었음      mine { unitId, x, y, damage } 지뢰를 밟음
 // 위치나 체력을 바꾸는 규칙은 반드시 사건도 적어야 합니다 (빠지면 tests/scene.test.js 가 실패)
 
 import { hexDistance } from '../hex.js';
@@ -18,6 +18,15 @@ export const cellOf = (k) => {
   return { x, y };
 };
 
+/** 캐릭터 하나. id: 아군은 ROSTER 의 순서, 적은 FOE_ID 부터 */
+export const newUnit = (data, id, character, side, { x, y }) => {
+  const c = data.characters[character];
+  if (!c) throw new Error(`알 수 없는 캐릭터 "${character}"`);
+  return { id, character, side, x, y, hp: c.hp, cooldown: 0, cooldown2: 0, cooldown3: 0 };
+};
+const FOE_ID = 100;
+
+/** 적만 놓인 상태(phase 'setup')로 만든다. 아군의 배치와 시작은 deploy.js */
 export function createGame(data, mapId) {
   const map = data.maps.find((m) => m.id === mapId) ?? data.maps[0];
   const charToTerrain = {};
@@ -28,27 +37,25 @@ export function createGame(data, mapId) {
   const grid = map.tiles.map((row, y) =>
     Array.from({ length: width }, (_, x) => {
       const c = row[x] ?? '.';
-      const id = charToTerrain[c];
+      const id = c === data.rules.deployChar ? 'ground' : charToTerrain[c];
       if (!id) throw new Error(`맵 "${map.id}" ${y}행 ${x}열: 알 수 없는 지형 글자 "${c}"`);
       return id;
     }),
   );
 
-  const units = map.units.map((u, i) => {
-    const c = data.characters[u.character];
-    if (!c) throw new Error(`맵 "${map.id}": 알 수 없는 캐릭터 "${u.character}"`);
-    return { id: i, character: u.character, side: u.side, x: u.x, y: u.y, hp: c.hp, cooldown: 0, cooldown2: 0, cooldown3: 0 };
-  });
+  const foeSide = Object.keys(data.rules.sides).find((s) => s !== data.rules.humanSide);
+  const units = map.foes.map((u, i) => newUnit(data, FOE_ID + i, u.character, foeSide, u));
 
   const state = {
     data, mapId: map.id, mapName: map.name, width, height, grid, units,
-    turn: 1, phase: 'plan', winner: null, log: [],
+    turn: 1, phase: 'setup', winner: null, log: [],
+    zone: map.tiles.flatMap((row, y) => [...row].flatMap((c, x) => (c === data.rules.deployChar ? [{ x, y }] : []))), crew: map.crew, // 배치할 수 있는 칸과 인원
+    mines: [], // 놓인 지뢰 [{ x, y, side, by, power }]
     plans: {}, // 캐릭터 id → 행동 계획
     events: [], // 방금 일어난 일
     heavy: [], // 방금 큰 기술을 발동한 캐릭터 id 들 (연출에서 크게 보여줌)
   };
   for (const u of units) state.plans[u.id] = defaultPlan();
-  addLog(state, `${map.name} 시작`);
   return state;
 }
 

@@ -8,18 +8,38 @@ import { hexDistance } from '../hex.js';
 import {
   aimCell, aliveUnits, cellOf, isSurveying, lineHits, moveOf, planLine, planMoveOf, planOf, planSkillOf, pushDest, spreadOf, tilesWhere, turnsLeft, unitById, usesSkill,
 } from '../rules/index.js';
-import { glow, label, PAL } from '../ui/index.js';
+import { glow, icon, label, PAL } from '../ui/index.js';
 import { HEX, px, tilePoint } from './camera.js';
 import { drawAround, hexMark, ring, tag, wire } from './marks.js';
 
 /** 이동·범위·구역·계획 표시 */
 export function drawPlans() {
   const { state, targeting } = app;
+  if (state.phase === 'setup') return drawZone();
+  drawMines();
   if (targeting) drawTargeting();
   const hi = targeting ? targeting.unitId : app.focusId;
   if (hi != null) hexMark(unitById(state, hi).x, unitById(state, hi).y, 2, { stroke: PAL.gold, width: 3.5 });
   // 계획 (내 캐릭터는 항상, 적은 보여도 될 때만).
   for (const u of aliveUnits(state)) if (planVisible(u)) drawPlan(u, planOf(state, u));
+}
+
+/** 전투 준비: 배치할 수 있는 칸과 고른 캐릭터 */
+function drawZone() {
+  const { state, setup } = app;
+  for (const c of state.zone) hexMark(c.x, c.y, 4, { fill: `${PAL.move}4d`, stroke: PAL.move, width: 2.2, alpha: 0.7 + 0.3 * glow(2400) });
+  for (const u of state.units) if (u.character === setup.pick) hexMark(u.x, u.y, 2, { stroke: PAL.gold, width: 3.5 });
+}
+
+/** 우리가 놓은 지뢰 (상대의 것은 보이지 않음) */
+function drawMines() {
+  for (const m of app.state.mines) {
+    if (m.side !== human()) continue;
+    const c = tilePoint(m.x, m.y);
+    hexMark(m.x, m.y, 6, { stroke: '#ffcf6b', width: 1.6, dash: [3, 3] });
+    icon('mine', c.x, c.y, px(HEX * 0.95), PAL.ink, 0.22);
+    icon('mine', c.x, c.y, px(HEX * 0.95), '#ffcf6b', 0.1);
+  }
 }
 
 /** 고를 수 있는 칸과 지금까지 고른 길 */
@@ -79,6 +99,7 @@ function drawPlan(u, p) {
   if (p.action === 'move') return drawMove(u, p);
   if (!usesSkill(p)) return;
   const def = planSkillOf(state, u, p);
+  if (isSurveying(state, u) && def.aim === 'self') return tag(`◉ 모든 적 감시 · ${whenText(u, p)}`, tilePoint(u.x, u.y), 1.05, PAL.watch);
   if (isSurveying(state, u)) return drawScan(p.target, def.radius, `◉ 감시 · ${whenText(u, p)}`);
 
   // 지금 위치 기준의 목표 칸. 사거리를 벗어나 있으면 계획한 곳에 '사거리 밖'으로 표시
@@ -90,7 +111,7 @@ function drawPlan(u, p) {
   const col = attack ? '#ffae2b' : PAL.skill;
   if (def.aim === 'line') {
     for (const n of planLine(state, u, p)) hexMark(n.x, n.y, 8, def.pierce ? { fill: `${col}2e`, stroke: col, width: 2 } : { stroke: col, width: 1.5, dash: [3, 3] });
-    if (attack) for (const v of lineHits(state, u, p)) if (v.side === u.side) tag('아군도 맞음', tilePoint(v.x, v.y), 1.05, PAL.warn);
+    if (attack || def.kind === 'shot') for (const v of lineHits(state, u, p)) if (v.side === u.side) tag('아군도 맞음', tilePoint(v.x, v.y), 1.05, PAL.warn);
   }
   if (!self) wire(tilePoint(u.x, u.y), t, col, 3, attack ? [7, 6] : [3, 6]);
   if (def.aim !== 'self') hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });

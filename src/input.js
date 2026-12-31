@@ -1,7 +1,7 @@
 // 입력: 누르기·끌기·휠·키보드. 누를 수 있는 영역은 그리면서 등록한 ui.hits 에서 찾습니다.
 
 import { cancelCommand } from './app/commands.js';
-import { confirmTurn } from './app/flow.js';
+import { goAhead } from './app/flow.js';
 import { app } from './app/store.js';
 import { zoomBoard } from './board/camera.js';
 import { unlockSound } from './sound.js';
@@ -134,7 +134,7 @@ export function listen(canvas, redraw) {
     if (!app.state || overlayOpen() || e.repeat) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      confirmTurn();
+      goAhead();
     }
     if (e.key === 'Escape') cancelCommand();
   });

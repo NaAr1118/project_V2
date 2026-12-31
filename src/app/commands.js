@@ -10,6 +10,7 @@ import {
   attackableTiles, attackOf, clearPlan, dropAct, keepOn, key, moveOf, moveTiles, nextSteps, planAttack, planMove, planOf, planSkill, planWait, skillOf, skillTiles, tilesWhere, unitAt, unitById,
 } from '../rules/index.js';
 import { planning } from './phase.js';
+import { inSetup, showDetail, tapSetup } from './setup.js';
 import { app } from './store.js';
 import { changed } from './windows.js';
 
@@ -88,6 +89,7 @@ export function finishSteps() {
 
 /** 한 단계 뒤로: 범위 선택 취소 또는 패널 닫기 */
 export function cancelCommand() {
+  if (inSetup()) return showDetail(false);
   if (app.targeting) {
     app.targeting = null;
     changed();
@@ -122,6 +124,7 @@ export function rangeTiles() {
 
 /** 전장의 칸을 눌렀을 때 (맵 밖이면 null) */
 export function tapTile(cell) {
+  if (inSetup()) return tapSetup(cell);
   const { state, targeting } = app;
   if (!cell) return cancelCommand();
   const { x, y } = cell;

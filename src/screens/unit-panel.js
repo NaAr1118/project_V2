@@ -67,7 +67,7 @@ function unitHeader(u, x, y, w, r) {
 }
 
 /** 기술과 소개 글 */
-function unitDetail(u, x, y, w) {
+export function unitDetail(u, x, y, w) {
   const y0 = y;
   for (const b of skillBlocks(u)) {
     const tagW = b.aim && AIM_NAME[b.aim] ? textWidth(AIM_NAME[b.aim], { size: 11, bold: 800 }) + 18 : 0;

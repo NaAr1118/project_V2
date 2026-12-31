@@ -64,6 +64,10 @@ const DRAW = {
     } else if (e.style === 'shot') {
       wire(at(Math.max(0, t * 1.5 - 0.6)), at(Math.min(1, t * 1.5)), color, 4);
       wire(at(Math.max(0, t * 1.5 - 0.25)), at(Math.min(1, t * 1.5)), '#fff', 2);
+    } else if (e.style === 'pull') {
+      const reach = Math.min(1, t * 1.6); // 뻗어 나가는 사슬
+      wire(a, at(reach), PAL.ink, 8);
+      wire(a, at(reach), color, 5, [5, 4]);
     } else if (e.style === 'bolt') {
       const reach = Math.min(1, t * 1.7);
       for (const [w, col] of [[7, `${color}66`], [2.6, '#f2fdff']]) {

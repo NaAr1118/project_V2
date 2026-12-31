@@ -1,7 +1,7 @@
 // 캐릭터 설정: 저장된 값 덮어쓰기와 설정 화면에서 고치는 중인 값(app.draft).
 
 import { GAME_DATA } from '../../data/index.js';
-import { startGame } from './flow.js';
+import { openSetup } from './flow.js';
 import { app } from './store.js';
 import { showToast } from './windows.js';
 
@@ -97,7 +97,9 @@ export function applySettings() {
   const o = readSettings();
   saveOverrides(o);
   applyOverrides(o);
-  startGame(app.state?.mapId ?? GAME_DATA.maps[0].id);
+  if (app.state) return openSetup(app.state.mapId);
+  app.settings = false; // 메뉴에서 바꿨으면 메뉴로
+  showToast('바꾼 값을 적용했어요');
 }
 
 export function resetSettings() {

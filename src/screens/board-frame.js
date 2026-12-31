@@ -5,13 +5,14 @@ import { app } from '../app/store.js';
 import { unitById } from '../rules/index.js';
 import { ui } from '../ui/index.js';
 import { HUD_H, SIDE_W } from './layout.js';
+import { DETAIL_W, setupRoom } from './setup-screen.js';
 import { timelineRoom } from './timeline.js';
 import { sheetSize } from './unit-panel.js';
 
 /** 전장이 놓일 자리(rect)와 확대했을 때의 가운데(focus), 캐릭터를 고른 동안 패널에 가리지 않는 자리(area) */
 export function boardFrame(mode) {
   const { W, H, safe } = ui;
-  const room = timelineRoom(mode);
+  const room = app.state.phase === 'setup' ? setupRoom(mode) : timelineRoom(mode);
   if (mode === 'short') {
     const left = safe.l + SIDE_W;
     const x0 = safe.l + 226;
@@ -24,7 +25,8 @@ export function boardFrame(mode) {
   }
   const top = safe.t + HUD_H + (mode === 'wide' ? 52 : 8);
   const bottom = H - safe.b - room - 6;
-  const rect = { x: safe.l + 10, y: top, w: W - safe.l - safe.r - 20, h: bottom - top };
+  const left = safe.l + 10 + (mode === 'wide' && app.state.phase === 'setup' ? DETAIL_W + 8 : 0); // 준비할 때는 왼쪽 정보를 피함
+  const rect = { x: left, y: top, w: W - left - safe.r - 10, h: bottom - top };
   if (mode === 'wide') {
     const [x0, x1] = [safe.l + 316, W - safe.r - (canShowActions() ? 340 : 0)];
     return { rect, focus: { x: W / 2, y: (top + bottom) / 2 }, area: { x: x0, y: safe.t + HUD_H, w: x1 - x0, h: H - safe.b - safe.t - HUD_H, bust: false } };
