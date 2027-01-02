@@ -9,7 +9,7 @@ import { turnSlide } from '../board/token-view.js';
 import { app, human, sideColor } from '../app/store.js';
 import { planName } from '../app/unit-text.js';
 import { aliveUnits, channelOf, isIdle, isRushed, planOf, stats, turnsLeft, turnsSpent, unitById } from '../rules/index.js';
-import { button, charMark, cutPath, fillRect, glow, hit, label, mounted, PAL, plate, ui } from '../ui/index.js';
+import { button, charMark, cutPath, fillRect, glow, hit, hpColor, label, mounted, PAL, plate, ui } from '../ui/index.js';
 import { SIDE_W } from './layout.js';
 
 const SPAN = 9; // 보여주는 턴 수
@@ -21,8 +21,11 @@ const KEYS_W = 78; // 오른쪽의 확인·배속 버튼
 
 /** 손가락으로 누를 수 있는 줄 높이 (화면 배율이 작으면 더 높게) */
 const rowH = () => Math.max(30, Math.ceil(29 / ui.s));
+/** 보스전이면 맨 아래 줄은 부위마다 한 칸 */
+const bossParts = () => app.state.units.filter((u) => u.body);
+const lastRowH = () => (bossParts().length ? Math.max(36, Math.ceil(29 / ui.s) + 2) : FOE_H);
 const allyRows = () => app.state.units.filter((u) => u.side === human());
-const barH = (mode) => (mode === 'short' ? 52 : PAD * 2 + HEAD + allyRows().length * rowH() + FOE_H * 2);
+const barH = (mode) => (mode === 'short' ? 52 : PAD * 2 + HEAD + allyRows().length * rowH() + FOE_H + lastRowH());
 
 /** 시간표가 차지하는 높이 */
 export const timelineRoom = (mode) => barH(mode) + 6;
@@ -146,14 +149,43 @@ function foeRows(x, y, w, gx, cw) {
   const foes = aliveUnits(app.state).filter((u) => u.side !== human());
   label('적', x + 14, y + FOE_H / 2, { size: 13, bold: 800, align: 'center', color: '#ff9a8a' });
   const seen = foes.filter((u) => planVisible(u) && planOf(app.state, u).action !== 'none');
-  if (!seen.length) label('감시로 공개한 적은 여기에 보여요', gx + 6, y + FOE_H / 2, { size: 11.5, color: PAL.muted, max: cw * SPAN - 8 });
+  if (!seen.length) label(bossParts().length ? '감시로 공개한 부위는 여기에 보여요' : '감시로 공개한 적은 여기에 보여요', gx + 6, y + FOE_H / 2, { size: 11.5, color: PAL.muted, max: cw * SPAN - 8 });
   const used = {};
   for (const u of seen) {
     const at = Math.max(1, Math.min(SPAN, turnsLeft(app.state, u)));
     const n = used[at] = (used[at] ?? 0) + 1;
     unitDisc(u, gx + cw * (Math.min(SPAN, at + turnSlide()) - 0.5) + (n - 1) * 9, y + FOE_H / 2, 10);
   }
+  const parts = bossParts();
+  if (parts.length) return parts.forEach((u, i) => partChip(u, x + (i * (w + 4)) / parts.length, y + FOE_H + 2, (w + 4) / parts.length - 4, lastRowH() - 2));
   hidden(foes.filter((u) => !seen.includes(u)), x, y + FOE_H, w);
+}
+
+/** 보스의 부위 하나: 문양, 지금 하는 일, 남은 체력. 누르면 그 부위의 정보 */
+function partChip(u, x, y, w, h) {
+  const { state } = app;
+  const p = planOf(state, u);
+  const broken = u.hp <= 0;
+  const busy = p.busy && p.action !== 'none';
+  const known = busy && planVisible(u);
+  const max = stats(state, u).hp;
+  cutPath(x, y, w, h, 5);
+  ui.ctx.fillStyle = u.id === app.focusId ? 'rgba(255,214,120,.2)' : 'rgba(10,8,7,.55)';
+  ui.ctx.fill();
+  ui.ctx.strokeStyle = known ? PAL.watch : busy ? '#b8703a' : PAL.brassLo;
+  ui.ctx.lineWidth = known ? 2 : 1.2;
+  ui.ctx.stroke();
+  ui.ctx.save();
+  if (broken) ui.ctx.globalAlpha *= 0.35;
+  unitDisc(u, x + 13, y + h / 2, 10);
+  ui.ctx.restore();
+  const tx = x + 26;
+  const tw = w - 30;
+  const [text, color] = broken ? ['파괴', PAL.muted] : u.stunned ? ['기절', PAL.warn] : known ? [`${turnsLeft(state, u)}턴 뒤`, '#e6d3ff'] : busy ? [`?${turnsSpent(state, u)}턴`, '#ffb0a2'] : ['–', PAL.muted];
+  label(text, tx, y + h * 0.36, { size: 13, bold: 800, color, max: tw });
+  fillRect(tx, y + h * 0.7, tw, 5, PAL.ink);
+  if (!broken) fillRect(tx, y + h * 0.7, (tw * u.hp) / max, 5, hpColor(u.hp / max));
+  if (!broken) hit(`part-${u.id}`, x, y, w, h, { cursor: 'pointer', onTap: () => focusUnit(u) });
 }
 
 function hidden(foes, x, y, w) {

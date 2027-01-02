@@ -46,5 +46,7 @@ function aimGuide(def, attack) {
 export function resultText() {
   const w = app.state.winner;
   if (w === 'draw') return ['무승부', '승부가 나지 않았습니다'];
+  const boss = app.state.units.find((u) => u.body)?.body;
+  if (boss) return w === human() ? ['승리', `${app.state.turn}턴 만에 ${boss}을 쓰러뜨렸습니다`] : ['패배', `${boss}에게 ${app.state.turn}턴 만에 쓰러졌습니다`];
   return [w === human() ? '승리' : '패배', `${sideName(app.state, w)}이(가) ${app.state.turn}턴에 전장을 차지했습니다`];
 }

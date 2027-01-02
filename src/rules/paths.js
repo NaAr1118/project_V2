@@ -45,6 +45,7 @@ export function pathFrom(tiles, unit, x, y) {
 
 /** 이동으로 고를 수 있는 칸들. 일반형은 걸어서 닿는 칸, 도약형은 거리 안의 칸, 돌진형은 6방향의 길 위 */
 export function moveTiles(state, unit) {
+  if (!moveOf(state, unit)) return [];
   const { type, range } = moveOf(state, unit);
   if (type === 'dash') return [0, 1, 2, 3, 4, 5].flatMap((dir) => linePath(state, unit, dir, range));
   if (type === 'leap') {
@@ -75,6 +76,7 @@ export function moveChoices(state, u) {
  * steps: 일반형에서 한 칸씩 직접 고른 경로. 없으면 가장 짧은 길
  */
 export function routeTo(state, unit, x, y, steps) {
+  if (!moveOf(state, unit)) return null;
   const { type, range } = moveOf(state, unit);
   if (type === 'walk' && steps) {
     const linked = steps.every((c, i) => nextSteps(state, steps[i - 1] ?? unit).some((n) => n.x === c.x && n.y === c.y));

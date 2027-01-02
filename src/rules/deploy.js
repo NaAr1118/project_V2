@@ -1,7 +1,7 @@
 // 전투 준비(phase 'setup'): 데려갈 아군을 정해진 칸에 배치하고 전투를 시작한다.
 
 import { hexDistance } from '../hex.js';
-import { addLog, defaultPlan, newUnit, sideName, unitAt } from './state.js';
+import { addLog, defaultPlan, newUnit, sideName, stats, unitAt } from './state.js';
 
 const crewSide = (state) => state.data.rules.humanSide;
 /** 배치한 아군 */
@@ -35,10 +35,16 @@ export function withdrawUnit(state, character) {
   state.units = state.units.filter((u) => u.side !== crewSide(state) || u.character !== character);
 }
 
+/** 적을 한마디로: 보스면 이름, 아니면 몇 기인지 */
+function foeText(state) {
+  const foe = state.units.at(-1);
+  return foe.body ? stats(state, foe).body : `${sideName(state, foe.side)} ${state.units.length - crewOf(state).length}기`;
+}
+
 /** 배치를 마치고 전투를 시작한다. 한 명도 없으면 시작하지 않음 */
 export function beginBattle(state) {
   if (state.phase !== 'setup' || !crewOf(state).length) return false;
   state.phase = 'plan';
-  addLog(state, `${state.mapName} 시작: ${crewOf(state).map((u) => state.data.characters[u.character].name).join(', ')} 대 ${sideName(state, state.units.at(-1).side)} ${state.units.length - crewOf(state).length}기`);
+  addLog(state, `${state.mapName} 시작: ${crewOf(state).map((u) => state.data.characters[u.character].name).join(', ')} 대 ${foeText(state)}`);
   return true;
 }

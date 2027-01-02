@@ -34,6 +34,7 @@ export function applyHits(state, hits) {
     if (h.mine) record(state, 'mine', { unitId: victim.id, x: victim.x, y: victim.y, damage: h.damage });
     else record(state, 'hit', { attackerId: h.a.id, victimId: victim.id, damage: h.damage });
     const note = h.a === victim ? ' (자폭)' : h.a.side === victim.side ? ' (아군이 맞음)' : '';
-    addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, victim)}: ${h.damage} 피해${note}${victim.hp === 0 ? ' (쓰러짐!)' : ''}`);
+    addLog(state, `  ${unitLabel(state, h.a)} → ${unitLabel(state, victim)}: ${h.damage} 피해${note}${victim.hp > 0 ? '' : victim.body ? ' (부위 파괴!)' : ' (쓰러짐!)'}`);
+    if (victim.body && victim.hp === 0 && h.damage) record(state, 'status', { unitId: victim.id, text: '부위 파괴!', by: h.a.id });
   }
 }

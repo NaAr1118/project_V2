@@ -9,7 +9,7 @@ import { stats, unitById } from '../rules/index.js';
 import {
   bigGear, blockAll, clamp, easeOut, fillRect, hpColor, label, mixNum, PAL, speck, textWidth, tint, ui,
 } from '../ui/index.js';
-import { actPose, chestOf, drawFigure, hurtPose, strikePose } from './figures.js';
+import { actPose, chestOf, drawFigure, hitSpotOf, hurtPose, strikePose } from './figures.js';
 import { closeShot, sinceShot, skipShot } from './player.js';
 import { isMelee, PLAIN_TINT, STYLE_TINT } from './styles.js';
 
@@ -32,7 +32,9 @@ function viewOf(shot, u) {
   const cy = safe.t + bh / 2;
   const size = Math.min(bh * 0.6, W * 0.6); // 키 100 의 길이
   const foes = cast.filter((c) => c.id !== u.id);
-  const gap = Math.min(W * (foes.length > 1 ? 0.28 : 0.25), size * 0.8);
+  // 보스의 부위가 여럿 맞아도 보스는 하나만 그림
+  const figs = foes.map((c) => unitById(app.state, c.id)).filter((w, i, all) => !w.body || all.findIndex((o) => o.body === w.body) === i);
+  const gap = Math.min(W * (figs.length > 1 ? 0.28 : 0.25), size * 0.8);
   const ground = cy + Math.min(bh * 0.36, size * 0.85);
   const home = W / 2 - gap * dir;
   // 카메라
@@ -41,11 +43,12 @@ function viewOf(shot, u) {
   const near = home + dir * (gap * 2 + (1 - back) * W * 0.6); // 상대는 물러날 때 화면 밖에서 들어옴
   const rows = foes.map((c, i) => {
     const who = unitById(app.state, c.id);
-    const n = foes.length;
+    const n = figs.length;
+    const at = figs.findIndex((f) => f === who || (who.body && f.body === who.body));
     const scale = n > 3 ? 0.6 : n > 1 ? 0.76 : 1;
     const ally = who.side === u.side;
-    const shift = n > 1 ? (i / (n - 1) - 0.5) * Math.min(W * 0.42, size * 0.42 * n) : 0;
-    return { ...c, unit: who, x: near + shift, y: ground + (i % 2 ? -size * 0.07 : size * 0.05), size: size * scale, dead: c.damage >= c.hp && c.damage > 0, dir: ally ? dir : -dir };
+    const shift = n > 1 ? (at / (n - 1) - 0.5) * Math.min(W * 0.42, size * 0.42 * n) : 0;
+    return { ...c, unit: who, x: near + shift, lead: figs[at] === who, y: ground + (who.body ? 0 : i % 2 ? -size * 0.07 : size * 0.05), size: size * scale, dead: c.damage >= c.hp && c.damage > 0, dir: ally ? dir : -dir };
   });
   return {
     u, shot, t, since, dir, flashy, bh, cy, size, ground, home, back, rows,
@@ -166,11 +169,13 @@ function drawFloor({ t, since, dir, flashy, bh, cy, size, ground, blow }) {
 
 function drawFoes({ t, since, dir, flashy, size, rows }) {
   const struck = (r) => r.damage > 0 || !!r.text;
-  for (const r of [...rows].sort((a, b) => a.y - b.y)) {
-    const k = since < 0 || !struck(r) ? 0 : r.dead ? easeOut(span(since, 0, 380)) : easeOut(span(since, 0, 70)) * (1 - 0.55 * smooth(span(since, 260, 420)));
+  for (const r of [...rows].filter((x) => x.lead).sort((a, b) => a.y - b.y)) {
+    const parts = r.unit.body ? rows.filter((o) => o.unit.body === r.unit.body) : [r];
+    const dead = r.unit.body ? parts.some((o) => o.dead && stats(app.state, o.unit).core) : r.dead; // 보스는 몸통이 부서졌을 때만 쓰러짐
+    const k = since < 0 || !parts.some(struck) ? 0 : dead ? easeOut(span(since, 0, 380)) : easeOut(span(since, 0, 70)) * (1 - 0.55 * smooth(span(since, 260, 420)));
     drawFigure(ui.ctx, r.unit.character, {
-      x: r.x + dir * size * 0.12 * k, y: r.y, size: r.size, dir: r.dir, pose: hurtPose(k, r.dead), t: t + r.id * 300,
-      hurt: k > 0.1, white: flashy && since >= 0 && since < 70 && r.damage > 0,
+      x: r.x + dir * size * 0.12 * k, y: r.y, size: r.size, dir: r.dir, pose: hurtPose(k, dead), t: t + r.id * 300,
+      hurt: k > 0.1, white: flashy && since >= 0 && since < 70 && parts.some((o) => o.damage > 0), lit: parts.map((o) => o.unit.character),
     });
   }
 }
@@ -182,7 +187,7 @@ function drawActor({ u, shot, t, since, dir, size, ground, home, melee, blow, ro
   const swing = melee ? blow ** 3 : blow > 0 ? easeOut(span(blow, 0, 0.35)) : 0;
   const settle = smooth(span(since, 330, 380));
   // 다가가서 때리는 캐릭터는 상대 앞까지 달려듦
-  const dash = melee && rows.length ? smooth(blow) * (1 - settle * 0.25) * Math.max(0, Math.min(...rows.map((r) => Math.abs(r.x - home))) - size * 0.55) : 0;
+  const dash = melee && rows.length ? smooth(blow) * (1 - settle * 0.25) * Math.max(0, Math.min(...rows.map((r) => Math.abs(r.x - home))) - size * (u.body ? 1 : 0.55)) : 0;
   const x = home + dir * dash;
   const tip = drawFigure(ui.ctx, u.character, {
     x, y: ground, size, dir, pose: actPose(style, wind, swing, settle), t, tossed: style === 'spark' && blow > 0.25 && settle < 0.6,
@@ -195,7 +200,7 @@ function drawImpact({ u, shot, t, since, dir, size, ground, home, melee, blow, c
   const { ctx } = ui;
   const { actAt, hitAt, cast } = shot;
   ctx.lineCap = ctx.lineJoin = 'round';
-  const goal = (r) => ({ x: r.x, y: r.y - chestOf(r.unit.character, r.size) });
+  const goal = (r) => { const s = hitSpotOf(r.unit.character, r.size); return { x: r.x + s.x * r.dir, y: r.y - s.y }; };
   if (blow > 0 && since < 0 && !melee) for (const r of rows) missile(ctx, shot.style, color, actor.tip, goal(r), blow, size);
   if (melee && blow > 0.4 && since < 160 && rows.length) slash(ctx, actor.x, ground - size * 0.5, size, dir, span(t, actAt + (hitAt - actAt) * 0.4, 200));
   if (since >= 0) {
@@ -224,7 +229,8 @@ function drawPlates(v) {
   const { u, shot, home, ground, size, rows } = v;
   // 화면(카메라) 위치로 옮김
   const seen = (x, y) => ({ x: ui.W / 2 + (x - v.lookX) * v.zoom, y: v.cy + (y - v.lookY) * v.zoom });
-  for (const r of rows) drawPlate(v, r, seen(r.x, r.y - chestOf(r.unit.character, r.size) * 1.95));
+  const partAt = (r) => { const s = hitSpotOf(r.unit.character, r.size); return seen(r.x + s.x * r.dir, r.y - s.y); };
+  for (const r of rows) drawPlate(v, r, r.unit.body ? partAt(r) : seen(r.x, r.y - chestOf(r.unit.character, r.size) * 1.95));
   const self = shot.cast.find((c) => c.id === u.id);
   if (self) drawPlate(v, { ...self, unit: u }, seen(home, ground - size * 1.12));
 }
@@ -240,7 +246,7 @@ function drawPlate({ since, bh, cy, fs, rows }, r, spot) {
   fillRect(x - bw / 2 - 2, y - 2, bw + 4, 11, PAL.ink);
   fillRect(x - bw / 2, y, bw * clamp(lag / max, 0, 1), 7, '#fff1d6');
   fillRect(x - bw / 2, y, bw * (now / max), 7, hpColor(now / max));
-  if (rows.length < 3) label(stats(app.state, r.unit).name, x, y - fs * 0.5, { size: fs * 0.52, bold: 800, align: 'center', color: PAL.soft, stroke: PAL.ink, strokeWidth: 3 });
+  if (rows.length < 3 || r.unit.body) label(r.unit.body ? stats(app.state, r.unit).part : stats(app.state, r.unit).name, x, y - fs * 0.5, { size: fs * 0.52, bold: 800, align: 'center', color: PAL.soft, stroke: PAL.ink, strokeWidth: 3 });
   if (since < 0) return;
   const jump = 1 + 0.7 * (1 - easeOut(span(since, 0, 150)));
   const rise = easeOut(span(since, 0, 500)) * fs * 0.5;
@@ -248,7 +254,7 @@ function drawPlate({ since, bh, cy, fs, rows }, r, spot) {
   if (!text) return;
   const big = (r.damage || r.heal ? (rows.length > 2 ? 1.7 : 2.5) : 1) * fs * jump;
   label(text, clamp(x, textWidth(text, { size: big, title: 'always' }) / 2 + 8, W - textWidth(text, { size: big, title: 'always' }) / 2 - 8), y + fs * 2.1 - rise, { size: big, title: 'always', align: 'center', color: r.damage ? '#fff' : r.heal ? '#8dffb8' : '#d9ccff', stroke: r.damage ? '#b3141a' : r.heal ? '#0b4d2a' : '#2c1f52', strokeWidth: 7 });
-  if (r.dead) label('격파', x, y + fs * 3.9 - rise, { size: fs * 0.95, title: 'always', align: 'center', color: PAL.gold, stroke: PAL.ink, strokeWidth: 5 });
+  if (r.dead) label(r.unit.body ? '파괴' : '격파', x, y + fs * 3.9 - rise, { size: fs * 0.95, title: 'always', align: 'center', color: PAL.gold, stroke: PAL.ink, strokeWidth: 5 });
 }
 
 /** 합계: 여럿을 맞혔을 때 */

@@ -15,7 +15,7 @@ export function drawMiniMap(map, x, y, w, h) {
   for (let ty = 0; ty < rows; ty++) {
     for (let tx = 0; tx < cols; tx++) {
       const { cx, cy } = hexCenter(tx, ty, r);
-      const foe = map.foes.some((v) => v.x === tx && v.y === ty);
+      const foe = map.foes.some((v) => (v.cells ?? [[v.x, v.y]]).some(([a, b]) => a === tx && b === ty));
       ctx.beginPath();
       for (let i = 0; i < 6; i++) ctx.lineTo(ox + cx + r * 0.92 * Math.cos((i * 60 * Math.PI) / 180 - Math.PI / 2), oy + cy + r * 0.92 * Math.sin((i * 60 * Math.PI) / 180 - Math.PI / 2));
       ctx.closePath();

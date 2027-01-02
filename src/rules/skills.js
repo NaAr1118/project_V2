@@ -24,10 +24,10 @@ export const isWatchSkill = (def) => def?.kind === 'watch';
 /** 이어서 이동하는 것인지 (지난 행동이 이동. 공격이나 기술을 쓰면 풀림) */
 export const isMovingOn = (unit) => !!unit.justMoved;
 
-/** 지금 이동하면 쓰는 정의. type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js */
+/** 지금 이동하면 쓰는 정의. 보스의 팔과 몸통처럼 스스로 움직이지 못하면 null. type: walk(일반형) · leap(도약형) · dash(돌진형) — 처리 방법은 moves.js */
 export function moveOf(state, unit) {
   const { move } = stats(state, unit);
-  return isMovingOn(unit) ? { ...move, cost: move.cost + state.data.rules.againMove } : move;
+  return move && isMovingOn(unit) ? { ...move, cost: move.cost + state.data.rules.againMove } : move;
 }
 
 /** 계획한 이동의 정의. 아직 고르는 중이면 지금 쓸 수 있는 이동 */

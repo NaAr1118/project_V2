@@ -2,6 +2,7 @@
 // 이동이 마지막이라 공격이 발동하는 턴에 떠나는 것으로는 피할 수 없음
 
 import { settleAims } from './acting.js';
+import { collapseBodies } from './body.js';
 import { springMines } from './mines.js';
 import { resolveMoves } from './moves.js';
 import { resolvePushes } from './shove.js';
@@ -24,6 +25,7 @@ export function resolveTogether(state, actors) {
   resolveActions(state, strikers.filter((u) => usesSkill(planOf(state, u))), results);
   applyResults(state, results);
   springMines(state); // 밀려나거나 끌려와 지뢰를 밟은 적
+  collapseBodies(state); // 몸통이 부서진 보스는 걷지 못함
 
   moveLast(state, actors.filter((u) => u.hp > 0 && planOf(state, u).action === 'move'));
   checkWinner(state);

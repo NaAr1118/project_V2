@@ -66,6 +66,11 @@ const CUES = {
     playSound(STYLE_SOUND[c.style] ?? 'swing');
   },
 
+  quake(c) {
+    playSound('boom');
+    if (!calm()) startShake(c.shake);
+  },
+
   // ---------- 결과 ----------
   impact(c) {
     const color = tintOf(c.style);
@@ -103,6 +108,7 @@ const CUES = {
     startShake(c.shake);
   },
   fall(c, tk) {
+    tk.hp = 0; // 몸통을 잃은 부위는 피해 없이 무너짐
     motionFall(c.unitId, c.ms);
     fallToken(tk, c.ms);
     flourish(800, 'wreck', { x: tk.x, y: tk.y, color: sideColor(unitById(app.state, c.unitId).side), seed: time.clock + c.unitId });

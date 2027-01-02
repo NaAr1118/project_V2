@@ -2,7 +2,7 @@
 // 상대는 어디에 있는지 모르므로 적의 판단(ai.js)에서도 쓰지 않는다.
 
 import { applyHits } from './hits.js';
-import { addLog, aliveUnits, record, stats, unitAt, unitById, unitLabel } from './state.js';
+import { addLog, record, stats, unitAt, unitById, unitLabel } from './state.js';
 
 /** 지뢰를 놓는다. 한 명이 max 개까지, 넘으면 먼저 놓은 것이 사라짐 */
 export function layMine(state, a, { power, max }, { x, y }) {
@@ -20,8 +20,8 @@ export function layMine(state, a, { power, max }, { x, y }) {
 /** 지금 지뢰 위에 있는 상대를 맞힌다. 캐릭터의 위치가 바뀔 때마다 부를 것 */
 export function springMines(state) {
   for (const m of [...state.mines]) {
-    const v = aliveUnits(state).find((u) => u.x === m.x && u.y === m.y && u.side !== m.side);
-    if (!v) continue;
+    const v = unitAt(state, m.x, m.y);
+    if (!v || v.side === m.side) continue;
     state.mines = state.mines.filter((o) => o !== m);
     addLog(state, `  ${unitLabel(state, v)}: ${stats(state, unitById(state, m.by)).name}의 지뢰를 밟음`);
     applyHits(state, [{ a: unitById(state, m.by), victim: v, damage: m.power, mine: true }]);

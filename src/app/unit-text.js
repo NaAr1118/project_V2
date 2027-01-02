@@ -1,8 +1,7 @@
 // 캐릭터의 계획·상태·능력치·기술을 알리는 글.
 
-import { hexDistance } from '../hex.js';
 import {
-  aimCell, aliveUnits, attackOf, damageOf, channelOf, isRushed, isSeen, isSurveying, lineHits, planMoveOf, planOf, planSkillOf, skillOf, stats, turnsLeft, turnsSpent, unitAt, unitById,
+  aimCell, aliveUnits, apart, attackOf, damageOf, channelOf, isRushed, isSeen, isSurveying, lineHits, planMoveOf, planOf, planSkillOf, skillOf, stats, turnsLeft, turnsSpent, unitAt, unitById,
 } from '../rules/index.js';
 import { aimKind, costText, skillDesc } from './names.js';
 import { planVisible } from './phase.js';
@@ -19,6 +18,9 @@ export const whenText = (u, p) => {
 
 /** 이동·공격·기술 계획이 쓰는 기술의 이름 */
 export const planName = (u, p) => (p.action === 'move' ? planMoveOf(app.state, u, p) : planSkillOf(app.state, u, p)).name;
+
+/** 전장의 이름표에 쓰는 이름. 보스는 어느 부위인지도 */
+export const planLabel = (u, p) => (u.body ? `${stats(app.state, u).part} ${planName(u, p)}` : planName(u, p));
 
 /** 캐릭터가 하려는 행동: [{ text, warn }] */
 export function planLines(u) {
@@ -45,7 +47,7 @@ function attackLines(u, p, add) {
   const { aim, damage } = attackOf(state, u);
   const hurt = (list) => list.map((v) => `${stats(state, v).name} ${damageOf(state, damage)} 피해`).join(', ');
   if (aim === 'self') {
-    const near = aliveUnits(state).filter((v) => v.side !== u.side && hexDistance(u, v) === 1);
+    const near = aliveUnits(state).filter((v) => v.side !== u.side && apart(u, v) === 1);
     return add(near.length ? `지금 주변의 적: ${hurt(near)}` : '지금은 주변에 적이 없음');
   }
   if (aim === 'line') {
@@ -90,9 +92,10 @@ export function attackReach(u) {
 /** 캐릭터가 가진 행동의 설명: [{ title, aim, text, foot }] */
 export function skillBlocks(u) {
   const { state } = app;
-  const { move, attack } = stats(state, u);
+  const { move, attack, body, core } = stats(state, u);
   const out = [
-    { title: `이동 · ${move.name} (${costText(move)})`, aim: move.type, text: move.description },
+    ...(body ? [{ title: core ? '이 부위를 부수면 승리' : '부위', text: `${core ? '' : '체력이 0이 되면 이 부위의 행동을 쓸 수 없고, 차지하던 칸이 비어요. '}밀거나 끌어당겨도 움직이지 않고 충전만 끊겨요. 기절과 교란도 맞은 부위에만 걸려요.` }] : []),
+    ...(move ? [{ title: `이동 · ${move.name} (${costText(move)})`, aim: move.type, text: move.description }] : []),
     { title: `공격 · ${attack.name} (${costText(attack)})`, aim: aimKind(attack), text: attackReach(u) },
   ];
   for (const [skill, wait] of [[null, u.cooldown], ['second', u.cooldown2], ['third', u.cooldown3], ['push', 0]]) {

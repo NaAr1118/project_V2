@@ -1,12 +1,12 @@
 // 밀치기·끌어당기기·자리 바꾸기, 밀려남, 충돌, 기절, 발동 늦추기.
 
-import { hexBeyond, hexDistance, hexStep } from '../hex.js';
+import { hexBeyond, hexStep } from '../hex.js';
 import { startCooldown } from './acting.js';
 import { lineHits } from './aim.js';
 import { damageOf } from './hits.js';
 import { reroute } from './paths.js';
 import { planSkillOf } from './skills.js';
-import { addLog, inBounds, planOf, record, unitAt, unitById, unitLabel } from './state.js';
+import { addLog, apart, inBounds, planOf, record, unitAt, unitById, unitLabel } from './state.js';
 
 /** 밀려날 칸: 미는 쪽에서 목표 칸을 지나 한 칸 더 (맵 밖이면 null) */
 export function pushDest(state, from, target) {
@@ -35,13 +35,20 @@ export function resolvePushes(state, pushers, { hits }) {
       addLog(state, `    ${pull ? '끌어당길' : '밀어낼'} 적이 없음`);
       continue;
     }
-    if (!pull) jobs.push({ v, to: pushDest(state, a, v), by: a.id });
-    else if (hexDistance(a, v) > 1) jobs.push({ v, to: hexStep(a, plan.dir), by: a.id, pull });
+    if (v.body) holdFast(state, v, a.id);
+    else if (!pull) jobs.push({ v, to: pushDest(state, a, v), by: a.id });
+    else if (apart(a, v) > 1) jobs.push({ v, to: hexStep(a, plan.dir), by: a.id, pull });
     else addLog(state, '    이미 바로 앞에 있음');
     if (def.power && v.side !== a.side) hits.push({ a, victim: v, damage: damageOf(state, def.power) });
   }
   shove(state, jobs);
   for (const { a, v } of swaps) swapPlaces(state, a, v);
+}
+
+/** 보스는 커서 밀리거나 끌려오지 않는다. 대신 맞은 부위의 충전이 끊김 */
+function holdFast(state, v, by) {
+  addLog(state, `    ${unitLabel(state, v)}: 너무 무거워 움직이지 않음`);
+  loseCharge(state, v, by);
 }
 
 /** 아군과 자리를 맞바꾼다. 아군의 충전은 그대로 */

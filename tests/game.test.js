@@ -214,8 +214,8 @@ test('같은 턴에 밀려나거나 기절하면 그 턴의 이동도 하지 못
 
 test('모든 전투가 오류 없이 만들어지고, 크기와 적의 구성이 서로 다르며, 이름은 전투 1부터 차례로 짓는다', () => {
   assert.match(GAME_DATA.version, /^V\d+\.\d+$/);
-  assert.deepEqual(GAME_DATA.maps.map((m) => m.name), GAME_DATA.maps.map((m, i) => `전투 ${i + 1}`));
-  const looks = GAME_DATA.maps.map((m) => [`${m.tiles[0].length}x${m.tiles.length}`, m.foes.map((f) => f.character).sort().join()]);
+  assert.deepEqual(GAME_DATA.maps.map((m) => m.name), [1, 2, 3, 4].map((i) => `전투 ${i}`).concat('보스전'));
+  const looks = GAME_DATA.maps.filter((m) => !m.boss).map((m) => [`${m.tiles[0].length}x${m.tiles.length}`, m.foes.map((f) => f.character).sort().join()]);
   for (const i of [0, 1]) assert.equal(new Set(looks.map((l) => l[i])).size, looks.length);
   for (const m of GAME_DATA.maps) {
     const g = fight(m.id);
@@ -228,8 +228,8 @@ test('모든 전투가 오류 없이 만들어지고, 크기와 적의 구성이
 test('모든 캐릭터의 행동에 이름·드는 턴·지정 방식이 있고, 대상 지정은 5 이하의 약한 공격에만 쓴다', () => {
   for (const [id, c] of Object.entries(GAME_DATA.characters)) {
     assert.ok(c.hp > 0 && c.name && c.role, id);
-    assert.ok(c.move.name && c.move.cost > 0 && c.move.range > 0 && ['walk', 'leap', 'dash'].includes(c.move.type), `${id} 이동`);
-    if (c.move.type === 'dash') assert.ok(c.move.ram > 0, `${id} 돌진 피해`);
+    if (c.move || !c.body) assert.ok(c.move.name && c.move.cost > 0 && c.move.range > 0 && ['walk', 'leap', 'dash'].includes(c.move.type), `${id} 이동`);
+    if (c.move?.type === 'dash') assert.ok(c.move.ram > 0, `${id} 돌진 피해`);
     for (const def of [c.attack, c.skill, c.second, c.third, c.push].filter(Boolean)) {
       assert.ok(def.name && def.cost > 0 && def.range[0] <= def.range[1], `${id} ${def.name}`);
       assert.ok(['area', 'unit', 'line', 'self'].includes(def.aim), `${id} ${def.name}`);

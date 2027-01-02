@@ -1,8 +1,7 @@
 // 전장 위에 표시를 그리는 부품: 칸, 선, 고리, 범위, 이름표.
 
 import { app } from '../app/store.js';
-import { hexDistance } from '../hex.js';
-import { tilesWhere } from '../rules/index.js';
+import { apart, sameBody, tilesWhere, unitAt } from '../rules/index.js';
 import { clamp, label, PAL, textWidth, ui } from '../ui/index.js';
 import { HEX, px, tilePoint, view } from './camera.js';
 
@@ -60,9 +59,9 @@ export function ring(c, r, color, dash = [5, 4]) {
   ctx.restore();
 }
 
-/** 가운데 칸에서 radius 칸 안까지 퍼지는 효과의 범위 */
+/** 가운데 칸(보스의 부위면 차지한 칸 모두)에서 radius 칸 안까지 퍼지는 효과의 범위 */
 export function drawAround(center, radius, col) {
-  const near = tilesWhere(app.state, (x, y) => { const d = hexDistance(center, { x, y }); return d >= 1 && d <= radius; });
+  const near = tilesWhere(app.state, (x, y) => { const d = apart(center, { x, y }); return d >= 1 && d <= radius && !(center.cells && sameBody(center, unitAt(app.state, x, y) ?? {})); });
   for (const { x, y } of near) hexMark(x, y, 8, { fill: `${col}1c`, stroke: `${col}99`, width: 1.5, dash: [3, 3] });
 }
 

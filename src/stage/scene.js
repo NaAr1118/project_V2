@@ -11,7 +11,7 @@ import { isMelee } from './styles.js';
 
 export const SCENE_MS = {
   note: 420, step: 150, leap: 340, settle: 90, // 글과 범위 표시, 이동 한 칸, 뛰어넘기, 이동 뒤 숨 고르기
-  dash: 95, ram: 130, ramRest: 200, // 돌진 한 칸, 부딪힐 때까지, 부딪힌 뒤
+  dash: 95, stride: 320, ram: 130, ramRest: 200, // 돌진 한 칸, 보스의 한 걸음, 부딪힐 때까지, 부딪힌 뒤
   strike: 190, rest: 330, // 공격이 닿을 때까지, 맞은 뒤
   closeIn: 800, closeRest: 820, closeOut: 160, // 클로즈업: 다가감, 맞은 뒤, 전장으로
   knock: 170, after: 420, fall: 430, final: 700,
@@ -30,7 +30,7 @@ export const SCENE_MS = {
  *   pop { unitId, text } 떠오르는 글               lost { unitId } 충전을 잃음       pulse { kind, x, y, radius } 범위 표시
  *   path { unitId, cells, ms, leap, slide } 이동   act { unitId, from, to, style, self, ms } 공격 동작
  *   impact { x, y, style, radius … } 닿은 순간      hit { unitId, damage, from } 피해         miss { x, y } 빗나감
- *   heal { unitId, amount } 수리                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
+ *   heal { unitId, amount } 수리   quake { shake } 땅이 울림                   crash { unitId, x, y } 충돌               fall { unitId, ms } 쓰러짐
  */
 export function buildScene(events, units, opts = {}) {
   // 이동은 공격이 모두 끝난 뒤이므로 둘로 나누어 이어 붙임
@@ -55,11 +55,13 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
 
   // 처리 순서의 경계(mark)로 나눔. 첫 경계 앞은 감시
   const parts = { before: [], moves: [], pushes: [], actions: [], after: [] };
+  const collapsed = []; // 몸통을 잃고 함께 무너진 부위
   const mines = []; // 밟은 지뢰. 움직임과 공격을 다 보여준 뒤에 함께 터짐
   let part = 'before';
   for (const e of events) {
     if (e.type === 'mark') part = e.name;
     else if (e.type === 'mine') mines.push(e);
+    else if (e.type === 'collapse') collapsed.push(e.unitId);
     else parts[part].push(e);
   }
 
@@ -89,9 +91,21 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
     for (const e of parts.moves) {
       const last = list.at(-1);
       if (e.type === 'move' && e.dash && last?.type === 'move' && last.unitId === e.unitId) last.path.push(e.path[1]);
+      else if (e.type === 'stride') list.push(e);
       else if (e.type === 'hit' || e.dash) list.push(e.dash ? { ...e, path: [...e.path] } : e);
     }
     for (const e of list) {
+      if (e.type === 'stride') {
+        // 보스의 걸음: 남은 부위가 한꺼번에
+        for (const s of e.steps) {
+          add(t, 'path', { unitId: s.unitId, cells: s.path, ms: M.stride, leap: false });
+          pos[s.unitId] = s.path.at(-1);
+        }
+        t += M.stride;
+        add(t, 'quake', { shake: 7 });
+        t += M.ramRest / 2;
+        continue;
+      }
       if (e.type === 'move') {
         const ms = M.dash * (e.path.length - 1);
         add(t, 'path', { unitId: e.unitId, cells: e.path, ms, leap: false });
@@ -114,7 +128,7 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
     }
   };
   if (parts.moves.length) {
-    add(t, 'spot', { ids: moves.map((e) => e.unitId) });
+    add(t, 'spot', { ids: [...moves, ...parts.moves.filter((e) => e.type === 'stride')].map((e) => e.unitId) });
     t += Math.max(0, ...moves.filter((e) => !e.dash).map((e) => travel(t, e)));
     dashes();
     const notes = parts.moves.filter((e) => e.type === 'status');
@@ -248,6 +262,7 @@ function sceneOf(events, units, { styleOf = () => 'punch', finale = false, heavy
     shoves(t, parts.after);
     t += M.after;
   }
+  for (const id of collapsed) hp[id] = 0;
   const fallen = Object.keys(units).filter((id) => units[id].hp > 0 && hp[id] <= 0).map(Number);
   if (finale) add(t, 'finale', { ...(fallen.length ? pos[fallen.at(-1)] : { x: 0, y: 0 }), ms: M.final });
   for (const id of fallen) if (!wrecked.has(id)) add(t, 'fall', { unitId: id, ms: M.fall });

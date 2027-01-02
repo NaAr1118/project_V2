@@ -13,7 +13,7 @@ export function drawPortrait(area) {
   const open = app.focusId != null;
   const t = ease('portrait', open ? 1 : 0, 300);
   const u = unitById(app.state, app.focusId ?? app.lastFocusId);
-  if (t <= 0.01 || !u) return;
+  if (t <= 0.01 || !u || u.body) return; // 보스는 그림이 없어 전장을 그대로 보여줌
   const { ctx, now } = ui;
   const dir = u.side === human() ? 1 : -1;
   const color = sideColor(u.side);

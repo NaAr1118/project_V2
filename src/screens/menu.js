@@ -45,14 +45,15 @@ export function drawMenu(mode, open) {
       button('resume', tx, y, tw, 50, { primary: true, text: '계속하기', size: 18, onTap: () => { app.menu = false; app.onChange(); } });
       y += 60;
     }
-    GAME_DATA.maps.forEach((map, i) => {
+    // 보스전을 맨 위에
+    [...GAME_DATA.maps].sort((a, b) => !!b.boss - !!a.boss).forEach((map, i) => {
       rising(ui.measuring ? 1e9 : m.since, i + 1, tx, y, tw, mh, () => button(`map-${map.id}`, tx, y, tw, mh, { onTap: () => openSetup(map.id), draw: (bx, by, bw, bh) => {
         const pw = bh * 1.35;
         drawMiniMap(map, bx + 12, by + 8, pw, bh - 16);
         const lx = bx + pw + 26;
         const room = bw - pw - 38;
         const nw = label(map.name, lx, by + bh * 0.24, { size: 20, title: true, color: PAL.brassHi, max: room });
-        label(`아군 ${map.crew}명 · 적 ${map.foes.length}기`, lx + nw + 10, by + bh * 0.25, { size: 12, bold: 800, color: PAL.gold, max: room - nw - 10 });
+        label(`아군 ${map.crew}명 · ${map.boss ? `보스 1기, 부위 ${map.foes.length}곳` : `적 ${map.foes.length}기`}`, lx + nw + 10, by + bh * 0.25, { size: 12, bold: 800, color: PAL.gold, max: room - nw - 10 });
         const text = { size: 12.5, color: PAL.soft, lead: 1.3 };
         const th = measure(() => para(map.description, 0, 0, room, text));
         para(map.description, lx, by + bh * 0.66 - th / 2, room, text);

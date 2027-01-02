@@ -6,6 +6,7 @@
 
 import { mixNum, PAL } from '../ui/index.js';
 import { backpack, beast, head, LOOKS, TIPS, torso, WEAPONS } from './costumes.js';
+import { drawColossus, isColossus, partSpot } from './colossus.js';
 import { at, box, disc, limb, poly, usePen } from './puppet.js';
 
 // 자세: lean 몸 기울기, crouch 낮추기(0~1), x 앞으로 나감, hand 앞손·off 뒷손 위치(어깨 기준), aim 무기 각도, step 발 벌림, head 고개
@@ -30,6 +31,9 @@ STRIKES.bite = STRIKES.punch;
 /** 공격·기술의 모양(style) → 이 캐릭터의 자세 이름 */
 export function strikePose(character, style) {
   if (['heal', 'watch', 'haste', 'cover', 'swap'].includes(style)) return 'raise';
+  if (character === 'bossTorso' || (character === 'bossLegs' && style === 'punch')) return 'raise';
+  if (character === 'bossRight') return 'swing';
+  if (character === 'bossLeft') return 'shell';
   if (style === 'push') return ['disruptor', 'mender'].includes(character) ? 'swing' : 'thrust';
   if (style === 'blast') return character === 'sweeper' ? 'shell' : 'raise';
   if (style === 'delay' || style === 'mine') return 'spark';
@@ -50,7 +54,8 @@ export const hurtPose = (amount, dead) => blend(POSES.idle, dead ? POSES.down : 
  * tossed: 던지는 무기가 손을 떠났는지, hurt: 다친 표정, white: 번쩍임
  * 반환값: 무기 끝의 위치 (화면 좌표)
  */
-export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.idle, t = 0, tossed = false, hurt = false, white = false, big = 1, blink = false }) {
+export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.idle, t = 0, tossed = false, hurt = false, white = false, big = 1, blink = false, lit }) {
+  if (isColossus(character)) return drawColossus(ctx, character, { x, y, size, dir, pose, t, white, lit });
   const key = LOOKS[character] ? character : 'guard';
   const L = LOOKS[key];
   const k = (size / 100) * L.tall;
@@ -98,7 +103,9 @@ export function drawFigure(ctx, character, { x, y, size, dir = 1, pose = POSES.i
   return { x: x + (p.x * size) / 100 * dir + tip.x * k * dir, y: y + tip.y * k };
 }
 /** 가슴 높이 (화면 길이) */
-export const chestOf = (character, size) => size * (character === 'hound' ? 0.38 : 0.58 * (LOOKS[character]?.tall ?? 1));
+export const chestOf = (character, size) => (isColossus(character) ? size * 0.72 : size * (character === 'hound' ? 0.38 : 0.58 * (LOOKS[character]?.tall ?? 1)));
+/** 맞는 곳: 발에서 앞으로 x, 위로 y (화면 길이). 보스는 부위마다 다름 */
+export const hitSpotOf = (character, size) => (isColossus(character) ? partSpot(character, size) : { x: 0, y: chestOf(character, size) });
 /** 서 있을 때 머리 가운데의 위치: 발에서 앞으로 x, 위로 y (화면 길이) */
 export function headOf(character, size) {
   if (character === 'hound') return { x: size * 0.34, y: size * 0.5 };

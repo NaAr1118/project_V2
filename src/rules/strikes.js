@@ -8,7 +8,7 @@ import { applyHits, damageOf } from './hits.js';
 import { layMine } from './mines.js';
 import { delayUnit, stunUnit } from './shove.js';
 import { attackOf, planSkillOf } from './skills.js';
-import { addLog, aliveUnits, alliesNear, foesNear, inBounds, planOf, record, stats, unitAt, unitLabel } from './state.js';
+import { addLog, aliveUnits, alliesNear, apart, foesNear, inBounds, planOf, record, stats, unitAt, unitLabel } from './state.js';
 
 /** results: 결과를 모을 곳 { hits: [{ a, victim, damage }], heals: [{ a, ally, amount, shield }], stuns: [{ v, by }], recoils: [{ a, dir }] } */
 export function resolveActions(state, actors, results) {
@@ -103,7 +103,7 @@ const SKILL_EFFECTS = {
     const center = victimAt(state, a, target.x, target.y);
     if (center) hits.push({ a, victim: center, damage: damageOf(state, def.power) });
     for (const v of aliveUnits(state)) {
-      const d = hexDistance(target, v);
+      const d = apart(target, v);
       if (d < 1 || d > (def.splashRadius ?? 1) || v.side === a.side) continue;
       hits.push({ a, victim: v, damage: damageOf(state, Math.floor(def.power * def.splash)) });
     }

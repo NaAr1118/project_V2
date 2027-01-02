@@ -7,12 +7,12 @@
 //          투사체형은 길에서 처음 만나는 캐릭터 하나만, 범위형(pierce)은 길 위의 모두가 맞음. 어느 쪽이든 아군도 맞음
 // 판정은 모두 발동하는 순간의 위치 기준.
 
-import { hexDistance, hexStep } from '../hex.js';
+import { hexStep } from '../hex.js';
 import { attackOf, cooldownKey, helpsAlly, planSkillOf, skillOf } from './skills.js';
-import { inBounds, tilesWhere, unitAt, unitById } from './state.js';
+import { apart, cellsOf, inBounds, sameBody, tilesWhere, unitAt, unitById } from './state.js';
 
 const inRange = ([minR, maxR], a, b) => {
-  const d = hexDistance(a, b);
+  const d = apart(a, b);
   return d >= minR && d <= maxR;
 };
 
@@ -37,10 +37,10 @@ export const lineDir = (state, pos, x, y, length) =>
 /** 방향 지정 계획이 지나는 칸들 */
 export const planLine = (state, unit, plan) => linePath(state, unit, plan.dir, planSkillOf(state, unit, plan).range[1]);
 
-/** pos 에서 dir 방향으로 쓸 때 맞는 캐릭터들 (가까운 순서, 양쪽 편 모두) */
+/** pos 에서 dir 방향으로 쓸 때 맞는 캐릭터들 (가까운 순서, 양쪽 편 모두. 여러 칸에 걸쳐도 한 번씩이고, 자기 몸은 지나감) */
 function lineUnits(state, unit, pos, dir, { range, pierce }) {
-  const met = linePath(state, pos, dir, range[1]).map((c) => unitAt(state, c.x, c.y)).filter((v) => v && v !== unit);
-  return pierce ? met : met.slice(0, 1);
+  const met = linePath(state, pos, dir, range[1]).map((c) => unitAt(state, c.x, c.y)).filter((v) => v && !sameBody(v, unit));
+  return pierce ? [...new Set(met)] : met.slice(0, 1);
 }
 
 /** 방향 지정 계획에 지금 맞는 캐릭터들 */
@@ -49,7 +49,8 @@ export const lineHits = (state, unit, plan) => lineUnits(state, unit, unit, plan
 /** 방향 공격이 멈추는 칸: 투사체형은 처음 만나는 캐릭터, 없거나 범위형이면 길의 끝 */
 function lineEnd(state, unit, plan) {
   const [first] = planSkillOf(state, unit, plan).pierce ? [] : lineHits(state, unit, plan);
-  const { x, y } = first ?? planLine(state, unit, plan).at(-1) ?? unit;
+  const path = planLine(state, unit, plan);
+  const { x, y } = (first && path.find((c) => unitAt(state, c.x, c.y) === first)) ?? path.at(-1) ?? unit;
   return { x, y };
 }
 
@@ -62,8 +63,10 @@ export function aimCell(state, unit, plan) {
   if (aim === 'line') return lineEnd(state, unit, plan);
   let cell = plan.target;
   if (aim === 'unit') {
-    cell = unitById(state, plan.targetId);
-    if (cell.hp <= 0) return null;
+    const v = unitById(state, plan.targetId);
+    if (v.hp <= 0) return null;
+    // 여러 칸이면 고른 칸, 그 칸이 닿지 않으면 닿는 다른 칸
+    cell = [cellsOf(v)[plan.spot ?? 0], ...cellsOf(v)].find((c) => inRange(range, unit, c)) ?? v;
   }
   return inRange(range, unit, cell) ? { x: cell.x, y: cell.y } : null;
 }
@@ -71,7 +74,7 @@ export function aimCell(state, unit, plan) {
 /** pos 에 있을 때 [공격]이 foe 에게 닿는지 (적의 판단용). 방향 공격은 앞을 막은 캐릭터가 없고, 아군이 적보다 많이 맞지 않아야 함 */
 export function attackReaches(state, unit, foe, pos = unit) {
   const attack = attackOf(state, unit);
-  if (attack.aim === 'self') return hexDistance(pos, foe) === 1;
+  if (attack.aim === 'self') return apart(pos, foe) === 1;
   if (attack.aim !== 'line') return inRange(attack.range, pos, foe);
   const dir = lineDir(state, pos, foe.x, foe.y, attack.range[1]);
   if (dir < 0) return false;
@@ -94,7 +97,10 @@ function aimable(state, unit, def, x, y) {
 
 /** 유형에 맞는 계획 필드 (고를 수 있는 칸인지는 먼저 확인할 것) */
 export function aimFields(state, unit, { aim, range }, x, y) {
-  if (aim === 'unit') return { target: { x, y }, targetId: unitAt(state, x, y).id };
+  if (aim === 'unit') {
+    const v = unitAt(state, x, y);
+    return { target: { x, y }, targetId: v.id, ...(v.cells && { spot: v.cells.findIndex((c) => c.x === x && c.y === y) }) };
+  }
   if (aim === 'line') return { target: { x, y }, dir: lineDir(state, unit, x, y, range[1]) };
   return { target: { x, y } };
 }

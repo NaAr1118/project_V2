@@ -6,6 +6,7 @@ import { HEX, px, toScreen } from '../board/camera.js';
 import { drawBadges, drawHalo, drawHp } from '../board/token-view.js';
 import { tokenOf } from '../board/tokens.js';
 import { PAL, tint, ui } from '../ui/index.js';
+import { drawBossPart } from './boss-piece.js';
 import { drawEmblem } from './emblems.js';
 import { drawFigure } from './figures.js';
 import { motionPose } from './sd-motion.js';
@@ -18,7 +19,8 @@ export function drawPiece(u, spot) {
   const at = toScreen(tk.cx + (tk.ox ?? 0), tk.cy + (tk.oy ?? 0));
   ctx.save();
   ctx.globalAlpha *= tk.a;
-  piece(u, tk, at, spot);
+  if (u.body) drawBossPart(u, tk, spot);
+  else piece(u, tk, at, spot);
   ctx.restore();
 }
 

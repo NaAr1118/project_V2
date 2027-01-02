@@ -7,6 +7,7 @@
 // 같은 턴에는 일반형과 도약형이 먼저 함께 움직이고, 그다음 돌진형이 함께 움직인다.
 
 import { hexStep } from '../hex.js';
+import { stride } from './body.js';
 import { applyHits, damageOf } from './hits.js';
 import { springMines } from './mines.js';
 import { planMoveOf } from './skills.js';
@@ -15,9 +16,10 @@ import { addLog, alliesNear, inBounds, key, planOf, record, unitAt, unitLabel } 
 /** 도착해서 생긴 수리를 돌려준다 (피해를 모두 적용한 뒤에 처리할 것) */
 export function resolveMoves(state, units) {
   const movers = units.map((u) => ({ u, p: planOf(state, u), def: planMoveOf(state, u) }));
-  const dashes = movers.filter((m) => m.def.type === 'dash');
+  const dashes = movers.filter((m) => m.def.type === 'dash' && !m.u.body);
   const arrived = [...stepTogether(state, movers.filter((m) => m.def.type !== 'dash')), ...dashes];
   dashTogether(state, dashes);
+  for (const { u, p, def } of movers.filter((m) => m.u.body)) stride(state, u, p, def); // 보스의 걸음은 맨 끝
   const heals = [];
   for (const { u, p, def } of arrived) {
     if (p.walked && u.hp > 0 && def.landHeal) for (const ally of alliesNear(state, u)) heals.push({ a: u, ally, amount: def.landHeal });

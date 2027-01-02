@@ -3,10 +3,10 @@
 import { rangeTiles, targetTiles } from '../app/commands.js';
 import { planVisible } from '../app/phase.js';
 import { app, human } from '../app/store.js';
-import { planName, whenText } from '../app/unit-text.js';
+import { planLabel, whenText } from '../app/unit-text.js';
 import { hexDistance } from '../hex.js';
 import {
-  aimCell, aliveUnits, cellOf, isSurveying, lineHits, moveOf, planLine, planMoveOf, planOf, planSkillOf, pushDest, spreadOf, tilesWhere, turnsLeft, unitById, usesSkill,
+  aimCell, aliveUnits, bodyAhead, cellsOf, cellOf, isSurveying, lineHits, moveOf, planLine, planMoveOf, planOf, planSkillOf, pushDest, spreadOf, tilesWhere, turnsLeft, unitAt, unitById, usesSkill,
 } from '../rules/index.js';
 import { glow, icon, label, PAL } from '../ui/index.js';
 import { HEX, px, tilePoint } from './camera.js';
@@ -19,7 +19,7 @@ export function drawPlans() {
   drawMines();
   if (targeting) drawTargeting();
   const hi = targeting ? targeting.unitId : app.focusId;
-  if (hi != null) hexMark(unitById(state, hi).x, unitById(state, hi).y, 2, { stroke: PAL.gold, width: 3.5 });
+  if (hi != null) for (const c of cellsOf(unitById(state, hi))) hexMark(c.x, c.y, 2, { stroke: PAL.gold, width: 3.5 });
   // 계획 (내 캐릭터는 항상, 적은 보여도 될 때만).
   for (const u of aliveUnits(state)) if (planVisible(u)) drawPlan(u, planOf(state, u));
 }
@@ -28,7 +28,7 @@ export function drawPlans() {
 function drawZone() {
   const { state, setup } = app;
   for (const c of state.zone) hexMark(c.x, c.y, 4, { fill: `${PAL.move}4d`, stroke: PAL.move, width: 2.2, alpha: 0.7 + 0.3 * glow(2400) });
-  for (const u of state.units) if (u.character === setup.pick) hexMark(u.x, u.y, 2, { stroke: PAL.gold, width: 3.5 });
+  for (const u of state.units) if (u.character === setup.pick) for (const c of cellsOf(u)) hexMark(c.x, c.y, 2, { stroke: PAL.gold, width: 3.5 });
 }
 
 /** 우리가 놓은 지뢰 (상대의 것은 보이지 않음) */
@@ -74,6 +74,16 @@ function drawWalk(u, path, textAt) {
   });
 }
 
+/** 보스의 걸음: 몸 전체가 새로 밟을 칸들 */
+function drawStride(u, p) {
+  const { state } = app;
+  const color = moveColor(u);
+  for (let n = 1; n <= planMoveOf(state, u, p).range; n++) {
+    for (const c of bodyAhead(state, u, p.dir, n).cells) hexMark(c.x, c.y, 8, { fill: `${color}2e`, stroke: color, width: 1.8 });
+  }
+  tag(`⚡ ${planLabel(u, p)} · ${whenText(u, p)}`, tilePoint(u.x, u.y), -1.2, PAL.charge);
+}
+
 /** 이동 계획: 걷기는 칸마다 도착하는 턴, 도약은 도착 칸, 돌진은 지나갈 칸 */
 function drawMove(u, p) {
   const { state } = app;
@@ -96,7 +106,7 @@ function drawMove(u, p) {
 
 function drawPlan(u, p) {
   const { state } = app;
-  if (p.action === 'move') return drawMove(u, p);
+  if (p.action === 'move') return u.body ? drawStride(u, p) : drawMove(u, p);
   if (!usesSkill(p)) return;
   const def = planSkillOf(state, u, p);
   if (isSurveying(state, u) && def.aim === 'self') return tag(`◉ 모든 적 감시 · ${whenText(u, p)}`, tilePoint(u.x, u.y), 1.05, PAL.watch);
@@ -116,14 +126,14 @@ function drawPlan(u, p) {
   if (!self) wire(tilePoint(u.x, u.y), t, col, 3, attack ? [7, 6] : [3, 6]);
   if (def.aim !== 'self') hexMark(cell.x, cell.y, 6, { fill: `${col}2e`, stroke: col, width: 3 });
   const spread = def.aim === 'self' ? 1 : spreadOf(def);
-  if (spread) drawAround(cell, spread, col);
-  const to = def.kind === 'push' && !self && pushDest(state, u, cell);
+  if (spread) drawAround(def.aim === 'self' ? u : cell, spread, col);
+  const to = def.kind === 'push' && !self && !unitAt(state, cell.x, cell.y)?.body && pushDest(state, u, cell);
   if (to) {
     const d = tilePoint(to.x, to.y);
     wire(t, d, col, 5);
     ring(d, HEX * 0.35, col, [4, 3]);
   }
-  tag(`⚡ ${planName(u, p)} · ${whenText(u, p)}${now ? '' : ' · 사거리 밖'}`, t, self ? 1.05 : -0.95, attack ? '#ffd48a' : col);
+  tag(`⚡ ${planLabel(u, p)} · ${whenText(u, p)}${now ? '' : ' · 사거리 밖'}`, t, self ? 1.05 : -0.95, attack ? '#ffd48a' : col);
 }
 
 /** 감시할 범위 */

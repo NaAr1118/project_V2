@@ -9,10 +9,10 @@
 //
 // 파일은 아래로 갈수록 위의 것을 씁니다 (서로 물고 물리지 않음. tests/structure.test.js 가 확인)
 //   state 상태 → deploy 배치 → skills 행동의 정의 → aim 지정 방식 · paths 경로 → threat 누구를 노리는지 · acting 목표 확정 → scan 감시 → plan 계획
-//   → hits 피해 → mines 지뢰 → shove 밀치기 · moves 이동 · strikes 공격과 기술 → resolve 한 턴 처리 → battle 진행 → ai 적의 판단
+//   → hits 피해 → mines 지뢰 → body 보스의 몸 → shove 밀치기 · moves 이동 · strikes 공격과 기술 → resolve 한 턴 처리 → battle 진행 → ai 적의 판단
 
 export {
-  key, cellOf, tilesWhere, createGame, sideName, stats, aliveUnits, unitAt, unitById, planOf,
+  key, cellOf, tilesWhere, createGame, sideName, stats, aliveUnits, unitAt, unitById, planOf, cellsOf, apart, sameBody,
 } from './state.js';
 export { crewOf, canDeploy, freeCells, crewFull, deployUnit, withdrawUnit, beginBattle } from './deploy.js';
 export {
@@ -24,6 +24,7 @@ export { spreadOf } from './threat.js';
 export { isSeen } from './scan.js';
 export { canPlan, planMove, planAttack, planSkill, clearPlan } from './plan.js';
 export { damageOf } from './hits.js';
+export { bodyAhead, bodyOf } from './body.js';
 export { pushDest } from './shove.js';
 export { isIdle, hasOrder, turnsLeft, turnsSpent, isRushed, planWait, dropAct, keepOn, startBattle, runNextTurn } from './battle.js';
 export { planSide } from './ai.js';

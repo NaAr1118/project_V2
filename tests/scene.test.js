@@ -20,6 +20,7 @@ function replay(units, { cues }) {
     if (c.type === 'path') Object.assign(u, { x: c.cells.at(-1).x, y: c.cells.at(-1).y });
     if (c.type === 'hit') u.hp = Math.max(0, u.hp - c.damage);
     if (c.type === 'heal') u.hp += c.amount;
+    if (c.type === 'fall') u.hp = 0;
   }
   return out;
 }

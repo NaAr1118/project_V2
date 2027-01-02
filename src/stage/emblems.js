@@ -11,6 +11,8 @@ const lines = (c, w, ...paths) => {
 };
 const shape = (c, ...pts) => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.closePath(); c.fill(); };
 
+const letter = (c, text) => { c.font = '800 1.7px "Noto Sans KR", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 0.08); };
+
 /** hole: 뚫린 곳을 채울 바탕색 */
 const EMBLEMS = {
   // 산탄포와 불꽃
@@ -123,6 +125,11 @@ const EMBLEMS = {
     c.strokeStyle = hole;
     lines(c, 0.14, [[0, -0.12], [0, 0.32], [0.3, 0.5]]);
   },
+  // 보스의 부위: 그림 없이 글자 (그레이박스)
+  bossRight(c) { letter(c, '오'); },
+  bossLeft(c) { letter(c, '왼'); },
+  bossLegs(c) { letter(c, '다'); },
+  bossTorso(c) { letter(c, '몸'); },
   // 발톱 자국이 난 발바닥
   hound(c) {
     c.beginPath();
